@@ -35,10 +35,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, task: packageMsi, from: "msi/*.msi", to: Kite-Windows.msi }
-          - { os: macos-latest, task: packageDmg, from: "dmg/*.dmg", to: Kite-Mac-Apple-Silicon.dmg }
-          - { os: macos-15-intel, task: packageDmg, from: "dmg/*.dmg", to: Kite-Mac-Intel.dmg }
-          - { os: ubuntu-latest, task: packageDeb, from: "deb/*.deb", to: Kite-Linux.deb }
+          - { os: windows-latest, task: packageMsi, from: "msi/*.msi", to: Splatter-Windows.msi }
+          - { os: macos-latest, task: packageDmg, from: "dmg/*.dmg", to: Splatter-Mac-Apple-Silicon.dmg }
+          - { os: macos-15-intel, task: packageDmg, from: "dmg/*.dmg", to: Splatter-Mac-Intel.dmg }
+          - { os: ubuntu-latest, task: packageDeb, from: "deb/*.deb", to: Splatter-Linux.deb }
     name: ${{ matrix.to }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
@@ -53,7 +53,7 @@ jobs:
       - name: Check the packaged app
         run: |
           cd desktop/build/compose/binaries/main; export KITE_HOME="$RUNNER_TEMP/kite"
-          X=$({ ls app/Kite.app/Contents/MacOS/Kite app/*/bin/* app/*/*.exe 2>/dev/null || true; } | head -1); echo "Checking $X"
+          X=$({ ls app/Splatter.app/Contents/MacOS/Splatter app/*/bin/* app/*/*.exe 2>/dev/null || true; } | head -1); echo "Checking $X"
           "$X" --check || F=1
           sleep 2; cat "$KITE_HOME/check.txt"; ! grep -q ^FAIL "$KITE_HOME/check.txt"; [ -z "${F:-}" ]
       - run: mkdir out && cp desktop/build/compose/binaries/main/${{ matrix.from }} out/${{ matrix.to }}
@@ -71,4 +71,4 @@ jobs:
         run: |
           cd files; sha256sum * > SHA256SUMS.txt; cat SHA256SUMS.txt; test "$(ls | wc -l)" = 6
           PRE=; case "$TAG" in *-*) PRE=--prerelease ;; esac
-          gh release create "$TAG" * --title "Kite ${TAG#v}" --notes-file ../docs/release-notes.md --verify-tag $PRE
+          gh release create "$TAG" * --title "Kite and Splatter ${TAG#v}" --notes-file ../docs/release-notes.md --verify-tag $PRE

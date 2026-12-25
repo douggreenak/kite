@@ -42,7 +42,7 @@ object Tiles {
         pool.execute { try {
             val f = folder?.let { File(it, "$k.jpg") }
             val b = if (f != null && f.length() > 0) f.readBytes() else {
-                val a = http.send(HttpRequest.newBuilder(URI("https://basemap.nationalmap.gov/arcgis/rest/services/$layer/MapServer/tile/$z/$y/$x")).timeout(Duration.ofSeconds(20)).header("User-Agent", "Kite").build(), HttpResponse.BodyHandlers.ofByteArray())
+                val a = http.send(HttpRequest.newBuilder(URI("https://basemap.nationalmap.gov/arcgis/rest/services/$layer/MapServer/tile/$z/$y/$x")).timeout(Duration.ofSeconds(20)).header("User-Agent", "Splatter").build(), HttpResponse.BodyHandlers.ofByteArray())
                 if (a.statusCode() != 200) return@execute
                 a.body().also { if (f != null) { f.parentFile.mkdirs(); val t = File(f.path + Thread.currentThread().id); t.writeBytes(it); t.renameTo(f) } }
             }

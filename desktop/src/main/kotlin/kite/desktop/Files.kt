@@ -42,7 +42,10 @@ data class Project(val name: String, val created: Long, val area: List<GeoPoint>
     /** Projects from before there were modes were all made from drone photos. */
     val mode: Mode = Mode.DJI, val splat: SplatJob? = null)
 
-class Library(val root: File = File(System.getenv("KITE_HOME") ?: (System.getProperty("user.home") + "/Kite"))) {
+/** Projects live in the Splatter folder. People who used the app when it was called Kite keep their old folder, so nothing goes missing. */
+fun homeFolder(user: File) = File(user, "Kite").takeIf { File(it, "Projects").isDirectory && !File(user, "Splatter").exists() } ?: File(user, "Splatter")
+
+class Library(val root: File = System.getenv("KITE_HOME")?.let(::File) ?: homeFolder(File(System.getProperty("user.home")))) {
     val projects = File(root, "Projects").apply { mkdirs() }
     val missions = File(root, "Missions").apply { mkdirs() }
 

@@ -15,11 +15,12 @@ compose.desktop.application {
     jvmArgs("-Xmx2g")
     nativeDistributions {
         targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
-        packageName = "Kite"; packageVersion = "1.0.0"
-        description = "Plan drone maps and build 3D models"; vendor = "Kite"
+        packageName = "Splatter"; packageVersion = "1.0.1"
+        description = "Turn photos into Gaussian splats, 3D models and maps"; vendor = "Splatter"
         modules("java.net.http", "jdk.httpserver", "jdk.crypto.ec", "jdk.unsupported", "java.naming")
-        macOS { bundleID = "com.bethelfairbanks.kite.desktop"; iconFile.set(project.file("icons/kite.icns")) }
-        windows { menu = true; shortcut = true; perUserInstall = true; upgradeUuid = "6c1f0c1e-7f0e-4c0f-9a56-0f2d6a4e7b11"; iconFile.set(project.file("icons/kite.ico")) }
-        linux { packageName = "kite-desktop"; iconFile.set(project.file("icons/kite.png")) }
+        macOS { bundleID = "com.bethelfairbanks.splatter"; iconFile.set(project.file("icons/splatter.icns")) }
+        // The same upgrade code as when the app was called Kite, so installing Splatter replaces it. Raise packageVersion for each release.
+        windows { menu = true; shortcut = true; perUserInstall = true; upgradeUuid = "6c1f0c1e-7f0e-4c0f-9a56-0f2d6a4e7b11"; iconFile.set(project.file("icons/splatter.ico")) }
+        linux { packageName = "splatter"; iconFile.set(project.file("icons/splatter.png")) }
     }
 }

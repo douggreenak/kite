@@ -1,4 +1,4 @@
-# Building and changing Kite
+# Building and changing Kite and Splatter
 
 | Folder | What it holds |
 |---|---|
@@ -48,7 +48,7 @@ export KITE_DESKTOP_ONLY=1
 ./gradlew :desktop:packageMsi    # or packageDmg, packageDeb
 ```
 
-`Kite --check` tests an installed copy without opening a window, and writes `check.txt` in the Kite folder.
+`Splatter --check` tests an installed copy without opening a window, and writes `check.txt` in the Splatter folder.
 
 ## Tests
 
@@ -68,7 +68,7 @@ GitHub also drives the Android and iPhone screens in emulators.
 
 ## Splats
 
-`Splat.kt` holds the whole process. NodeODM runs only its photo-matching step. Kite straightens and shrinks the photos, writes a COLMAP dataset, and runs [Brush](https://github.com/ArthurBrussee/brush) as a separate program. Kite downloads Brush once and refuses it if its checksum changes.
+`Splat.kt` holds the whole process. NodeODM runs only its photo-matching step. Splatter straightens and shrinks the photos, writes a COLMAP dataset, and runs [Brush](https://github.com/ArthurBrussee/brush) as a separate program. Splatter downloads Brush once and refuses it if its checksum changes.
 
 Brush has no build for Intel Macs, so pushing a tag like `brush-0.3.0` makes one here. After changing version, update the checksums in `Splat.kt`.
 

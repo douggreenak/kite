@@ -1,30 +1,30 @@
-# Install Kite
+# Install Kite and Splatter
 
 Download files from the [Releases page](../../../releases). Click **Assets** if the list is closed.
 
-Kite is not signed with a paid Apple or Microsoft certificate, so your computer warns you the first time. Only continue if the file came from this project's Releases page.
+Splatter is the computer app and Kite is the phone app. Splatter is not signed with a paid Apple or Microsoft certificate, so your computer warns you the first time. Only continue if the file came from this project's Releases page.
 
 ## Windows
 
-1. Open `Kite-Windows.msi`.
+1. Open `Splatter-Windows.msi`.
 2. If Windows says it protected your PC, choose **More info**, then **Run anyway**.
-3. Open **Kite** from the Start menu.
+3. Open **Splatter** from the Start menu.
 
 It installs only for you, and does not need an administrator.
 
 ## Mac
 
-1. Choose the right file. Open the Apple menu, then **About This Mac**. "Chip: Apple" needs `Kite-Mac-Apple-Silicon.dmg`. "Processor: Intel" needs `Kite-Mac-Intel.dmg`.
-2. Open the file and drag Kite into Applications.
-3. Open Kite. macOS will block it. Choose **Done**.
-4. Open **System Settings**, then **Privacy & Security**. Scroll down and choose **Open Anyway** beside Kite.
+1. Choose the right file. Open the Apple menu, then **About This Mac**. "Chip: Apple" needs `Splatter-Mac-Apple-Silicon.dmg`. "Processor: Intel" needs `Splatter-Mac-Intel.dmg`.
+2. Open the file and drag Splatter into Applications.
+3. Open Splatter. macOS will block it. Choose **Done**.
+4. Open **System Settings**, then **Privacy & Security**. Scroll down and choose **Open Anyway** beside Splatter.
 
 You only do this once for each version.
 
 ## Linux
 
 ```
-sudo apt install ./Kite-Linux.deb
+sudo apt install ./Splatter-Linux.deb
 ```
 
 ## Android
@@ -45,9 +45,9 @@ There is no download. Apple only allows installs through the App Store, TestFlig
 
 Planning, importing and checking photos work straight away. Building models and splats needs one of these:
 
-**On the same computer.** Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and open it. Kite downloads the processing engine, about 800 MB, the first time you build.
+**On the same computer.** Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and open it. Splatter downloads the processing engine, about 800 MB, the first time you build.
 
-**On another computer.** Run this there, then enter its address, such as `192.168.1.20:3000`, in Kite's Settings:
+**On another computer.** Run this there, then enter its address, such as `192.168.1.20:3000`, in Splatter's Settings:
 
 ```
 docker run -d -p 3000:3000 --name nodeodm opendronemap/nodeodm:3.6.2
@@ -57,21 +57,21 @@ Anyone on your network can use that engine, so only do this on a network you tru
 
 As a rough guide, allow 16 GB of memory for 250 photos at the Terrain setting. On Mac and Windows, set how much Docker may use in Docker Desktop's settings.
 
-**Splats** also use the graphics on the computer running Kite. Built-in graphics work, slowly. Update your graphics driver first. On Linux your account must be allowed to use the graphics card (`sudo usermod -aG render $USER`, then sign in again), or it will be extremely slow.
+**Splats** also use the graphics on the computer running Splatter. Built-in graphics work, slowly. Update your graphics driver first. On Linux your account must be allowed to use the graphics card (`sudo usermod -aG render $USER`, then sign in again), or it will be extremely slow.
 
 ## Check a download
 
 `SHA256SUMS.txt` lists a fingerprint for each file. Compare it with:
 
-- Windows: `certutil -hashfile Kite-Windows.msi SHA256`
-- Mac: `shasum -a 256 Kite-Mac-Intel.dmg`
-- Linux: `sha256sum Kite-Linux.deb`
+- Windows: `certutil -hashfile Splatter-Windows.msi SHA256`
+- Mac: `shasum -a 256 Splatter-Mac-Intel.dmg`
+- Linux: `sha256sum Splatter-Linux.deb`
 
 ## Uninstall
 
-- Windows: **Settings**, **Apps**, **Kite**, **Uninstall**
-- Mac: drag Kite from Applications to the Trash
-- Linux: `sudo apt remove kite-desktop`
+- Windows: **Settings**, **Apps**, **Splatter**, **Uninstall**
+- Mac: drag Splatter from Applications to the Trash
+- Linux: `sudo apt remove splatter`
 - Android: hold the icon, then **Uninstall**. This also deletes plans and flight logs saved on the phone
 
-On a computer, your projects stay in the `Kite` folder in your home folder until you delete them.
+On a computer, your projects stay in the `Splatter` folder in your home folder, or `Kite` if you started with the first beta, until you delete them.

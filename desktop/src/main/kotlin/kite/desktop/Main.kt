@@ -100,7 +100,7 @@ class Build(val dir: File) {
 
     private fun makeSplat() { failed = true
         val p = App.library.load(dir) ?: return; val s = p.splat ?: return; val q = s.quality
-        val work = File(dir, "splat-work").apply { mkdirs() }; val found = File(work, "cameras.json"); val key = File(work, "cameras.txt")
+        val work = File(dir, "splat-work").apply { mkdirs() }; val found = File(work, "cameras.json"); val cloud = File(work, "cloud.ply"); val key = File(work, "cameras.txt")
         Brush.ready { step = it }
         // Positions stay right for the same photos, so trying another quality skips the first step.
         val same = s.photos.sorted().joinToString("\n") + (if (q == SplatQuality.PREVIEW) "\nquick" else "\nfull")
@@ -114,11 +114,11 @@ class Build(val dir: File) {
                 j = Job(here, id, Quality.PREVIEW); App.change(dir) { it.copy(splat = s.copy(job = j)) }
             }
             key.delete()
-            if (!watch(j, { App.change(dir) { it.copy(splat = s.copy(job = null)) } }) { n -> n.cameras(j.id, found) }) return
+            if (!watch(j, { App.change(dir) { it.copy(splat = s.copy(job = null)) } }) { n -> n.cameras(j.id, found, cloud) }) return
             key.writeText(same); App.change(dir) { it.copy(splat = s.copy(job = null)) }
         }
         step = "Step 2 of 3: preparing the photos"; part = 0f
-        val c = Cameras(found.readText()); val data = File(work, "data")
+        val c = Cameras(found.readText(), cloud); val data = File(work, "data")
         c.write({ File(dir, "photos/$it") }, data, q.pixels, { stop }) { part = it.toFloat() / c.shots.size }
         if (stop) return
         step = "Step 3 of 3: making the splat"; part = null
@@ -129,7 +129,7 @@ class Build(val dir: File) {
         }
         // Finish the new one beside the old one, and keep one older version.
         val to = File(dir, "splat"); val fresh = File(work, "new").apply { deleteRecursively(); mkdirs() }; val old = File(dir, "splat (previous)")
-        c.restore(made, File(fresh, "splat.ply")); File(fresh, "view.json").writeText(c.view(p.mode)); File(fresh, "about.txt").writeText("${c.shots.size} of ${s.photos.size}")
+        Files.move(made.toPath(), File(fresh, "splat.ply").toPath()); File(fresh, "view.json").writeText(c.view(p.mode)); File(fresh, "about.txt").writeText("${c.shots.size} of ${s.photos.size}")
         if (to.exists()) { old.deleteRecursively(); Files.move(to.toPath(), old.toPath()) }
         Files.move(fresh.toPath(), to.toPath()); File(work, "steps").deleteRecursively(); data.deleteRecursively()
         failed = false; App.change(dir) { it.copy(splat = null) }
@@ -183,7 +183,7 @@ private val colors = darkColorScheme(primary = Color(0xFF5BC8FF), onPrimary = Co
 @Composable
 fun Root() = MaterialTheme(colors) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { Row {
     NavigationRail(Modifier.width(112.dp), containerColor = MaterialTheme.colorScheme.surface) {
-        Text("Kite", Modifier.padding(vertical = 20.dp), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.secondary)
+        Text("Splatter", Modifier.padding(vertical = 20.dp), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.secondary)
         for (s in listOf("Projects", "Plan", "Settings")) NavigationRailItem(App.screen == s, { App.screen = s; App.open = null; App.editing = null }, { Text(when (s) { "Projects" -> "▦"; "Plan" -> "✎"; else -> "⚙" }, fontSize = 22.sp) }, label = { Text(s) })
     }
     Box(Modifier.fillMaxSize()) {
@@ -196,6 +196,6 @@ fun Root() = MaterialTheme(colors) { Surface(Modifier.fillMaxSize(), color = Mat
 fun main(args: Array<String>) {
     if (args.firstOrNull() == "--check") kotlin.system.exitProcess(if (selfCheck(args.drop(1))) 0 else 1)
     Tiles.folder = File(App.library.root, ".map-cache"); App.resume()
-    val icon = App::class.java.getResourceAsStream("/kite.png")!!.use { androidx.compose.ui.graphics.painter.BitmapPainter(org.jetbrains.skia.Image.makeFromEncoded(it.readBytes()).toComposeImageBitmap()) }
-    application { Window(::exitApplication, rememberWindowState(size = DpSize(1240.dp, 820.dp)), title = "Kite", icon = icon) { window.minimumSize = java.awt.Dimension(900, 600); Root() } }
+    val icon = App::class.java.getResourceAsStream("/splatter.png")!!.use { androidx.compose.ui.graphics.painter.BitmapPainter(org.jetbrains.skia.Image.makeFromEncoded(it.readBytes()).toComposeImageBitmap()) }
+    application { Window(::exitApplication, rememberWindowState(size = DpSize(1240.dp, 820.dp)), title = "Splatter", icon = icon) { window.minimumSize = java.awt.Dimension(900, 600); Root() } }
 }

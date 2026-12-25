@@ -7,7 +7,7 @@ import java.util.prefs.Preferences
 import kite.core.*
 
 /**
- * `Kite --check [photo] [model.glb]` tries each part of the installed app without opening a window.
+ * `Splatter --check [photo] [model.glb]` tries each part of the installed app without opening a window.
  * Installers carry a trimmed Java, so something can work in tests and still be missing here.
  */
 fun selfCheck(args: List<String>): Boolean {

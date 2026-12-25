@@ -21,9 +21,12 @@ enum class SplatQuality(val title: String, val about: String, val steps: Int, va
     HIGH("High detail", "Sharpest. Takes hours without a powerful graphics card.", 30000, 1600),
 }
 
-/** How to find the camera positions. The engine stops there, because the splat does the rest. */
-fun cameraOptions(q: SplatQuality) = mapOf("end-with" to JsonPrimitive("opensfm"), "feature-quality" to JsonPrimitive(if (q == SplatQuality.PREVIEW) "medium" else "high"))
-const val CAMERAS = "opensfm/reconstruction.json"
+/**
+ * The engine finds the camera positions and a rough cloud of points, then stops, because the splat does the rest.
+ * Starting from the full cloud instead of a few thousand points gives far more detail for a minute or two of extra work.
+ */
+fun cameraOptions(q: SplatQuality) = mapOf("end-with" to JsonPrimitive("odm_filterpoints"), "pc-quality" to JsonPrimitive("lowest"), "feature-quality" to JsonPrimitive(if (q == SplatQuality.PREVIEW) "medium" else "high"))
+const val CAMERAS = "opensfm/reconstruction.json"; const val CLOUD = "odm_filterpoints/point_cloud.ply"
 
 /** A lens as OpenSfM describes it. Its units are fractions of the photo's longer side. */
 class Lens(private val j: JsonObject) {
@@ -74,15 +77,18 @@ class Shot3(val name: String, val lens: Lens, val turn: DoubleArray, val move: D
 }
 
 /** Where each photo was taken, and some points they agree on. */
-class Cameras(text: String) {
-    val shots: List<Shot3>; val points: List<DoubleArray>
+class Cameras(text: String, cloud: File? = null) {
+    val shots: List<Shot3>
+    /** Position, then red, green and blue. */
+    val points: List<DoubleArray>
     init {
         // Photos that do not connect make separate groups. Only the largest can be used.
         val g = Json.parseToJsonElement(text).jsonArray.map { it.jsonObject }.maxByOrNull { it["shots"]!!.jsonObject.size } ?: throw EngineError("The photos could not be matched.")
         val lens = g["cameras"]!!.jsonObject.mapValues { Lens(it.value.jsonObject) }
         fun v(j: JsonElement) = j.jsonArray.map { it.jsonPrimitive.double }.toDoubleArray()
         shots = g["shots"]!!.jsonObject.map { (n, s) -> val o = s.jsonObject; Shot3(n, lens[o["camera"]!!.jsonPrimitive.content]!!, v(o["rotation"]!!), v(o["translation"]!!)) }.sortedBy { it.name }
-        points = (g["points"] as? JsonObject)?.values?.map { val o = it.jsonObject; v(o["coordinates"]!!) + v(o["color"]!!) } ?: emptyList()
+        val few = (g["points"] as? JsonObject)?.values?.map { val o = it.jsonObject; v(o["coordinates"]!!) + v(o["color"]!!) } ?: emptyList()
+        points = cloud?.takeIf { it.exists() }?.let { readCloud(it, START) }?.takeIf { it.size > few.size } ?: few
         if (shots.size < 3 || points.size < 50) throw EngineError("Too few photos fit together. Take more, with each one overlapping the last by at least two thirds.")
     }
 
@@ -100,14 +106,10 @@ class Cameras(text: String) {
         return if ((0..2).sumOf { v[it] * mean[it] } < 0) DoubleArray(3) { -v[it] } else v
     }
 
-    /** The middle of the scene, and how far most of it reaches. */
-    val mid = DoubleArray(3) { i -> points.map { it[i] }.sorted()[points.size / 2] }
-    val far = points.map { p -> sqrt((0..2).sumOf { (p[it] - mid[it]).pow(2) }) }.sorted()[(points.size * 0.8).toInt()].coerceAtLeast(1e-6)
-    /** The trainer's settings suit scenes about this size. In metres, a drone map would be far too big and come out streaky. */
-    val shrink = 2 / far
-
     /** Where the browser should start looking from. */
     fun view(mode: Mode): String {
+        val mid = DoubleArray(3) { i -> points.map { it[i] }.sorted()[points.size / 2] }
+        val far = points.map { p -> sqrt((0..2).sumOf { (p[it] - mid[it]).pow(2) }) }.sorted()[(points.size * 0.8).toInt()]
         fun a(v: DoubleArray) = JsonArray(v.map { JsonPrimitive(it) })
         return buildJsonObject { put("mode", mode.name); put("middle", a(mid)); put("reach", far); put("up", a(up(mode)))
             // Looking wider than the photos did shows ragged edges.
@@ -125,29 +127,30 @@ class Cameras(text: String) {
                 if (stopped()) throw EngineError("Cancelled.")
                 val id = i + 1; val name = "%05d.jpg".format(id); val b = straighten(photos(s.name), s.lens, pixels); jpeg(b, File(im, name))
                 val f = s.lens.straight * max(b.width, b.height); progress(n.incrementAndGet())
-                "$id PINHOLE ${b.width} ${b.height} $f $f ${b.width / 2.0} ${b.height / 2.0}" to "$id ${s.quaternion.joinToString(" ")} ${(0..2).joinToString(" ") { r -> "${shrink * (s.move[r] + (0..2).sumOf { s.m[r * 3 + it] * mid[it] })}" }} $id $name\n"
+                "$id PINHOLE ${b.width} ${b.height} $f $f ${b.width / 2.0} ${b.height / 2.0}" to "$id ${s.quaternion.joinToString(" ")} ${s.move.joinToString(" ")} $id $name\n"
             } }.map { try { it.get() } catch (e: ExecutionException) { throw e.cause ?: e } }
             File(sp, "cameras.txt").writeText(lines.joinToString("\n") { it.first } + "\n"); File(sp, "images.txt").writeText(lines.joinToString("\n") { it.second } + "\n")
-            val every = points.size / 400_000 + 1
-            File(sp, "points3D.txt").bufferedWriter().use { w -> points.filterIndexed { i, _ -> i % every == 0 }.forEachIndexed { i, p -> w.write("${i + 1} ${(p[0] - mid[0]) * shrink} ${(p[1] - mid[1]) * shrink} ${(p[2] - mid[2]) * shrink} ${p[3].toInt()} ${p[4].toInt()} ${p[5].toInt()} 1.0\n") } }
+            File(sp, "points3D.txt").bufferedWriter().use { w -> points.forEachIndexed { i, p -> w.write("${i + 1} ${p[0]} ${p[1]} ${p[2]} ${p[3].toInt()} ${p[4].toInt()} ${p[5].toInt()} 1.0\n") } }
         } finally { pool.shutdownNow() }
     }
 
-    /** Puts a splat made from the shrunken scene back to its real size and place. */
-    fun restore(from: File, to: File) {
-        from.inputStream().buffered(1 shl 20).use { i -> to.outputStream().buffered(1 shl 20).use { o ->
-            val head = StringBuilder(); while (!head.endsWith("end_header\n")) { val c = i.read(); if (c < 0 || head.length > 20_000) throw EngineError("The finished splat could not be read."); head.append(c.toChar()) }
-            val lines = head.lines(); val props = lines.filter { it.startsWith("property ") }
-            if ("format binary_little_endian 1.0" !in lines || props.any { !it.startsWith("property float ") }) throw EngineError("The finished splat is in an unexpected format.")
-            o.write(head.toString().toByteArray(Charsets.ISO_8859_1)); val names = props.map { it.substringAfterLast(' ') }
-            val at = listOf("x", "y", "z").map { names.indexOf(it) * 4 }; val sizes = names.indices.filter { names[it].startsWith("scale_") }.map { it * 4 }; val row = ByteArray(names.size * 4); val b = java.nio.ByteBuffer.wrap(row).order(java.nio.ByteOrder.LITTLE_ENDIAN); val grow = -ln(shrink).toFloat()
-            while (i.readNBytes(row, 0, row.size) == row.size) {
-                at.forEachIndexed { k, p -> b.putFloat(p, (b.getFloat(p) / shrink + mid[k]).toFloat()) }; sizes.forEach { b.putFloat(it, b.getFloat(it) + grow) }; o.write(row)
-            }
-        } }
-    }
-
     companion object {
+        /** How many points to start from. More is slower to train. */
+        const val START = 100_000
+
+        /** Reads up to [most] evenly spread points from the engine's cloud. */
+        fun readCloud(f: File, most: Int): List<DoubleArray> = java.io.DataInputStream(f.inputStream().buffered(1 shl 20)).use { i ->
+            val head = StringBuilder(); while (!head.endsWith("end_header\n")) { val c = i.read(); if (c < 0 || head.length > 20_000) return emptyList(); head.append(c.toChar()) }
+            val lines = head.lines().map { it.trim() }; if ("format binary_little_endian 1.0" !in lines) return emptyList()
+            val count = lines.first { it.startsWith("element vertex ") }.substringAfterLast(' ').toInt(); val at = HashMap<String, Int>(); var size = 0
+            // Columns are found by name: the engine writes colours as red, blue, green.
+            for (l in lines.filter { it.startsWith("property ") }) { val (_, type, name) = l.split(' '); at[name] = size; size += when (type) { "float", "int", "uint", "float32" -> 4; "double" -> 8; "uchar", "char", "uint8" -> 1; "short", "ushort" -> 2; else -> return emptyList() } }
+            val p = listOf("x", "y", "z").map { at[it] ?: return emptyList() }; val c = listOf("red", "green", "blue").map { at[it] ?: return emptyList() }
+            val row = ByteArray(size); val b = java.nio.ByteBuffer.wrap(row).order(java.nio.ByteOrder.LITTLE_ENDIAN); val out = ArrayList<DoubleArray>(min(count, most)); val r = java.util.Random(1)
+            for (k in 0 until count) { i.readFully(row); if (r.nextInt(count - k) < most - out.size) out += DoubleArray(6) { if (it < 3) b.getFloat(p[it]).toDouble() else (row[c[it - 3]].toInt() and 255).toDouble() } }
+            out
+        }
+
         fun straighten(f: File, lens: Lens, pixels: Int): BufferedImage {
             var src = ImageIO.read(f) ?: throw EngineError("${f.name} could not be opened.")
             // The engine may have turned a sideways photo upright.
@@ -183,7 +186,7 @@ class Cameras(text: String) {
     }
 }
 
-/** Brush, a free program that trains splats on almost any graphics card. Kite downloads it once and runs it beside itself. */
+/** Brush, a free program that trains splats on almost any graphics card. Splatter downloads it once and runs it beside itself. */
 object Brush {
     private const val VERSION = "0.3.0"; private const val FROM = "https://github.com/ArthurBrussee/brush/releases/download/v$VERSION"
     private val os = System.getProperty("os.name").lowercase(); private val arm = System.getProperty("os.arch") in setOf("aarch64", "arm64")
@@ -235,7 +238,7 @@ object Brush {
                 // The newest may be half written, so keep the one before it too.
                 s.dropLast(2).forEach { it.second.delete() }
             }
-            // Kite is closing. Leave the project as it is, so the splat starts again next time.
+            // Splatter is closing. Leave the project as it is, so the splat starts again next time.
             if (closing) Thread.sleep(60_000)
             val f = saves().lastOrNull { it.first >= q.steps }?.second
             if (p.exitValue() != 0 || f == null || f.length() < 1000) { val t = said.readText().takeLast(1500)

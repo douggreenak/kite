@@ -12,9 +12,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, task: packageMsi, file: "msi/*.msi", name: Kite-Windows }
-          - { os: macos-latest, task: packageDmg, file: "dmg/*.dmg", name: Kite-Mac-AppleSilicon }
-          - { os: ubuntu-latest, task: packageDeb, file: "deb/*.deb", name: Kite-Linux }
+          - { os: windows-latest, task: packageMsi, file: "msi/*.msi", name: Splatter-Windows }
+          - { os: macos-latest, task: packageDmg, file: "dmg/*.dmg", name: Splatter-Mac-AppleSilicon }
+          - { os: ubuntu-latest, task: packageDeb, file: "deb/*.deb", name: Splatter-Linux }
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     env: { KITE_DESKTOP_ONLY: "1" }

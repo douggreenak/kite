@@ -1,21 +1,21 @@
-<p align="center"><img src="desktop/icons/kite.png" width="120" alt="Kite app icon"></p>
-<h1 align="center">Kite</h1>
-<p align="center">Plan a drone map on your phone or computer, fly it, and turn the photos into a 3D model or Gaussian splat.<br>Built for the DJI Mini 2.</p>
+<p align="center"><img src="docs/images/kite-icon.png" width="110" alt="Kite app icon"> &nbsp; <img src="desktop/icons/splatter.png" width="110" alt="Splatter app icon"></p>
+<h1 align="center">Kite and Splatter</h1>
+<p align="center"><b>Kite</b> flies the DJI Mini 2 from your phone, with waypoints and mapping.<br><b>Splatter</b> turns the photos into a Gaussian splat, 3D model and map on your computer. It works with any other photos too.</p>
 <p align="center"><b><a href="../../releases">Download</a></b> · <a href="docs/install.md">Install</a> · <a href="docs/user-guide.md">User guide</a> · <a href="docs/first-flight.md">First flight</a> · <a href="ROADMAP.md">Roadmap</a></p>
 
 > [!WARNING]
 > **This is a beta, and it has only flown a simulated drone.** Nobody has flown a real Mini 2 with it yet. Work through [the first-flight checklist](docs/first-flight.md) before trusting it with a mission.
 
-![A 3D model built by Kite, open in the viewer](docs/images/desktop-model.jpg)
+![A 3D model built by Splatter, open in the viewer](docs/images/desktop-model.jpg)
 
 ## Download
 
 | Device | File | Notes |
 |---|---|---|
-| Windows 10 or 11 | `Kite-Windows.msi` | |
-| Mac with an Apple chip | `Kite-Mac-Apple-Silicon.dmg` | M1 or newer |
-| Mac with an Intel chip | `Kite-Mac-Intel.dmg` | |
-| Linux | `Kite-Linux.deb` | Debian and Ubuntu |
+| Windows 10 or 11 | `Splatter-Windows.msi` | |
+| Mac with an Apple chip | `Splatter-Mac-Apple-Silicon.dmg` | M1 or newer |
+| Mac with an Intel chip | `Splatter-Mac-Intel.dmg` | |
+| Linux | `Splatter-Linux.deb` | Debian and Ubuntu |
 | Android 8 or newer | `Kite-Demo-Android.apk` | Simulated drone only |
 | iPhone | None yet | [Build it with Xcode](docs/development.md#iphone) |
 
@@ -68,7 +68,7 @@ Media gallery, manual exposure, calibration, QuickShots, panoramas and firmware 
 - [Install guide](docs/install.md)
 - [User guide](docs/user-guide.md)
 - [First-flight checklist](docs/first-flight.md)
-- [Building and changing Kite](docs/development.md)
+- [Building and changing the apps](docs/development.md)
 
 The Mini 2 has no obstacle avoidance and cannot store a route, so your phone steers it for the whole mission. The pilot is always responsible for the flight.
 

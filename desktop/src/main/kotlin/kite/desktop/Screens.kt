@@ -134,7 +134,7 @@ private fun BuildTab(dir: File, p: Project, r: Review, results: () -> Unit) = Co
     if (b?.running != true) Quiet(if (splat) "A splat looks like the real place from every side." + (if (p.mode == Mode.DJI) " Use the 3D model to measure. Photos from mapping flights work, but slanted photos from the 3D patterns show walls and sides better." else "") else "An aerial map, height maps and a 3D model you can measure.")
     if (b != null && b.running) {
         Text(b.step, style = MaterialTheme.typography.titleMedium); val f = b.part; if (f == null) LinearProgressIndicator(Modifier.fillMaxWidth()) else LinearProgressIndicator({ f }, Modifier.fillMaxWidth())
-        Quiet(if (b.splat) "Keep Kite open and the computer awake. If you close it, this step starts again next time." else "You can close Kite. The engine keeps working once the photos are sent, and Kite picks it up again when reopened.")
+        Quiet(if (b.splat) "Keep Splatter open and the computer awake. If you close it, this step starts again next time." else "You can close Splatter. The engine keeps working once the photos are sent, and Splatter picks it up again when reopened.")
         if (b.slow) Text("This computer's graphics are slow for this. Cancel and choose a lower quality, or let it run overnight.", color = MaterialTheme.colorScheme.secondary)
         OutlinedButton({ b.cancel() }) { Text("Cancel") }
     } else {

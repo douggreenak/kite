@@ -12,6 +12,8 @@
 - [View and measure](#view-and-measure)
 - [Problems and answers](#problems-and-answers)
 
+**Kite** is the phone app that flies the drone. **Splatter** is the computer app that plans maps and turns photos into splats and 3D models.
+
 New here? Try everything with the simulated drone in Kite Demo first. Before flying a real one, do the [first-flight checklist](first-flight.md).
 
 ## From flight to 3D model
@@ -103,9 +105,9 @@ Choose **Carry on** to continue from the same place. After changing the battery,
 1. Choose **DJI drone photos** on the Projects screen and name the project.
 2. Put in the memory card and choose **Import from…**, or choose a folder or photos. They can come from any DJI flight, not only ones flown with Kite.
 
-Kite copies photos and checks every copy. It never changes or deletes anything on the card.
+Splatter copies photos and checks every copy. It never changes or deletes anything on the card.
 
-On the map, green ground was photographed at least five times, orange too few times, and red was missed. If you flew a saved plan, Kite compares with it automatically. Otherwise choose **Compare with a plan**. **Plan a flight to fill the gaps** makes a new plan for the weak parts. The map treats the ground as flat, so hills make it approximate.
+On the map, green ground was photographed at least five times, orange too few times, and red was missed. If you flew a saved plan, Splatter compares with it automatically. Otherwise choose **Compare with a plan**. **Plan a flight to fill the gaps** makes a new plan for the weak parts. The map treats the ground as flat, so hills make it approximate.
 
 ## DJI mode and Other photos mode
 
@@ -120,7 +122,7 @@ Every project is in one mode. A coloured label shows which, in the project list,
 | 3D model, aerial map and heights | Yes | No |
 | Gaussian splat | Yes | Yes |
 
-If the photos do not suit the mode, Kite says so. **Switch to** at the top changes it at any time and keeps your photos and results.
+If the photos do not suit the mode, Splatter says so. **Switch to** at the top changes it at any time and keeps your photos and results.
 
 ## Build a 3D model
 
@@ -134,7 +136,7 @@ Set up [the processing engine](install.md#set-up-3d-model-building) first. Then 
 
 In our test, a quick preview of 19 photos took four to six minutes. Hundreds of photos can take hours.
 
-You can close Kite once the photos are sent. It picks the job up again when you reopen it.
+You can close Splatter once the photos are sent. It picks the job up again when you reopen it.
 
 ## Make a Gaussian splat
 
@@ -153,7 +155,7 @@ A splat is a 3D picture made of soft coloured dots. It looks far more real than 
 | Standard | Roughly @STD@ |
 | High detail | Many hours. Better with a modern graphics card |
 
-Splats use the processing engine to find where each photo was taken, then this computer's graphics to make the splat. The first time, Kite downloads a free tool called Brush (40 to 160 MB). Keep Kite open until it finishes. If you close it, the last step starts again next time.
+Splats use the processing engine to find where each photo was taken, then this computer's graphics to make the splat. The first time, Splatter downloads a free tool called Brush (40 to 160 MB). Keep Splatter open until it finishes. If you close it, the last step starts again next time.
 
 **Photos that work well**
 
@@ -187,7 +189,7 @@ You can save copies for other software:
 
 **"The photos could not be matched."** There was too little overlap, blur, or ground with nothing to match, such as water or fresh snow. Fly again with more overlap.
 
-**Kite says Docker is not running.** Open Docker Desktop and wait until it says it is running.
+**Splatter says Docker is not running.** Open Docker Desktop and wait until it says it is running.
 
 **The satellite map is blurry when zoomed out over Alaska.** The US Geological Survey has no sharper pictures at those levels. Zoom in, or choose **Map**.
 
@@ -197,4 +199,4 @@ You can save copies for other software:
 
 ## Privacy
 
-Kite has no accounts, adverts or tracking. Photos, plans and flights stay on your devices unless you share them or use an engine on another computer. Map and ground-height providers see which places you look at. The version with DJI's library contacts DJI to check its key.
+Kite and Splatter have no accounts, adverts or tracking. Photos, plans and flights stay on your devices unless you share them or use an engine on another computer. Map and ground-height providers see which places you look at. The version with DJI's library contacts DJI to check its key.

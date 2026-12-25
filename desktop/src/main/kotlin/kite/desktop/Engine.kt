@@ -64,7 +64,7 @@ class Node(address: String, private val token: String = "") {
     fun start(name: String, photos: List<File>, q: Quality, progress: (Int) -> Unit, stopped: () -> Boolean = { false }) = begin(name, photos, options(q), emptyList(), progress, stopped)
 
     /** Only works out where each photo was taken, for a splat. */
-    fun startCameras(name: String, photos: List<File>, q: SplatQuality, progress: (Int) -> Unit, stopped: () -> Boolean = { false }) = begin(name, photos, cameraOptions(q), listOf(CAMERAS), progress, stopped)
+    fun startCameras(name: String, photos: List<File>, q: SplatQuality, progress: (Int) -> Unit, stopped: () -> Boolean = { false }) = begin(name, photos, cameraOptions(q), listOf(CAMERAS, CLOUD), progress, stopped)
 
     /** [outputs] names the files to send back. Empty means the usual results. */
     private fun begin(name: String, photos: List<File>, options: Map<String, JsonPrimitive>, outputs: List<String>, progress: (Int) -> Unit, stopped: () -> Boolean): String {
@@ -90,13 +90,15 @@ class Node(address: String, private val token: String = "") {
     fun cancel(id: String) = act("cancel", id)
     fun remove(id: String) = act("remove", id)
 
-    fun cameras(id: String, into: File) {
+    fun cameras(id: String, into: File, cloud: File) {
         val zip = File(into.parentFile, ".cameras.zip"); val tmp = File(into.parentFile, ".cameras.new")
         try {
             val a = http.send(HttpRequest.newBuilder(uri("/task/$id/download/all.zip")).timeout(Duration.ofMinutes(30)).build(), HttpResponse.BodyHandlers.ofFile(zip.toPath()))
             if (a.statusCode() != 200) throw EngineError("The camera positions could not be downloaded (${a.statusCode()}).")
             tmp.deleteRecursively(); unzip(zip, tmp); val f = File(tmp, CAMERAS)
             if (!f.exists()) throw EngineError("The photos could not be matched. This usually means too little overlap or blur.")
+            // They only belong together: another run puts the cameras in slightly different places.
+            cloud.delete(); File(tmp, CLOUD).takeIf { it.exists() }?.let { Files.move(it.toPath(), cloud.toPath()) }
             Files.move(f.toPath(), into.toPath(), StandardCopyOption.REPLACE_EXISTING)
         } catch (e: java.io.IOException) { throw EngineError("The camera positions could not be saved: ${e.message}") } finally { zip.delete(); tmp.deleteRecursively() }
     }

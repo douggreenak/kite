@@ -66,25 +66,15 @@ class DesktopTest {
             assertTrue((0..2).sumOf { up[it] * truth[it] } > Math.cos(Math.toRadians(if (arc == 360) 2.0 else 12.0)), "arc $arc: ${up.toList()} is not ${truth.toList()}"); assertTrue("DJI" in c.view(Mode.DJI)); assertEquals(listOf(0.0, 0.0, 1.0), c.up(Mode.DJI).toList())
         }
     }
-    @Test fun splatKeepsItsRealSize() {
-        // Points up to 60 m from a middle far from zero, seen by three cameras.
-        val pts = (0 until 200).map { i -> listOf(500 + (i % 20 - 10) * 6.0, -300 + (i / 20 - 5) * 6.0, 40 + i % 3.0) }
-        val shots = (1..3).joinToString(",") { n -> """"$n.jpg":{"camera":"c","rotation":[3.0,0.1,$n],"translation":[$n,2,90]}""" }
-        val points = pts.withIndex().joinToString(",") { (n, p) -> """"$n":{"coordinates":$p,"color":[1,2,3]}""" }
-        val c = Cameras("""[{"cameras":{"c":{"projection_type":"perspective","width":400,"height":300,"focal":0.9}},"shots":{$shots},"points":{$points}}]""")
-        (1..3).forEach { photo(File(tmp, "$it.jpg"), it) }; val d = File(tmp, "data"); c.write({ File(tmp, it) }, d, 200, { false }) {}
-        val small = File(d, "sparse/0/points3D.txt").readLines().map { l -> l.split(" ").drop(1).take(3).map { it.toDouble() } }; assertTrue(small.flatten().all { kotlin.math.abs(it) < 6 })
-        // Each camera must see each shrunken point exactly where it saw the real one.
-        val poses = File(d, "sparse/0/images.txt").readLines().filter { it.isNotBlank() }.map { l -> l.split(" ").subList(5, 8).map { it.toDouble() } }
-        for ((k, shot) in c.shots.withIndex()) for (n in listOf(0, 77, 199)) {
-            val see = { p: List<Double>, t: List<Double> -> List(3) { r -> t[r] + shot.m[r * 3] * p[0] + shot.m[r * 3 + 1] * p[1] + shot.m[r * 3 + 2] * p[2] } }
-            val a = see(pts[n], shot.move.toList()); val b = see(small[n], poses[k])
-            assertEquals(a[0] / a[2], b[0] / b[2], 1e-9); assertEquals(a[1] / a[2], b[1] / b[2], 1e-9)
-        }
-        val ply = File(tmp, "a.ply"); val b = java.nio.ByteBuffer.allocate(small.size * 20).order(java.nio.ByteOrder.LITTLE_ENDIAN); small.forEach { p -> b.putFloat(7f); b.putFloat(kotlin.math.ln(c.shrink).toFloat()); p.forEach { b.putFloat(it.toFloat()) } }
-        ply.writeBytes("ply\nformat binary_little_endian 1.0\nelement vertex ${small.size}\nproperty float opacity\nproperty float scale_0\nproperty float x\nproperty float y\nproperty float z\nend_header\n".toByteArray() + b.array())
-        val out = File(tmp, "b.ply"); c.restore(ply, out); assertEquals(ply.length(), out.length()); val r = java.nio.ByteBuffer.wrap(out.readBytes().takeLast(small.size * 20).toByteArray()).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-        for (p in pts) { assertEquals(7f, r.getFloat()); assertEquals(0f, r.getFloat(), 1e-4f); p.forEach { assertEquals(it, r.getFloat().toDouble(), 0.001) } }
+    @Test fun readsTheEnginesPointCloud() {
+        val n = 5000; val b = java.nio.ByteBuffer.allocate(n * 16).order(java.nio.ByteOrder.LITTLE_ENDIAN); repeat(n) { b.putFloat(it.toFloat()); b.putFloat(2f); b.putFloat(-3f); b.put(200.toByte()); b.put(10); b.put(150.toByte()); b.put(4) }
+        val f = File(tmp, "c.ply"); f.writeBytes("ply\nformat binary_little_endian 1.0\nelement vertex $n\nproperty float x\nproperty float y\nproperty float z\nproperty uchar red\nproperty uchar blue\nproperty uchar green\nproperty uchar views\nend_header\n".toByteArray() + b.array())
+        val p = Cameras.readCloud(f, 1000); assertEquals(1000, p.size); assertEquals(listOf(2.0, -3.0, 200.0, 150.0, 10.0), p[7].drop(1)); assertEquals(2500.0, p.map { it[0] }.average(), 200.0); assertEquals(n, Cameras.readCloud(f, 100_000).size); assertEquals(0, Cameras.readCloud(f.apply { writeText("ply\nnonsense") }, 10).size)
+    }
+    @Test fun keepsProjectsFromWhenItWasCalledKite() {
+        assertEquals("Splatter", homeFolder(tmp).name)
+        File(tmp, "Kite/Projects").mkdirs(); assertEquals("Kite", homeFolder(tmp).name)
+        File(tmp, "Splatter").mkdirs(); assertEquals("Splatter", homeFolder(tmp).name)
     }
     @Test fun knowsDjiPhotosFromOthers() {
         val d = (1..5).map { Photo("d$it", camera = "FC7303") }; val o = (1..5).map { Photo("o$it", camera = "iPhone 15") }
