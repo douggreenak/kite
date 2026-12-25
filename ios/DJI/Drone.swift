@@ -48,7 +48,7 @@ final class DjiLink: NSObject, DroneLink {
     private var fnWas = false, pauseWas = false
     private var s = State()
     /// Plain Swift copy of the readings; Kotlin's version is immutable and has no defaults in Swift.
-    private struct State {
+    fileprivate struct State {
         var connected = false, at: Int64 = 0, model = "", position: GeoPoint?, home: GeoPoint?
         var height = 0.0, north = 0.0, east = 0.0, up = 0.0, heading = 0.0, gimbal = 0.0
         var sats: Int32 = 0, gps = false, motors = false, flying = false, auto = false, confirm = false, mode = "", wind = false
