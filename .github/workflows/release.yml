@@ -52,7 +52,8 @@ jobs:
       - name: Check the packaged app
         run: |
           cd desktop/build/compose/binaries/main; export KITE_HOME="$RUNNER_TEMP/kite"
-          for x in app/Kite.app/Contents/MacOS/Kite app/Kite/Kite.exe app/kite-desktop/bin/kite-desktop; do if [ -f "$x" ]; then "$x" --check || F=1; fi; done
+          X=$(ls app/Kite.app/Contents/MacOS/Kite app/*/bin/* app/*/*.exe 2>/dev/null | head -1); echo "Checking $X"
+          "$X" --check || F=1
           sleep 2; cat "$KITE_HOME/check.txt"; ! grep -q ^FAIL "$KITE_HOME/check.txt"; [ -z "${F:-}" ]
       - run: mkdir out && cp desktop/build/compose/binaries/main/${{ matrix.from }} out/${{ matrix.to }}
       - uses: actions/upload-artifact@v4
