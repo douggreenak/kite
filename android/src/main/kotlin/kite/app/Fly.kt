@@ -105,7 +105,7 @@ private fun FlightControls(s: KiteSession, t: Telemetry, launch: Mission?, ask: 
     if (!t.connected) return
     val e = s.engine
     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (e != null && (s.missionActive || s.missionPaused)) Column(Modifier.width(300.dp).background(Panel, RoundedCornerShape(12.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (e != null && (s.missionActive || s.missionPaused)) Column(Modifier.width(220.dp).background(Panel, RoundedCornerShape(12.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(e.mission.name, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             LinearProgressIndicator({ e.fraction.toFloat() }, Modifier.fillMaxWidth())
             Text("${(e.fraction * 100).roundToInt()}% done" + (if (e.photos > 0) ", ${e.photos - s.photoFailures} photos" else "") + (if (s.photoFailures > 0) ", ${s.photoFailures} missed" else ""), color = Color.White)

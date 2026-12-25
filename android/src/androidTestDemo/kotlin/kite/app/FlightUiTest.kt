@@ -18,7 +18,7 @@ class FlightUiTest {
     private fun shot(n: String) { Thread.sleep(700); d.takeScreenshot(File(shots, "$n.png")) }
     private fun find(t: String, sec: Long = 10): UiObject2 = d.wait(Until.findObject(By.text(t)), sec * 1000) ?: run { shot("missing-${t.filter(Char::isLetterOrDigit)}"); throw AssertionError("Could not find \"$t\"") }
     private fun tap(t: String) { find(t).click(); Thread.sleep(400) }
-    private fun starts(t: String, sec: Long) = assertNotNull(t, d.wait(Until.findObject(By.textStartsWith(t)), sec * 1000))
+    private fun starts(t: String, sec: Long) { if (d.wait(Until.findObject(By.textStartsWith(t)), sec * 1000) == null) { shot("missing-${t.filter(Char::isLetterOrDigit)}"); d.dumpWindowHierarchy(File(shots, "missing.xml")); throw AssertionError("Nothing starts with \"$t\"") } }
 
     @Before fun open() {
         d.pressHome(); val c = inst.targetContext

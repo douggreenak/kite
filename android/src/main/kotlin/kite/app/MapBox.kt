@@ -30,7 +30,7 @@ data class MapContent(
     val selected: Int = -1, val numbered: Boolean = false, val track: List<GeoPoint> = emptyList(),
 )
 
-private const val IMAGERY = """{"version":8,"glyphs":"https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf","sources":{"usgs":{"type":"raster","tiles":["https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}"],"tileSize":256,"maxzoom":16,"attribution":"USGS The National Map"}},"layers":[{"id":"bg","type":"background","paint":{"background-color":"#22303a"}},{"id":"usgs","type":"raster","source":"usgs"}]}"""
+private const val IMAGERY = """{"version":8,"sources":{"usgs":{"type":"raster","tiles":["https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}"],"tileSize":256,"maxzoom":16,"attribution":"USGS The National Map"}},"layers":[{"id":"bg","type":"background","paint":{"background-color":"#22303a"}},{"id":"usgs","type":"raster","source":"usgs"}]}"""
 private const val STREETS = "https://tiles.openfreemap.org/styles/liberty"
 
 class MapHandle { var map: MapLibreMap? = null; fun center(p: GeoPoint, zoom: Double? = null) { map?.animateCamera(if (zoom != null) CameraUpdateFactory.newLatLngZoom(LatLng(p.lat, p.lon), zoom) else CameraUpdateFactory.newLatLng(LatLng(p.lat, p.lon))) } }
@@ -98,11 +98,25 @@ private fun addLayers(s: Style) {
     s.addLayer(LineLayer("k-route-back", "k-route").withProperties(lineColor("#06324D"), lineWidth(5f)))
     s.addLayer(LineLayer("k-route", "k-route").withProperties(lineColor("#5BC8FF"), lineWidth(2.5f)))
     s.addLayer(CircleLayer("k-corners", "k-corners").withProperties(circleRadius(9f), circleColor("#FFC857"), circleStrokeColor("#FFFFFF"), circleStrokeWidth(2f)))
-    s.addLayer(CircleLayer("k-points", "k-points").withProperties(circleRadius(13f), circleColor(switchCase(get("on"), literal("#F29F05"), literal("#0E5A8A"))), circleStrokeColor("#FFFFFF"), circleStrokeWidth(2f)))
-    s.addLayer(SymbolLayer("k-numbers", "k-points").withProperties(textField(get("n")), textFont(arrayOf("Noto Sans Bold")), textSize(13f), textColor("#FFFFFF"), textAllowOverlap(true), textIgnorePlacement(true)))
+    s.addLayer(SymbolLayer("k-points", "k-points").withProperties(iconImage(get("icon")), iconAllowOverlap(true), iconIgnorePlacement(true)))
     s.addLayer(CircleLayer("k-home", "k-home").withProperties(circleRadius(9f), circleColor("#2E9E5B"), circleStrokeColor("#FFFFFF"), circleStrokeWidth(2f)))
     s.addLayer(LineLayer("k-nose", "k-nose").withProperties(lineColor("#FFFFFF"), lineWidth(4f), lineCap(Property.LINE_CAP_ROUND)))
     s.addLayer(CircleLayer("k-drone", "k-drone").withProperties(circleRadius(8f), circleColor("#E5383B"), circleStrokeColor("#FFFFFF"), circleStrokeWidth(2.5f)))
+}
+
+/** Numbered markers are drawn here instead of using map fonts, which need the internet. */
+private fun badge(s: Style, n: Int, on: Boolean): String {
+    val id = "badge-$n-$on"
+    if (s.getImage(id) == null) {
+        val d = android.content.res.Resources.getSystem().displayMetrics.density; val size = (30 * d).toInt(); val r = size / 2f
+        val b = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b)
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        p.color = android.graphics.Color.WHITE; c.drawCircle(r, r, r, p)
+        p.color = if (on) 0xFFD97706.toInt() else 0xFF0E5A8A.toInt(); c.drawCircle(r, r, r - 2 * d, p)
+        p.color = android.graphics.Color.WHITE; p.textAlign = android.graphics.Paint.Align.CENTER; p.isFakeBoldText = true; p.textSize = (if (n > 99) 11 else 14) * d
+        c.drawText("$n", r, r - (p.ascent() + p.descent()) / 2, p); s.addImage(id, b)
+    }
+    return id
 }
 
 private fun Style.put(id: String, g: Geometry?) { getSourceAs<GeoJsonSource>("k-$id")?.setGeoJson(FeatureCollection.fromFeatures(if (g == null) emptyList() else listOf(Feature.fromGeometry(g)))) }
@@ -113,7 +127,7 @@ private fun drawContent(s: Style, c: MapContent) {
     s.put("corners", if (c.area.isEmpty()) null else MultiPoint.fromLngLats(c.area.map(::pt)))
     s.put("route", line(c.route.map { it.position })); s.put("track", line(c.track))
     s.getSourceAs<GeoJsonSource>("k-points")?.setGeoJson(FeatureCollection.fromFeatures(if (!c.numbered) emptyList() else c.route.mapIndexed { i, w ->
-        Feature.fromGeometry(pt(w.position)).apply { addStringProperty("n", "${i + 1}"); addBooleanProperty("on", i == c.selected) } }))
+        Feature.fromGeometry(pt(w.position)).apply { addStringProperty("icon", badge(s, i + 1, i == c.selected)) } }))
 }
 
 private fun drawDrone(s: Style) {
