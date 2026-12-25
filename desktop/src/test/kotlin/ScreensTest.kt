@@ -19,10 +19,14 @@ class ScreensTest {
         shot(out, "1-projects") {}; shot(out, "2-photos") { App.change(d) { it.copy(built = false) }; App.open = d }
         shot(out, "3-results") { App.change(d) { it.copy(built = true) }; App.open = null }
         shot(out, "4-plans") { App.open = null; App.screen = "Plan" }; shot(out, "5-planner") { App.editing = m }; shot(out, "6-settings") { App.screen = "Settings" }
+        for (z in listOf(9.0, 10.0, 11.0, 13.0)) draw(out, "7-alaska-zoom-${z.toInt()}") { MapView(MapState(GeoPoint(64.8378, -147.7164), z), Modifier) }
     }
     private fun shot(out: File, name: String, set: () -> Unit) {
         set(); if (name == "3-results") App.open = App.library.list().first()
-        ImageComposeScene(1240, 820, Density(1f)) { Root() }.use { s -> var t = 0L; repeat(60) { s.render(t); t += 50_000_000; Thread.sleep(50) }
+        draw(out, name) { Root() }
+    }
+    private fun draw(out: File, name: String, what: @androidx.compose.runtime.Composable () -> Unit) {
+        ImageComposeScene(1240, 820, Density(1f)) { what() }.use { s -> var t = 0L; repeat(60) { s.render(t); t += 50_000_000; Thread.sleep(50) }
             File(out, "$name.png").writeBytes(s.render(t).encodeToData()!!.bytes) }
     }
 }
