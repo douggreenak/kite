@@ -129,7 +129,7 @@ class Build(val dir: File) {
         }
         // Finish the new one beside the old one, and keep one older version.
         val to = File(dir, "splat"); val fresh = File(work, "new").apply { deleteRecursively(); mkdirs() }; val old = File(dir, "splat (previous)")
-        Files.move(made.toPath(), File(fresh, "splat.ply").toPath()); File(fresh, "view.json").writeText(c.view(p.mode)); File(fresh, "about.txt").writeText("${c.shots.size} of ${s.photos.size}")
+        c.restore(made, File(fresh, "splat.ply")); File(fresh, "view.json").writeText(c.view(p.mode)); File(fresh, "about.txt").writeText("${c.shots.size} of ${s.photos.size}")
         if (to.exists()) { old.deleteRecursively(); Files.move(to.toPath(), old.toPath()) }
         Files.move(fresh.toPath(), to.toPath()); File(work, "steps").deleteRecursively(); data.deleteRecursively()
         failed = false; App.change(dir) { it.copy(splat = null) }

@@ -100,10 +100,14 @@ class Cameras(text: String) {
         return if ((0..2).sumOf { v[it] * mean[it] } < 0) DoubleArray(3) { -v[it] } else v
     }
 
+    /** The middle of the scene, and how far most of it reaches. */
+    val mid = DoubleArray(3) { i -> points.map { it[i] }.sorted()[points.size / 2] }
+    val far = points.map { p -> sqrt((0..2).sumOf { (p[it] - mid[it]).pow(2) }) }.sorted()[(points.size * 0.8).toInt()].coerceAtLeast(1e-6)
+    /** The trainer's settings suit scenes about this size. In metres, a drone map would be far too big and come out streaky. */
+    val shrink = 2 / far
+
     /** Where the browser should start looking from. */
     fun view(mode: Mode): String {
-        val mid = DoubleArray(3) { i -> points.map { it[i] }.sorted()[points.size / 2] }
-        val far = points.map { p -> sqrt((0..2).sumOf { (p[it] - mid[it]).pow(2) }) }.sorted()[(points.size * 0.8).toInt()]
         fun a(v: DoubleArray) = JsonArray(v.map { JsonPrimitive(it) })
         return buildJsonObject { put("mode", mode.name); put("middle", a(mid)); put("reach", far); put("up", a(up(mode)))
             // Looking wider than the photos did shows ragged edges.
@@ -121,12 +125,26 @@ class Cameras(text: String) {
                 if (stopped()) throw EngineError("Cancelled.")
                 val id = i + 1; val name = "%05d.jpg".format(id); val b = straighten(photos(s.name), s.lens, pixels); jpeg(b, File(im, name))
                 val f = s.lens.straight * max(b.width, b.height); progress(n.incrementAndGet())
-                "$id PINHOLE ${b.width} ${b.height} $f $f ${b.width / 2.0} ${b.height / 2.0}" to "$id ${s.quaternion.joinToString(" ")} ${s.move.joinToString(" ")} $id $name\n"
+                "$id PINHOLE ${b.width} ${b.height} $f $f ${b.width / 2.0} ${b.height / 2.0}" to "$id ${s.quaternion.joinToString(" ")} ${(0..2).joinToString(" ") { r -> "${shrink * (s.move[r] + (0..2).sumOf { s.m[r * 3 + it] * mid[it] })}" }} $id $name\n"
             } }.map { try { it.get() } catch (e: ExecutionException) { throw e.cause ?: e } }
             File(sp, "cameras.txt").writeText(lines.joinToString("\n") { it.first } + "\n"); File(sp, "images.txt").writeText(lines.joinToString("\n") { it.second } + "\n")
             val every = points.size / 400_000 + 1
-            File(sp, "points3D.txt").bufferedWriter().use { w -> points.filterIndexed { i, _ -> i % every == 0 }.forEachIndexed { i, p -> w.write("${i + 1} ${p[0]} ${p[1]} ${p[2]} ${p[3].toInt()} ${p[4].toInt()} ${p[5].toInt()} 1.0\n") } }
+            File(sp, "points3D.txt").bufferedWriter().use { w -> points.filterIndexed { i, _ -> i % every == 0 }.forEachIndexed { i, p -> w.write("${i + 1} ${(p[0] - mid[0]) * shrink} ${(p[1] - mid[1]) * shrink} ${(p[2] - mid[2]) * shrink} ${p[3].toInt()} ${p[4].toInt()} ${p[5].toInt()} 1.0\n") } }
         } finally { pool.shutdownNow() }
+    }
+
+    /** Puts a splat made from the shrunken scene back to its real size and place. */
+    fun restore(from: File, to: File) {
+        from.inputStream().buffered(1 shl 20).use { i -> to.outputStream().buffered(1 shl 20).use { o ->
+            val head = StringBuilder(); while (!head.endsWith("end_header\n")) { val c = i.read(); if (c < 0 || head.length > 20_000) throw EngineError("The finished splat could not be read."); head.append(c.toChar()) }
+            val lines = head.lines(); val props = lines.filter { it.startsWith("property ") }
+            if ("format binary_little_endian 1.0" !in lines || props.any { !it.startsWith("property float ") }) throw EngineError("The finished splat is in an unexpected format.")
+            o.write(head.toString().toByteArray(Charsets.ISO_8859_1)); val names = props.map { it.substringAfterLast(' ') }
+            val at = listOf("x", "y", "z").map { names.indexOf(it) * 4 }; val sizes = names.indices.filter { names[it].startsWith("scale_") }.map { it * 4 }; val row = ByteArray(names.size * 4); val b = java.nio.ByteBuffer.wrap(row).order(java.nio.ByteOrder.LITTLE_ENDIAN); val grow = -ln(shrink).toFloat()
+            while (i.readNBytes(row, 0, row.size) == row.size) {
+                at.forEachIndexed { k, p -> b.putFloat(p, (b.getFloat(p) / shrink + mid[k]).toFloat()) }; sizes.forEach { b.putFloat(it, b.getFloat(it) + grow) }; o.write(row)
+            }
+        } }
     }
 
     companion object {
@@ -174,7 +192,7 @@ object Brush {
     private val pack: Pack? = when {
         "win" in os -> Pack("$FROM/brush-app-x86_64-pc-windows-msvc.zip", "b68e3e9cf052d51bf3ee30776fa5a364de7f2ba13b58443128ff797bb7bcfcd6")
         "mac" in os && arm -> Pack("$FROM/brush-app-aarch64-apple-darwin.tar.xz", "65b2631398c839be3c1d4d7160fe2326389dec87830aac0710985e6690a1048c")
-        "mac" in os -> Pack("https://github.com/douggreenak/kite/releases/download/brush-$VERSION/brush-app-x86_64-apple-darwin.tar.xz", "@INTEL@")
+        "mac" in os -> Pack("https://github.com/douggreenak/kite/releases/download/brush-$VERSION/brush-app-x86_64-apple-darwin.tar.xz", "0d042ca51be999740895804454d5e1b319db474529951be7f990324d103c034a")
         !arm -> Pack("$FROM/brush-app-x86_64-unknown-linux-gnu.tar.xz", "4f0f9a8785d1951c62df26aae247c02c5bba32b00f40b06df4e1c9b867399e20")
         else -> null
     }
