@@ -1,0 +1,57 @@
+package kite.app
+
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import kite.core.Mission
+
+class MainActivity : ComponentActivity() {
+    private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { Drone.start(this) }
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b); enableEdgeToEdge()
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (Drone.permissions().isEmpty()) Drone.start(this) else ask.launch(Drone.permissions())
+        setContent { MaterialTheme(colorScheme = Colors) { App() } }
+    }
+    override fun onStop() { super.onStop(); if (!isChangingConfigurations) Model.background() }
+}
+
+val Colors = darkColorScheme(primary = Color(0xFF5BC8FF), onPrimary = Color(0xFF00344D), secondary = Color(0xFFFFC857), background = Color(0xFF0F1720), surface = Color(0xFF16212C),
+    surfaceContainer = Color(0xFF1B2834), surfaceVariant = Color(0xFF243442), onSurface = Color(0xFFE8F0F6), onBackground = Color(0xFFE8F0F6), onSurfaceVariant = Color(0xFFB5C4D0), error = Color(0xFFFF7A70))
+
+private val tabs = listOf("Fly" to Icons.Default.PlayArrow, "Plan" to Icons.Default.Edit, "Flights" to Icons.Default.Menu, "Settings" to Icons.Default.Settings)
+
+@Composable
+fun App() {
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var launch by remember { mutableStateOf<Mission?>(null) }
+    var editing by remember { mutableStateOf<Mission?>(null) }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth > maxHeight
+        val screen: @Composable (Modifier) -> Unit = { m -> Surface(m) { when (tab) {
+            0 -> FlyScreen(wide, launch) { launch = null }
+            1 -> PlanScreen(wide, editing, { editing = it }) { launch = it; tab = 0 }
+            2 -> FlightsScreen()
+            else -> SettingsScreen()
+        } } }
+        if (wide) Row {
+            NavigationRail(containerColor = MaterialTheme.colorScheme.surface) { Spacer(Modifier.weight(1f)); tabs.forEachIndexed { i, (n, ic) -> NavigationRailItem(tab == i, { tab = i }, { Icon(ic, null) }, label = { Text(n) }) }; Spacer(Modifier.weight(1f)) }
+            screen(Modifier.weight(1f).fillMaxHeight())
+        } else Column {
+            screen(Modifier.weight(1f).fillMaxWidth())
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) { tabs.forEachIndexed { i, (n, ic) -> NavigationBarItem(tab == i, { tab = i }, { Icon(ic, null) }, label = { Text(n) }) } }
+        }
+    }
+}

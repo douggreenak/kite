@@ -1,0 +1,130 @@
+package kite.app
+
+import android.app.Application
+import android.content.Context
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import androidx.compose.runtime.*
+import androidx.core.content.FileProvider
+import kite.core.*
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.concurrent.thread
+
+class KiteApp : Application() {
+    override fun attachBaseContext(c: Context) { super.attachBaseContext(c); Drone.attach(this) }
+    override fun onCreate() { super.onCreate(); org.maplibre.android.MapLibre.getInstance(this); Model.init(this) }
+}
+
+/** Wall-clock time that never jumps while the app is running, so a clock update cannot upset a flight. */
+object Clock {
+    private val base = System.currentTimeMillis() - SystemClock.elapsedRealtime()
+    fun now() = base + SystemClock.elapsedRealtime()
+}
+
+object Model : SessionStore {
+    private lateinit var app: Application
+    private val main = Handler(Looper.getMainLooper())
+    private val prefs by lazy { app.getSharedPreferences("kite", 0) }
+    private val sim by lazy { SimDrone(GeoPoint(64.8378, -147.7164)) }
+
+    /** Goes up on every tick. Reading it makes a screen redraw with fresh flight data. */
+    var frame by mutableIntStateOf(0); private set
+    var simulated by mutableStateOf(true); private set
+    var session by mutableStateOf<KiteSession?>(null); private set
+    val missions = mutableStateListOf<Mission>()
+    val logs = mutableStateListOf<File>()
+    var terrain by mutableStateOf<TerrainGrid?>(null)
+    var terrainBusy by mutableStateOf(false); private set
+    var metric by mutableStateOf(false); private set
+    var satellite by mutableStateOf(true)
+
+    fun init(a: Application) {
+        app = a
+        metric = prefs.getBoolean("metric", false)
+        dir("missions").listFiles()?.sortedByDescending { it.lastModified() }?.forEach { f -> try { missions += Mission.fromJson(f.readText()) } catch (e: Exception) { } }
+        refreshLogs()
+        use(!Drone.REAL || prefs.getBoolean("simulated", false))
+        main.post(object : Runnable { override fun run() { session?.tick(Clock.now()); frame++; main.postDelayed(this, 100) } })
+    }
+
+    private fun dir(n: String) = File(app.filesDir, n).apply { mkdirs() }
+    private fun safe(id: String) = id.replace(Regex("[^A-Za-z0-9_-]"), "_")
+
+    fun use(simulator: Boolean) {
+        if (session?.telemetry?.motorsOn == true) return
+        session?.finishLog()
+        simulated = simulator || !Drone.REAL
+        prefs.edit().putBoolean("simulated", simulated).apply()
+        session = KiteSession(if (simulated) sim else Drone.real()!!, this, simulated).also { it.applyLimits(savedLimits()) }
+    }
+
+    private fun savedLimits() = Limits(prefs.getInt("maxHeight", 120).toDouble(), prefs.getInt("maxDistance", 500).toDouble(), prefs.getInt("returnHeight", 40).toDouble(),
+        LinkLossAction.entries[prefs.getInt("linkLoss", LinkLossAction.RETURN_HOME.ordinal).coerceIn(0, 2)], prefs.getInt("reserve", 30))
+    fun setLimits(l: Limits) {
+        prefs.edit().putInt("maxHeight", l.maxHeight.toInt()).putInt("maxDistance", l.maxDistance.toInt()).putInt("returnHeight", l.returnHeight.toInt())
+            .putInt("linkLoss", l.linkLoss.ordinal).putInt("reserve", l.missionReserve).apply()
+        session?.applyLimits(l)
+    }
+    fun chooseMetric(on: Boolean) { metric = on; prefs.edit().putBoolean("metric", on).apply() }
+
+    fun save(m: Mission) {
+        File(dir("missions"), "${safe(m.id)}.json").writeText(m.toJson())
+        missions.removeAll { it.id == m.id }; missions.add(0, m); saveProgress(m.id, null)
+    }
+    fun delete(m: Mission) { File(dir("missions"), "${safe(m.id)}.json").delete(); missions.remove(m); saveProgress(m.id, null) }
+
+    override fun saveProgress(missionId: String, progress: MissionProgress?) {
+        val e = prefs.edit(); val k = "progress-$missionId"
+        if (progress == null) e.remove(k) else e.putString(k, "${progress.leg};${progress.along};${progress.takeoff?.lat ?: ""};${progress.takeoff?.lon ?: ""}")
+        e.apply()
+    }
+    fun progress(id: String): MissionProgress? = prefs.getString("progress-$id", null)?.split(';')?.let { p ->
+        val lat = p.getOrNull(2)?.toDoubleOrNull(); val lon = p.getOrNull(3)?.toDoubleOrNull()
+        MissionProgress(p[0].toIntOrNull() ?: return null, p.getOrNull(1)?.toDoubleOrNull() ?: 0.0, if (lat != null && lon != null) GeoPoint(lat, lon) else null)
+    }
+
+    override fun saveLog(log: FlightLog) { val f = File(dir("flights"), "${log.id}.json"); thread { f.writeText(log.toJson()); main.post { refreshLogs() } } }
+    private fun refreshLogs() { logs.clear(); logs += dir("flights").listFiles()?.sortedByDescending { it.name } ?: emptyList() }
+    fun deleteLog(f: File) { f.delete(); refreshLogs() }
+
+    fun share(c: Context, name: String, text: String, type: String) {
+        val f = File(File(app.cacheDir, "shared").apply { mkdirs() }, name.replace(Regex("[^A-Za-z0-9._ -]"), "_")); f.writeText(text)
+        val uri = FileProvider.getUriForFile(app, "${app.packageName}.files", f)
+        c.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share"))
+    }
+
+    /** Downloads ground height around [points] from the US Geological Survey. */
+    fun fetchTerrain(points: List<GeoPoint>, done: (String?) -> Unit) {
+        if (terrainBusy || points.isEmpty()) return
+        terrainBusy = true
+        thread {
+            var error: String? = null; val r = TerrainRequest(points)
+            try {
+                for (b in 0 until r.batches) {
+                    val c = URL(r.url).openConnection() as HttpURLConnection
+                    c.connectTimeout = 15_000; c.readTimeout = 40_000; c.requestMethod = "POST"; c.doOutput = true
+                    c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+                    c.outputStream.use { it.write(r.body(b).toByteArray()) }
+                    if (!r.accept(b, c.inputStream.bufferedReader().readText())) { error = "No ground data here. It only covers the United States."; break }
+                }
+            } catch (e: Exception) { error = "Could not download ground data. Check your internet connection." }
+            val t = if (error == null) r.result() else null
+            main.post { terrainBusy = false; if (t != null) terrain = t; done(error ?: if (t == null) "No ground data here." else null) }
+        }
+    }
+
+    /** A flight cannot be supervised from the background, so hand the drone back to the pilot. */
+    fun background() { session?.let { if (it.missionActive) it.pauseMission() } }
+}
+
+object Fmt {
+    fun height(m: Double) = if (Model.metric) "%.0f m".format(m) else "%.0f ft".format(m * 3.28084)
+    fun far(m: Double) = if (Model.metric) (if (m < 1000) "%.0f m".format(m) else "%.2f km".format(m / 1000)) else (if (m < 304.8) "%.0f ft".format(m * 3.28084) else "%.2f mi".format(m / 1609.344))
+    fun speed(v: Double) = if (Model.metric) "%.1f m/s".format(v) else "%.0f mph".format(v * 2.23694)
+    fun area(a: Double) = if (Model.metric) "%.2f ha".format(a / 10_000) else "%.2f acres".format(a / 4046.856)
+    fun time(s: Double) = "%d:%02d".format(s.toInt() / 60, s.toInt() % 60)
+}

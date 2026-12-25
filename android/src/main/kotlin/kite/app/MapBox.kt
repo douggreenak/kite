@@ -1,0 +1,123 @@
+package kite.app
+
+import android.graphics.PointF
+import android.os.Bundle
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kite.core.*
+import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.*
+import org.maplibre.android.style.expressions.Expression.*
+import org.maplibre.android.style.layers.*
+import org.maplibre.android.style.layers.PropertyFactory.*
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.*
+
+/** What the map draws besides the drone. */
+data class MapContent(
+    val route: List<Waypoint> = emptyList(), val area: List<GeoPoint> = emptyList(),
+    val selected: Int = -1, val numbered: Boolean = false, val track: List<GeoPoint> = emptyList(),
+)
+
+private const val IMAGERY = """{"version":8,"glyphs":"https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf","sources":{"usgs":{"type":"raster","tiles":["https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryTopo/MapServer/tile/{z}/{y}/{x}"],"tileSize":256,"maxzoom":16,"attribution":"USGS The National Map"}},"layers":[{"id":"bg","type":"background","paint":{"background-color":"#22303a"}},{"id":"usgs","type":"raster","source":"usgs"}]}"""
+private const val STREETS = "https://tiles.openfreemap.org/styles/liberty"
+
+class MapHandle { var map: MapLibreMap? = null; fun center(p: GeoPoint, zoom: Double? = null) { map?.animateCamera(if (zoom != null) CameraUpdateFactory.newLatLngZoom(LatLng(p.lat, p.lon), zoom) else CameraUpdateFactory.newLatLng(LatLng(p.lat, p.lon))) } }
+@Composable fun rememberMapHandle() = remember { MapHandle() }
+
+private fun pt(p: GeoPoint) = Point.fromLngLat(p.lon, p.lat)
+
+/**
+ * The map. [onTap] gets taps with the closest route point if one was hit.
+ * While [onDraw] is set, dragging draws instead of moving the map; it gets the start point, the current point and the corner grabbed, or -1.
+ */
+@Composable
+fun MapBox(modifier: Modifier, handle: MapHandle, content: MapContent, onTap: ((GeoPoint, Int) -> Unit)? = null, onDraw: ((GeoPoint, GeoPoint, Int) -> Unit)? = null) {
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    val view = remember { MapView(context, MapLibreMapOptions.createFromAttributes(context).textureMode(true)).apply { onCreate(Bundle()) } }
+    var style by remember { mutableStateOf<Style?>(null) }
+    val tap by rememberUpdatedState(onTap); val now by rememberUpdatedState(content); val draw by rememberUpdatedState(onDraw)
+
+    DisposableEffect(owner) {
+        val o = LifecycleEventObserver { _, e -> when (e) { Lifecycle.Event.ON_START -> view.onStart(); Lifecycle.Event.ON_RESUME -> view.onResume(); Lifecycle.Event.ON_PAUSE -> view.onPause(); Lifecycle.Event.ON_STOP -> view.onStop(); else -> Unit } }
+        owner.lifecycle.addObserver(o)
+        view.getMapAsync { m ->
+            handle.map = m
+            m.uiSettings.isRotateGesturesEnabled = false; m.uiSettings.isTiltGesturesEnabled = false
+            val p = Model.session?.telemetry?.position ?: GeoPoint(64.8378, -147.7164)
+            m.cameraPosition = CameraPosition.Builder().target(LatLng(p.lat, p.lon)).zoom(15.5).build()
+            m.addOnMapClickListener { at ->
+                val s = m.projection.toScreenLocation(at); val reach = 24 * context.resources.displayMetrics.density
+                val hit = if (now.numbered) now.route.indices.minByOrNull { i -> dist(m, now.route[i].position, s) }?.takeIf { dist(m, now.route[it].position, s) < reach } ?: -1 else -1
+                tap?.invoke(GeoPoint(at.latitude, at.longitude), hit); tap != null
+            }
+        }
+        onDispose { owner.lifecycle.removeObserver(o); handle.map = null; view.onPause(); view.onStop(); view.onDestroy() }
+    }
+    LaunchedEffect(Model.satellite, handle.map == null) {
+        style = null
+        view.getMapAsync { m -> m.setStyle(if (Model.satellite) Style.Builder().fromJson(IMAGERY) else Style.Builder().fromUri(STREETS)) { s -> addLayers(s); style = s } }
+    }
+    LaunchedEffect(style, content) { style?.takeIf { it.isFullyLoaded }?.let { drawContent(it, content) } }
+    val frame = Model.frame
+    LaunchedEffect(style, frame) { style?.takeIf { it.isFullyLoaded }?.let(::drawDrone) }
+
+    Box(modifier) {
+        AndroidView({ view }, Modifier.fillMaxSize())
+        if (onDraw != null) Box(Modifier.fillMaxSize().pointerInput(Unit) {
+            var from: GeoPoint? = null; var corner = -1
+            fun geo(o: Offset) = handle.map?.projection?.fromScreenLocation(PointF(o.x, o.y))?.let { GeoPoint(it.latitude, it.longitude) }
+            detectDragGestures(onDragStart = { o ->
+                from = geo(o); val m = handle.map
+                corner = if (m == null) -1 else now.area.indices.minByOrNull { dist(m, now.area[it], PointF(o.x, o.y)) }?.takeIf { dist(m, now.area[it], PointF(o.x, o.y)) < 32.dp.toPx() } ?: -1
+            }) { change, _ -> change.consume(); val a = from; val b = geo(change.position); if (a != null && b != null) draw?.invoke(a, b, corner) }
+        })
+    }
+}
+
+private val Int.dp get() = androidx.compose.ui.unit.Dp(this.toFloat())
+private fun dist(m: MapLibreMap, p: GeoPoint, s: PointF): Float { val q = m.projection.toScreenLocation(LatLng(p.lat, p.lon)); return kotlin.math.hypot(q.x - s.x, q.y - s.y) }
+
+private fun addLayers(s: Style) {
+    for (id in listOf("area", "corners", "route", "points", "track", "home", "drone", "nose")) s.addSource(GeoJsonSource("k-$id"))
+    s.addLayer(FillLayer("k-area", "k-area").withProperties(fillColor("#FFC857"), fillOpacity(0.22f)))
+    s.addLayer(LineLayer("k-area-line", "k-area").withProperties(lineColor("#FFC857"), lineWidth(3f)))
+    s.addLayer(LineLayer("k-track", "k-track").withProperties(lineColor("#FF8A5B"), lineWidth(2.5f)))
+    s.addLayer(LineLayer("k-route-back", "k-route").withProperties(lineColor("#06324D"), lineWidth(5f)))
+    s.addLayer(LineLayer("k-route", "k-route").withProperties(lineColor("#5BC8FF"), lineWidth(2.5f)))
+    s.addLayer(CircleLayer("k-corners", "k-corners").withProperties(circleRadius(9f), circleColor("#FFC857"), circleStrokeColor("#FFFFFF"), circleStrokeWidth(2f)))
+    s.addLayer(CircleLayer("k-points", "k-points").withProperties(circleRadius(13f), circleColor(switchCase(get("on"), literal("#F29F05"), literal("#0E5A8A"))), circleStrokeColor("#FFFFFF"), circleStrokeWidth(2f)))
+    s.addLayer(SymbolLayer("k-numbers", "k-points").withProperties(textField(get("n")), textFont(arrayOf("Noto Sans Bold")), textSize(13f), textColor("#FFFFFF"), textAllowOverlap(true), textIgnorePlacement(true)))
+    s.addLayer(CircleLayer("k-home", "k-home").withProperties(circleRadius(9f), circleColor("#2E9E5B"), circleStrokeColor("#FFFFFF"), circleStrokeWidth(2f)))
+    s.addLayer(LineLayer("k-nose", "k-nose").withProperties(lineColor("#FFFFFF"), lineWidth(4f), lineCap(Property.LINE_CAP_ROUND)))
+    s.addLayer(CircleLayer("k-drone", "k-drone").withProperties(circleRadius(8f), circleColor("#E5383B"), circleStrokeColor("#FFFFFF"), circleStrokeWidth(2.5f)))
+}
+
+private fun Style.put(id: String, g: Geometry?) { getSourceAs<GeoJsonSource>("k-$id")?.setGeoJson(FeatureCollection.fromFeatures(if (g == null) emptyList() else listOf(Feature.fromGeometry(g)))) }
+private fun line(p: List<GeoPoint>) = if (p.size > 1) LineString.fromLngLats(p.map(::pt)) else null
+
+private fun drawContent(s: Style, c: MapContent) {
+    s.put("area", if (c.area.size > 2) Polygon.fromLngLats(listOf((c.area + c.area[0]).map(::pt))) else line(c.area))
+    s.put("corners", if (c.area.isEmpty()) null else MultiPoint.fromLngLats(c.area.map(::pt)))
+    s.put("route", line(c.route.map { it.position })); s.put("track", line(c.track))
+    s.getSourceAs<GeoJsonSource>("k-points")?.setGeoJson(FeatureCollection.fromFeatures(if (!c.numbered) emptyList() else c.route.mapIndexed { i, w ->
+        Feature.fromGeometry(pt(w.position)).apply { addStringProperty("n", "${i + 1}"); addBooleanProperty("on", i == c.selected) } }))
+}
+
+private fun drawDrone(s: Style) {
+    val t = Model.session?.telemetry ?: return
+    s.put("home", t.home?.let(::pt)); s.put("drone", t.position?.let(::pt))
+    s.put("nose", t.position?.let { p -> val a = t.heading * Math.PI / 180; line(listOf(p, LocalFrame(p).toGeo(Vec2(Math.sin(a) * 25, Math.cos(a) * 25)))) })
+}
