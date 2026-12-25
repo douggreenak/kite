@@ -1,0 +1,79 @@
+package kite.core
+
+import kotlinx.serialization.Serializable
+
+@Serializable enum class LinkLossAction { HOVER, RETURN_HOME, LAND }
+
+@Serializable
+data class Limits(
+    val maxHeight: Double = 120.0,
+    val maxDistance: Double = 500.0,
+    val returnHeight: Double = 40.0,
+    val linkLoss: LinkLossAction = LinkLossAction.RETURN_HOME,
+    /** A mission turns for home at this battery percentage. */
+    val missionReserve: Int = 30,
+)
+
+/** Everything the aircraft reports. Times are milliseconds from the same clock as [KiteSession.tick]. */
+data class Telemetry(
+    val connected: Boolean = false,
+    val updatedAt: Long = 0,
+    val model: String = "",
+    val position: GeoPoint? = null,
+    val home: GeoPoint? = null,
+    val height: Double = 0.0,
+    val north: Double = 0.0, val east: Double = 0.0, val up: Double = 0.0,
+    val heading: Double = 0.0,
+    val gimbalPitch: Double = 0.0,
+    val satellites: Int = 0,
+    val gpsGood: Boolean = false,
+    val motorsOn: Boolean = false,
+    val flying: Boolean = false,
+    /** Taking off, landing or returning home under the aircraft's own control. */
+    val automatic: Boolean = false,
+    val landingNeedsConfirm: Boolean = false,
+    val mode: String = "",
+    val windWarning: Boolean = false,
+    val battery: Int = 0,
+    val batteryTemp: Double = 0.0,
+    val signal: Int = 0,
+    /** The pilot has a control stick away from centre. */
+    val sticksMoved: Boolean = false,
+    val recording: Boolean = false,
+    val recordSeconds: Int = 0,
+    val videoMode: Boolean = false,
+    val photosLeft: Int = 0,
+    val cardReady: Boolean = false,
+    val warnings: List<String> = emptyList(),
+) {
+    val groundSpeed: Double get() = Vec2(east, north).length
+    val distanceHome: Double? get() = if (home != null && position != null) distance(home, position) else null
+}
+
+/** Metres per second over the ground, plus the compass heading to hold. */
+data class StickCommand(val north: Double, val east: Double, val up: Double, val heading: Double)
+
+/** Reports the end of a command. [error] is null when it worked. */
+fun interface Done { fun done(error: String?) }
+
+/** One aircraft: a real Mini 2 through DJI's SDK, or the simulated one. Call from the main thread only. */
+interface DroneLink {
+    val telemetry: Telemetry
+    fun poll(now: Long)
+    fun takeOff(done: Done)
+    fun land(done: Done)
+    fun confirmLanding(done: Done)
+    fun goHome(done: Done)
+    fun cancelAutomatic(done: Done)
+    fun setHomeHere(done: Done)
+    fun applyLimits(limits: Limits, done: Done)
+    /** Takes or gives back stick control. */
+    fun setControl(enabled: Boolean, done: Done)
+    fun send(command: StickCommand)
+    fun setGimbal(pitch: Double, seconds: Double)
+    fun setVideoMode(video: Boolean, done: Done)
+    fun takePhoto(done: Done)
+    fun startVideo(done: Done)
+    fun stopVideo(done: Done)
+    fun lockExposure(locked: Boolean, done: Done)
+}
