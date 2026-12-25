@@ -14,7 +14,8 @@ jobs:
       - env: { KEY: "${{ secrets.ANDROID_KEYSTORE }}", KITE_KEYSTORE_PASS: "${{ secrets.ANDROID_KEYSTORE_PASS }}" }
         run: |
           export KITE_KEYSTORE="$RUNNER_TEMP/kite.jks"; printf %s "$KEY" | base64 -d > "$KITE_KEYSTORE"
-          ./gradlew :android:assembleDemoRelease --console=plain
+          # The library server sometimes refuses GitHub for a minute.
+          for i in 1 2 3; do ./gradlew :android:assembleDemoRelease --console=plain && break; [ $i = 3 ] && exit 1; sleep 60; done
           rm "$KITE_KEYSTORE"; mkdir out; cp android/build/outputs/apk/demo/release/*.apk out/Kite-Demo-Android.apk
           "$(ls -d $ANDROID_HOME/build-tools/* | tail -1)/apksigner" verify --print-certs out/Kite-Demo-Android.apk
       - run: |
@@ -48,7 +49,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew :desktop:test :desktop:createDistributable :desktop:${{ matrix.task }} --console=plain
+      - run: for i in 1 2 3; do ./gradlew :desktop:test :desktop:createDistributable :desktop:${{ matrix.task }} --console=plain && break; [ $i = 3 ] && exit 1; sleep 60; done
       - name: Check the packaged app
         run: |
           cd desktop/build/compose/binaries/main; export KITE_HOME="$RUNNER_TEMP/kite"
