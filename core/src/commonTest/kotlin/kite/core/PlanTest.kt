@@ -67,6 +67,15 @@ class PlanTest {
         }
     }
 
+    @Test fun linesRunAlongTheArea() {
+        val turned = Areas.rectangle(O, at(100.0, 170.0), 20.0)
+        for ((area, edge) in listOf(square(100.0) to 0.0, turned to 20.0)) {
+            val w = MappingPlanner.plan("a", "A", MappingSettings(area, MappingPreset.QUICK_MAP), null, null).mission!!.waypoints
+            val off = ((bearing(w[0].position, w[1].position) - edge) % 90 + 90) % 90
+            assertTrue(off < 0.5 || off > 89.5, "lines are $off degrees off the edges")
+        }
+    }
+
     @Test fun speedLeavesTimeForThePhoto() {
         for (h in listOf(20.0, 60.0, 120.0)) MappingPlanner.plan("a", "A", MappingSettings(square(200.0), heightAboveGround = h), null, null).mission!!.waypoints
             .filter { it.photoSpacing != null }.forEach { assertTrue(it.photoSpacing!! / it.speed >= Mini2Camera.MIN_PHOTO_INTERVAL_S - 1e-9) }

@@ -76,20 +76,20 @@ private fun Editor(wide: Boolean, start: Mission, close: () -> Unit, fly: (Missi
         if (drawing || outline) Surface(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(10.dp), shape = MaterialTheme.shapes.medium) { Text(if (outline) "Tap each corner of the area" else if (mapping?.area.isNullOrEmpty()) "Drag to draw a square" else "Drag a corner to adjust it, or drag elsewhere to redraw", Modifier.padding(10.dp)) }
         SmallFloatingActionButton({ Model.satellite = !Model.satellite }, Modifier.align(Alignment.BottomEnd).padding(12.dp).padding(bottom = 20.dp)) { Text(if (Model.satellite) "Streets" else "Satellite", Modifier.padding(horizontal = 10.dp)) }
     } }
-    val panel: @Composable (Modifier) -> Unit = { mod -> Column(mod.background(MaterialTheme.colorScheme.surface).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(m.name, { m = m.copy(name = it.take(60)) }, Modifier.weight(1f), singleLine = true, label = { Text("Name") })
-            TextButton({ undo.lastOrNull()?.let { m = it; undo = undo.dropLast(1); picked = -1 } }, enabled = undo.isNotEmpty()) { Text("Undo") }
-        }
-        if (mapping != null) MappingPanel(m, mapping, plan, drawing, outline, { drawing = it; outline = false }, { outline = it; drawing = false; if (it) change(m.copy(mapping = mapping.copy(area = emptyList()))) }) { change(m.copy(mapping = it)) }
-        else WaypointPanel(m, picked, { picked = it }) { change(it) }
-        Row(verticalAlignment = Alignment.CenterVertically) { Switch(m.finish == FinishAction.RETURN_HOME, { change(m.copy(finish = if (it) FinishAction.RETURN_HOME else FinishAction.HOVER)) }); Spacer(Modifier.width(10.dp)); Text("Return home when finished") }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val panel: @Composable (Modifier) -> Unit = { mod -> Column(mod.background(MaterialTheme.colorScheme.surface)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             TextButton(close) { Text("Close") }
+            TextButton({ undo.lastOrNull()?.let { m = it; undo = undo.dropLast(1); picked = -1 } }, enabled = undo.isNotEmpty()) { Text("Undo") }
             FilledTonalButton({ ready?.let { Model.save(it); close() } }, enabled = ready != null) { Text("Save") }
             Button({ ready?.let { Model.save(it); fly(it) } }, enabled = ready != null) { Text("Fly") }
         }
-    } }
+        HorizontalDivider()
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(m.name, { m = m.copy(name = it.take(60)) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Name") })
+        if (mapping != null) MappingPanel(m, mapping, plan, drawing, outline, { drawing = it; outline = false }, { outline = it; drawing = false; if (it) change(m.copy(mapping = mapping.copy(area = emptyList()))) }) { change(m.copy(mapping = it)) }
+        else WaypointPanel(m, picked, { picked = it }) { change(it) }
+        Row(verticalAlignment = Alignment.CenterVertically) { Switch(m.finish == FinishAction.RETURN_HOME, { change(m.copy(finish = if (it) FinishAction.RETURN_HOME else FinishAction.HOVER)) }); Spacer(Modifier.width(10.dp)); Text("Return home when finished") }
+    } } }
     if (wide) Row(Modifier.fillMaxSize()) { map(Modifier.weight(1f).fillMaxHeight()); panel(Modifier.width(360.dp).fillMaxHeight()) }
     else Column(Modifier.fillMaxSize()) { map(Modifier.weight(1f).fillMaxWidth()); panel(Modifier.fillMaxWidth().weight(1f)) }
 }

@@ -121,11 +121,12 @@ object MappingPlanner {
         return runs
     }
 
+    /** The quickest direction is always along, or square to, one of the edges. */
     private fun bestBearing(poly: List<Vec2>, side: Double): Double {
-        val c = (0 until 180 step 5).map { it.toDouble() } +
-            poly.indices.map { (poly[(it + 1) % poly.size] - poly[it]).bearing().let { b -> if (b < 0) b + 180 else b } }
+        val edges = poly.indices.map { (poly[(it + 1) % poly.size] - poly[it]).bearing() }
         // Turning costs time, so each line counts as extra distance.
-        return c.minBy { b -> lines(poly, b, side, side / 2, 0.0)?.sumOf { (it.b - it.a).length + 40 } ?: 1e12 }
+        return edges.flatMap { listOf(it, it + 90) }.map { (it % 180 + 180) % 180 }
+            .minBy { b -> lines(poly, b, side, side / 2, side / 2)?.sumOf { (it.b - it.a).length + 40 } ?: 1e12 }
     }
 
     /** Splits a run wherever the ground bends, keeping height above ground steady to about 2 m. */

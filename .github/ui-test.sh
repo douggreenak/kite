@@ -7,5 +7,5 @@ adb install -r android/build/outputs/apk/androidTest/demo/debug/android-demo-deb
 adb logcat -c
 adb shell am instrument -w $P.test/androidx.test.runner.AndroidJUnitRunner | tee result.txt
 adb pull /sdcard/Android/data/$P/files/shots shots || mkdir -p shots
-adb logcat -d -s AndroidRuntime:E > shots/crashes.txt
+adb logcat -d -s AndroidRuntime:E Mbgl:W Mbgl-HttpRequest:V > shots/crashes.txt
 grep -q '^OK (' result.txt

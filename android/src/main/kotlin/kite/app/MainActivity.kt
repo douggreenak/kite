@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -20,7 +21,7 @@ import kite.core.Mission
 class MainActivity : ComponentActivity() {
     private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { Drone.start(this) }
     override fun onCreate(b: Bundle?) {
-        super.onCreate(b); enableEdgeToEdge()
+        super.onCreate(b); enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Drone.permissions().isEmpty()) Drone.start(this) else ask.launch(Drone.permissions())
         setContent { MaterialTheme(colorScheme = Colors) { App() } }
@@ -29,7 +30,8 @@ class MainActivity : ComponentActivity() {
 }
 
 val Colors = darkColorScheme(primary = Color(0xFF5BC8FF), onPrimary = Color(0xFF00344D), secondary = Color(0xFFFFC857), background = Color(0xFF0F1720), surface = Color(0xFF16212C),
-    surfaceContainer = Color(0xFF1B2834), surfaceVariant = Color(0xFF243442), onSurface = Color(0xFFE8F0F6), onBackground = Color(0xFFE8F0F6), onSurfaceVariant = Color(0xFFB5C4D0), error = Color(0xFFFF7A70))
+    surfaceContainer = Color(0xFF1B2834), surfaceVariant = Color(0xFF243442), surfaceContainerLow = Color(0xFF1B2834), surfaceContainerHigh = Color(0xFF213040), surfaceContainerHighest = Color(0xFF233443),
+    primaryContainer = Color(0xFF0E5A8A), onPrimaryContainer = Color.White, secondaryContainer = Color(0xFF24506B), onSecondaryContainer = Color.White, outline = Color(0xFF7D919F), outlineVariant = Color(0xFF3A4D5B), onSurface = Color(0xFFE8F0F6), onBackground = Color(0xFFE8F0F6), onSurfaceVariant = Color(0xFFB5C4D0), error = Color(0xFFFF7A70))
 
 private val tabs = listOf("Fly" to Icons.Default.PlayArrow, "Plan" to Icons.Default.Edit, "Flights" to Icons.Default.Menu, "Settings" to Icons.Default.Settings)
 

@@ -30,7 +30,7 @@ data class MapContent(
     val selected: Int = -1, val numbered: Boolean = false, val track: List<GeoPoint> = emptyList(),
 )
 
-private const val IMAGERY = """{"version":8,"glyphs":"https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf","sources":{"usgs":{"type":"raster","tiles":["https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryTopo/MapServer/tile/{z}/{y}/{x}"],"tileSize":256,"maxzoom":16,"attribution":"USGS The National Map"}},"layers":[{"id":"bg","type":"background","paint":{"background-color":"#22303a"}},{"id":"usgs","type":"raster","source":"usgs"}]}"""
+private const val IMAGERY = """{"version":8,"glyphs":"https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf","sources":{"usgs":{"type":"raster","tiles":["https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}"],"tileSize":256,"maxzoom":16,"attribution":"USGS The National Map"}},"layers":[{"id":"bg","type":"background","paint":{"background-color":"#22303a"}},{"id":"usgs","type":"raster","source":"usgs"}]}"""
 private const val STREETS = "https://tiles.openfreemap.org/styles/liberty"
 
 class MapHandle { var map: MapLibreMap? = null; fun center(p: GeoPoint, zoom: Double? = null) { map?.animateCamera(if (zoom != null) CameraUpdateFactory.newLatLngZoom(LatLng(p.lat, p.lon), zoom) else CameraUpdateFactory.newLatLng(LatLng(p.lat, p.lon))) } }
