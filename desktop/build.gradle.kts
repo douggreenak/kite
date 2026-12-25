@@ -20,7 +20,7 @@ compose.desktop.application {
         modules("java.net.http", "jdk.httpserver", "jdk.crypto.ec", "jdk.unsupported", "java.naming")
         macOS { bundleID = "com.bethelfairbanks.splatter"; iconFile.set(project.file("icons/splatter.icns")) }
         // The same upgrade code as when the app was called Kite, so installing Splatter replaces it. Raise packageVersion for each release.
-        windows { menu = true; shortcut = true; perUserInstall = true; upgradeUuid = "6c1f0c1e-7f0e-4c0f-9a56-0f2d6a4e7b11"; iconFile.set(project.file("icons/splatter.ico")) }
+        windows { menu = true; menuGroup = "Splatter"; shortcut = true; perUserInstall = true; upgradeUuid = "6c1f0c1e-7f0e-4c0f-9a56-0f2d6a4e7b11"; iconFile.set(project.file("icons/splatter.ico")) }
         linux { packageName = "splatter"; iconFile.set(project.file("icons/splatter.png")) }
     }
 }
