@@ -4,6 +4,7 @@
 
 - **DJI mode** is still the main one: map, 3D model and now a splat, from any DJI flight, including mapping flights
 - **Other photos mode** makes a splat from a phone or any camera
+- A Quick look splat took 10 to 12 minutes on a ten-year-old PC with built-in graphics
 - A blue or amber label always shows which mode a project is in
 
 **Also:** plan a drone map, fly it, and turn the photos into a measurable 3D model. The controller's Fn button stops the drone and holds its position.

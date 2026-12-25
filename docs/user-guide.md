@@ -152,7 +152,7 @@ A splat is a 3D picture made of soft coloured dots. It looks far more real than 
 | Quality | On built-in Intel graphics from 2015 |
 |---|---|
 | Quick look | About 10 minutes for 19 photos |
-| Standard | Roughly @STD@ |
+| Standard | Probably an hour or more |
 | High detail | Many hours. Better with a modern graphics card |
 
 Splats use the processing engine to find where each photo was taken, then this computer's graphics to make the splat. The first time, Splatter downloads a free tool called Brush (40 to 160 MB). Keep Splatter open until it finishes. If you close it, the last step starts again next time.
