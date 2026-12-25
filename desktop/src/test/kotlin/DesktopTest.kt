@@ -28,6 +28,67 @@ class DesktopTest {
     @Test fun viewerNeedsTheSecret() { val f = File(tmp, "m.glb").apply { writeText("model") }; val u = Viewer.address(f); assertTrue("Measure" in URI(u).toURL().readText())
         assertEquals("model", URI(u.replace("index.html?model=", "model/")).toURL().readText()); assertFails { URI(u.replace(Regex("(:\\d+/)[^/]+"), "$1wrong")).toURL().readText() } }
 
+    // ---- Splats and the two modes ----
+    private fun lens(kind: String, vararg v: Pair<String, Double>, w: Int = 400, h: Int = 300) = Lens(kotlinx.serialization.json.buildJsonObject { put("projection_type", kotlinx.serialization.json.JsonPrimitive(kind)); put("width", kotlinx.serialization.json.JsonPrimitive(w)); put("height", kotlinx.serialization.json.JsonPrimitive(h)); v.forEach { put(it.first, kotlinx.serialization.json.JsonPrimitive(it.second)) } })
+
+    @Test fun straighteningPutsPointsWhereTheLensSays() {
+        for (l in listOf(lens("perspective", "focal" to 0.8, "k1" to -0.08, "k2" to 0.02), lens("brown", "focal_x" to 0.9, "focal_y" to 0.9, "c_x" to 0.01, "c_y" to -0.008, "k1" to -0.1, "k2" to 0.02, "p1" to 0.002, "p2" to -0.001), lens("fisheye", "focal" to 0.5, "k1" to 0.01))) {
+            // Draw a dot where the bent photo would show a known ray, straighten, and look for it where a straight camera would.
+            for ((x, y) in listOf(0.0 to 0.0, 0.2 to 0.1, -0.25 to 0.15, 0.1 to -0.2)) {
+                val o = DoubleArray(2); l.bend(x, y, o); val i = BufferedImage(1600, 1200, BufferedImage.TYPE_INT_RGB); val g = i.createGraphics(); g.color = Color.WHITE
+                g.fill(java.awt.geom.Ellipse2D.Double(o[0] * 1600 + 800 - 12, o[1] * 1600 + 600 - 12, 24.0, 24.0)); g.dispose(); val f = File(tmp, "dot.jpg"); Cameras.jpeg(i, f)
+                val s = Cameras.straighten(f, l, 400); assertEquals(400, s.width); var sx = 0.0; var sy = 0.0; var n = 0.0
+                for (b in 0 until s.height) for (a in 0 until s.width) { val c = (s.getRGB(a, b) and 255).let { if (it > 60) it.toDouble() else 0.0 }; sx += (a + .5) * c; sy += (b + .5) * c; n += c }
+                assertEquals(x * l.straight * 400 + 200, sx / n, 0.5, "${l.kind} $x,$y"); assertEquals(y * l.straight * 400 + 150, sy / n, 0.5)
+            }
+            // No empty corners.
+            val white = BufferedImage(400, 300, BufferedImage.TYPE_INT_RGB).apply { createGraphics().apply { color = Color.WHITE; fillRect(0, 0, 400, 300); dispose() } }; val f = File(tmp, "w.jpg"); Cameras.jpeg(white, f); val s = Cameras.straighten(f, l, 400)
+            for ((a, b) in listOf(0 to 0, 399 to 0, 0 to 299, 399 to 299)) assertTrue((s.getRGB(a, b) and 255) > 240); assertTrue(l.straight < l.fx * 1.6, "${l.kind} lost too much: ${l.straight}")
+        }
+        assertFailsWith<EngineError> { lens("spherical") }
+    }
+    @Test fun cameraPositionsAgree() {
+        val s = Shot3("a", lens("perspective", "focal" to 1.0), doubleArrayOf(0.3, -1.2, 0.7), doubleArrayOf(1.0, 2.0, 3.0)); val p = DoubleArray(3) { s.at[it] + 5 * s.ahead[it] }
+        val c = DoubleArray(3) { r -> (0..2).sumOf { s.m[r * 3 + it] * p[it] } + s.move[r] }; assertEquals(0.0, c[0], 1e-9); assertEquals(0.0, c[1], 1e-9); assertEquals(5.0, c[2], 1e-9); assertEquals(1.0, s.quaternion.sumOf { it * it }, 1e-9)
+    }
+    @Test fun findsUpFromHandheldPhotos() {
+        // Cameras walk around a subject, held level but tilted a little, in a world leaning over at an odd angle.
+        val lean = Shot3("w", lens("perspective", "focal" to 1.0), doubleArrayOf(1.1, 0.4, -0.6), DoubleArray(3)).m; val truth = doubleArrayOf(lean[2], lean[5], lean[8])
+        for (arc in listOf(360, 40)) {
+            val shots = (0 until 12).joinToString(",") { i -> val t = Math.toRadians(arc * i / 12.0); val dip = Math.toRadians(-15.0 + i % 3 * 5)
+                val ahead = doubleArrayOf(Math.cos(t) * Math.cos(dip), Math.sin(t) * Math.cos(dip), Math.sin(dip)); val right = doubleArrayOf(Math.sin(t), -Math.cos(t), 0.0)
+                val down = doubleArrayOf(ahead[1] * right[2] - ahead[2] * right[1], ahead[2] * right[0] - ahead[0] * right[2], ahead[0] * right[1] - ahead[1] * right[0])
+                val m = listOf(right, down, ahead).map { v -> DoubleArray(3) { r -> (0..2).sumOf { lean[r * 3 + it] * v[it] } } }
+                val c = ((m[0][0] + m[1][1] + m[2][2] - 1) / 2).coerceIn(-1.0, 1.0); val a = Math.acos(c); val k = a / (2 * Math.sin(a)); val rot = listOf((m[2][1] - m[1][2]) * k, (m[0][2] - m[2][0]) * k, (m[1][0] - m[0][1]) * k)
+                """"p$i":{"camera":"c","rotation":$rot,"translation":[0,0,0]}""" }
+            val points = (0 until 60).joinToString(",") { """"$it":{"coordinates":[$it,0,1],"color":[1,2,3]}""" }
+            val c = Cameras("""[{"cameras":{"c":{"projection_type":"perspective","width":4,"height":3,"focal":1.0}},"shots":{$shots},"points":{$points}}]"""); val up = c.up(Mode.OTHER)
+            assertTrue((0..2).sumOf { up[it] * truth[it] } > Math.cos(Math.toRadians(if (arc == 360) 2.0 else 12.0)), "arc $arc: ${up.toList()} is not ${truth.toList()}"); assertTrue("DJI" in c.view(Mode.DJI)); assertEquals(listOf(0.0, 0.0, 1.0), c.up(Mode.DJI).toList())
+        }
+    }
+    @Test fun knowsDjiPhotosFromOthers() {
+        val d = (1..5).map { Photo("d$it", camera = "FC7303") }; val o = (1..5).map { Photo("o$it", camera = "iPhone 15") }
+        assertNull(betterMode(d, Mode.DJI)); assertEquals(Mode.DJI, betterMode(d, Mode.OTHER)); assertEquals(Mode.OTHER, betterMode(o, Mode.DJI)); assertNull(betterMode(o, Mode.OTHER)); assertNull(betterMode(emptyList(), Mode.OTHER))
+        assertEquals(5, review(o, emptyList(), Mode.DJI).unplaced.size); assertEquals(0, review(o, emptyList(), Mode.OTHER).unplaced.size)
+        val l = Library(tmp); val old = l.create("Old"); File(old, "project.json").writeText("""{"name":"Old","created":1,"photos":[],"built":true}"""); assertEquals(Mode.DJI, l.load(old)!!.mode); assertEquals(Mode.OTHER, l.load(l.create("", Mode.OTHER))!!.mode)
+    }
+    @Test fun importsOtherKindsOfPicture() {
+        val i = BufferedImage(300, 200, BufferedImage.TYPE_INT_ARGB); File(tmp, "in").mkdirs(); ImageIO.write(i, "png", File(tmp, "in/a.png")); ImageIO.write(i, "png", File(tmp, "in/b.PNG")); photo(File(tmp, "in/c.jpg"), 1); File(tmp, "in/d.heic").writeText("not a picture"); File(tmp, "in/e.txt").writeText("x")
+        val f = PhotoImport.findAny(File(tmp, "in")); assertEquals(4, f.size); val c = f.mapNotNull { PhotoImport.toJpeg(it, File(tmp, "conv")) }; assertEquals(3, c.size); assertEquals(3, PhotoImport.copy(c, File(tmp, "p")) {}.added)
+        assertEquals(3, PhotoImport.copy(f.mapNotNull { PhotoImport.toJpeg(it, File(tmp, "conv2")) }, File(tmp, "p")) {}.already); assertEquals(1, PhotoImport.findAny(File(tmp, "in/a.png")).size)
+    }
+    @Test fun splatViewerGetsBothFiles() { val d = File(tmp, "splat").apply { mkdirs() }; File(d, "splat.ply").writeText("ply"); File(d, "view.json").writeText("{}"); val u = Viewer.address(SplatResult(d)); assertTrue("Loading the splat" in URI(u).toURL().readText())
+        val b = u.substringBefore("splat.html"); assertEquals("ply", URI(b + "model/" + u.substringAfter("model=").substringBefore("&")).toURL().readText()); assertEquals("{}", URI(b + "model/" + u.substringAfter("view=")).toURL().readText()) }
+
+    /** Makes a real splat the way the app does. Set KITE_SPLAT_PHOTOS to a folder of photos. Needs the engine and a graphics card. */
+    @Test fun makesARealSplat() {
+        val from = File(System.getenv("KITE_SPLAT_PHOTOS") ?: return); val lib = Library(File(System.getenv("KITE_SPLAT_OUT"))); App.library = lib; System.getenv("KITE_NODE")?.let { App.address = it }
+        val mode = Mode.valueOf(System.getenv("KITE_SPLAT_MODE") ?: "OTHER"); val d = lib.create("Splat test", mode); PhotoImport.copy(PhotoImport.findAny(from), File(d, "photos")) {}; val names = PhotoImport.find(File(d, "photos")).map { it.name }
+        val b = Build(d); b.startSplat(SplatQuality.valueOf(System.getenv("KITE_SPLAT_QUALITY") ?: "PREVIEW"), names); var last = ""
+        while (b.running) { if (b.step != last) { last = b.step; println(last) }; Thread.sleep(500) }
+        assertNull(b.error); val r = SplatResult(File(d, "splat")); assertTrue(r.exists); println("${r.file.length() / 1_000_000} MB, ${File(d, "splat/about.txt").readText()} photos"); assertNull(lib.load(d)!!.splat)
+    }
+
     @Test fun cancelStopsTheEngine() {
         val n = Node(System.getenv("KITE_NODE") ?: return); val f = PhotoImport.find(File(System.getenv("KITE_PHOTOS") ?: return))
         val id = n.start("cancel", f, Quality.PREVIEW, {}); Thread.sleep(3000); n.cancel(id); var c = 0

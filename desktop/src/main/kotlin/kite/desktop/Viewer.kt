@@ -21,6 +21,9 @@ object Viewer {
     }
     fun address(model: File): String { val id = UUID.nameUUIDFromBytes(model.path.toByteArray()).toString(); synchronized(models) { models[id] = model }; return "http://127.0.0.1:${server.address.port}/$secret/index.html?model=$id" }
 
+    /** A splat and the camera positions to start from. */
+    fun address(s: SplatResult) = address(s.file).replace("index.html?model=", "splat.html?model=") + "&view=" + address(s.view).substringAfter("model=")
+
     private fun answer(x: HttpExchange) = x.use {
         val p = x.requestURI.path.removePrefix("/").split('/', limit = 2)
         val name = p.getOrElse(1) { "" }

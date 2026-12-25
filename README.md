@@ -1,6 +1,6 @@
 <p align="center"><img src="desktop/icons/kite.png" width="120" alt="Kite app icon"></p>
 <h1 align="center">Kite</h1>
-<p align="center">Plan a drone map on your phone or computer, fly it, and turn the photos into a 3D model.<br>Built for the DJI Mini 2.</p>
+<p align="center">Plan a drone map on your phone or computer, fly it, and turn the photos into a 3D model or Gaussian splat.<br>Built for the DJI Mini 2.</p>
 <p align="center"><b><a href="../../releases">Download</a></b> · <a href="docs/install.md">Install</a> · <a href="docs/user-guide.md">User guide</a> · <a href="docs/first-flight.md">First flight</a> · <a href="ROADMAP.md">Roadmap</a></p>
 
 > [!WARNING]
@@ -43,8 +43,15 @@ All files are on the [Releases page](../../releases). The [install guide](docs/i
 - **Find problems** such as blurry photos and missed ground, and plan a flight to fill the gaps
 - **Build** a 3D model, aerial map, height maps and point cloud with [OpenDroneMap](https://opendronemap.org)
 - **Measure** distances, heights and areas on the model
+- **Make Gaussian splats**, lifelike 3D scenes, from any DJI drone photos, including mapping flights
 
-Building models needs [Docker Desktop](https://www.docker.com/products/docker-desktop/), or another computer running NodeODM.
+**Not only drones:** switch to Other photos mode to make a splat from a phone or any camera. A coloured label always shows which mode you are in.
+
+| Two clear modes | A splat from @SHOTCOUNT@ |
+|---|---|
+| ![DJI mode and Other photos mode](docs/images/desktop-modes.jpg) | ![A Gaussian splat in the viewer](docs/images/desktop-splat.jpg) |
+
+Building models and splats needs [Docker Desktop](https://www.docker.com/products/docker-desktop/), or another computer running NodeODM.
 
 ## Not built yet
 
@@ -59,4 +66,4 @@ Media gallery, manual exposure, calibration, QuickShots, panoramas and firmware 
 
 The Mini 2 has no obstacle avoidance and cannot store a route, so your phone steers it for the whole mission. The pilot is always responsible for the flight.
 
-Not affiliated with or endorsed by DJI. No licence has been chosen yet. The 3D model shown was built from the [Brighton Beach sample photos](https://github.com/pierotofy/drone_dataset_brighton_beach).
+Not affiliated with or endorsed by DJI. No licence has been chosen yet. Splats are made with [Brush](https://github.com/ArthurBrussee/brush) and shown with [Spark](https://github.com/sparkjsdev/spark). The 3D model shown was built from the [Brighton Beach sample photos](https://github.com/pierotofy/drone_dataset_brighton_beach).

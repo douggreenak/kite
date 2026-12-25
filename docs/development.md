@@ -54,16 +54,23 @@ export KITE_DESKTOP_ONLY=1
 
 ```
 ./gradlew :core:jvmTest       # planning, flight and safety, on a simulated drone
-./gradlew :desktop:test       # import, coverage, map and viewer
+./gradlew :desktop:test       # import, coverage, map, splat geometry and viewer
 ```
 
 | Variable | Adds |
 |---|---|
 | `KITE_LIVE=1` | A check against the real USGS height service |
 | `KITE_NODE`, `KITE_PHOTOS`, `KITE_OUT` | A real model, built from your photos |
+| `KITE_NODE`, `KITE_SPLAT_PHOTOS`, `KITE_SPLAT_OUT` | A real splat. `KITE_SPLAT_MODE` is `DJI` or `OTHER`, `KITE_SPLAT_QUALITY` is `PREVIEW`, `STANDARD` or `HIGH` |
 | `KITE_SHOTS`, `KITE_OUT` | A picture of every desktop screen |
 
 GitHub also drives the Android and iPhone screens in emulators.
+
+## Splats
+
+`Splat.kt` holds the whole process. NodeODM runs only its photo-matching step. Kite straightens and shrinks the photos, writes a COLMAP dataset, and runs [Brush](https://github.com/ArthurBrussee/brush) as a separate program. Kite downloads Brush once and refuses it if its checksum changes.
+
+Brush has no build for Intel Macs, so pushing a tag like `brush-0.3.0` makes one here. After changing version, update the checksums in `Splat.kt`.
 
 ## Making a release
 

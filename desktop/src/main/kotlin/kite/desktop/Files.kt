@@ -8,6 +8,7 @@ import java.awt.image.BufferedImage
 import java.io.File
 import java.nio.file.*
 import java.security.MessageDigest
+import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import javax.imageio.ImageIO
@@ -18,18 +19,28 @@ import kotlinx.serialization.json.Json
 
 val json = Json { ignoreUnknownKeys = true; prettyPrint = true; encodeDefaults = true }
 
+/** DJI is the main one: maps, 3D models and splats from drone photos. Other photos have no map, only a splat. */
+@Serializable enum class Mode(val title: String, val short: String) { DJI("DJI drone", "DJI MODE"), OTHER("Other photos", "OTHER PHOTOS MODE") }
+
 @Serializable
 data class Photo(
     val name: String, val lat: Double? = null, val lon: Double? = null, val height: Double? = null,
     val heading: Double? = null, val pitch: Double? = null, val time: Long? = null, val camera: String? = null,
     /** Higher is sharper. Only comparable between photos of the same place. */
     val sharpness: Double = 0.0, val brightness: Double = 128.0,
-) { val point: GeoPoint? get() = if (lat != null && lon != null) GeoPoint(lat, lon) else null }
+    val dji: Boolean = false,
+) { val fromDji: Boolean get() = dji || camera?.matches(Regex("FC\\d+.*")) == true
+    val point: GeoPoint? get() = if (lat != null && lon != null) GeoPoint(lat, lon) else null }
 
 @Serializable data class Job(val node: String, val id: String, val quality: Quality)
 
+/** A splat being made. [job] is set while the engine finds the camera positions. */
+@Serializable data class SplatJob(val quality: SplatQuality, val photos: List<String>, val job: Job? = null)
+
 @Serializable
-data class Project(val name: String, val created: Long, val area: List<GeoPoint> = emptyList(), val photos: List<Photo> = emptyList(), val job: Job? = null, val built: Boolean = false)
+data class Project(val name: String, val created: Long, val area: List<GeoPoint> = emptyList(), val photos: List<Photo> = emptyList(), val job: Job? = null, val built: Boolean = false,
+    /** Projects from before there were modes were all made from drone photos. */
+    val mode: Mode = Mode.DJI, val splat: SplatJob? = null)
 
 class Library(val root: File = File(System.getenv("KITE_HOME") ?: (System.getProperty("user.home") + "/Kite"))) {
     val projects = File(root, "Projects").apply { mkdirs() }
@@ -38,10 +49,10 @@ class Library(val root: File = File(System.getenv("KITE_HOME") ?: (System.getPro
     fun list(): List<File> = projects.listFiles { f -> File(f, "project.json").exists() }?.sortedByDescending { File(it, "project.json").lastModified() } ?: emptyList()
     fun load(dir: File): Project? = try { json.decodeFromString(File(dir, "project.json").readText()) } catch (e: Exception) { null }
     fun save(dir: File, p: Project) = write(File(dir, "project.json"), json.encodeToString(p))
-    fun create(name: String): File {
-        val base = clean(name).ifBlank { "Map" }; var d = File(projects, base); var n = 2
+    fun create(name: String, mode: Mode = Mode.DJI): File {
+        val base = clean(name).ifBlank { if (mode == Mode.DJI) "Map" else "Splat" }; var d = File(projects, base); var n = 2
         while (d.exists()) d = File(projects, "$base ${n++}")
-        File(d, "photos").mkdirs(); save(d, Project(d.name, System.currentTimeMillis())); return d
+        File(d, "photos").mkdirs(); save(d, Project(d.name, System.currentTimeMillis(), mode = mode)); return d
     }
     fun missionFiles(): List<Pair<File, Mission>> = (missions.listFiles { f -> f.name.endsWith(".json") } ?: emptyArray()).sortedByDescending { it.lastModified() }
         .mapNotNull { f -> try { f to Mission.fromJson(f.readText()) } catch (e: Exception) { null } }
@@ -60,7 +71,24 @@ class Library(val root: File = File(System.getenv("KITE_HOME") ?: (System.getPro
 data class ImportResult(val added: Int, val already: Int, val failed: List<String>)
 
 object PhotoImport {
-    fun find(from: File): List<File> = from.walkTopDown().onEnter { !it.name.startsWith(".") }.filter { it.isFile && !it.name.startsWith(".") && it.extension.lowercase() in setOf("jpg", "jpeg") }.sortedBy { it.path }.toList()
+    private val jpeg = setOf("jpg", "jpeg"); private val plain = setOf("png", "tif", "tiff", "bmp"); private val apple = setOf("heic", "heif")
+    private fun all(from: File) = from.walkTopDown().onEnter { !it.name.startsWith(".") }.filter { it.isFile && !it.name.startsWith(".") }.sortedBy { it.path }.toList()
+    fun find(from: File): List<File> = all(from).filter { it.extension.lowercase() in jpeg }
+    /** Every kind of photo that [toJpeg] can deal with. */
+    fun findAny(from: File): List<File> = all(from).filter { it.extension.lowercase() in jpeg + plain + apple }
+
+    /** Turns other kinds of picture into JPEG copies in [tmp]. JPEGs come back as they are. Null when this computer cannot read it. */
+    fun toJpeg(f: File, tmp: File): File? {
+        val e = f.extension.lowercase(); if (e in jpeg) return f
+        val to = File(tmp, UUID.nameUUIDFromBytes(f.parent.orEmpty().toByteArray()).toString().take(8)).apply { mkdirs() }.let { File(it, "${f.nameWithoutExtension}.jpg") }
+        if (e in apple) {
+            val cmd = if ("mac" in System.getProperty("os.name").lowercase()) listOf("sips", "-s", "format", "jpeg", "-s", "formatOptions", "95", f.path, "--out", to.path) else listOf("heif-convert", "-q", "95", f.path, to.path)
+            return try { val p = ProcessBuilder(cmd).redirectErrorStream(true).start(); p.inputStream.readBytes(); if (p.waitFor() == 0 && to.length() > 0) to else null } catch (x: java.io.IOException) { null }
+        }
+        val i = try { ImageIO.read(f) } catch (x: Exception) { null } ?: return null
+        val flat = BufferedImage(i.width, i.height, BufferedImage.TYPE_INT_RGB); flat.createGraphics().apply { color = java.awt.Color.WHITE; fillRect(0, 0, i.width, i.height); drawImage(i, 0, 0, null); dispose() }
+        Cameras.jpeg(flat, to); return to
+    }
 
     private fun hash(f: File): String {
         val d = MessageDigest.getInstance("SHA-256"); val b = ByteArray(1 shl 16)
@@ -94,10 +122,11 @@ object PhotoImport {
             val m = ImageMetadataReader.readMetadata(f)
             m.getFirstDirectoryOfType(GpsDirectory::class.java)?.geoLocation?.let { if (!it.isZero) p = p.copy(lat = it.latitude, lon = it.longitude) }
             m.getFirstDirectoryOfType(ExifSubIFDDirectory::class.java)?.dateOriginal?.let { p = p.copy(time = it.time) }
-            m.getFirstDirectoryOfType(com.drew.metadata.exif.ExifIFD0Directory::class.java)?.getString(272)?.let { p = p.copy(camera = it.trim()) }
+            m.getFirstDirectoryOfType(com.drew.metadata.exif.ExifIFD0Directory::class.java)?.let { d -> d.getString(272)?.let { p = p.copy(camera = it.trim()) }; if (d.getString(271)?.contains("DJI", true) == true) p = p.copy(dji = true) }
             // DJI writes the camera angle and height above takeoff in its own fields.
             val x = m.getDirectoriesOfType(XmpDirectory::class.java).flatMap { it.xmpProperties.entries }.associate { it.key.substringAfter(':') to it.value }
             fun v(k: String) = x[k]?.replace("+", "")?.toDoubleOrNull()
+            if ("GimbalPitchDegree" in x || "FlightYawDegree" in x) p = p.copy(dji = true)
             p = p.copy(height = v("RelativeAltitude"), heading = v("GimbalYawDegree") ?: v("FlightYawDegree"), pitch = v("GimbalPitchDegree"))
         } catch (e: Exception) { }
         try { small(f, 1000)?.let { val (s, b) = measure(it); p = p.copy(sharpness = s, brightness = b) } } catch (e: Exception) { }
@@ -128,13 +157,20 @@ data class Review(val blurry: Set<String>, val dark: Set<String>, val bright: Se
     val problems: Int get() = (blurry + dark + bright + unplaced).size
 }
 
-fun review(photos: List<Photo>, area: List<GeoPoint>): Review {
+fun review(photos: List<Photo>, area: List<GeoPoint>, mode: Mode = Mode.DJI): Review {
     val mid = photos.map { it.sharpness }.sorted().let { if (it.isEmpty()) 0.0 else it[it.size / 2] }
     // Snow and water look soft to any test, so a photo is only suspect next to its neighbours.
     val blurry = photos.filter { it.sharpness < mid * 0.25 }.map { it.name }.toSet()
     val shots = photos.filter { it.name !in blurry }.mapNotNull { p -> val at = p.point; val h = p.height; if (at != null && h != null && h > 2) Shot(at, h, p.heading ?: 0.0, p.pitch ?: -90.0) else null }
-    return Review(blurry, photos.filter { it.brightness < 35 }.map { it.name }.toSet(), photos.filter { it.brightness > 225 }.map { it.name }.toSet(), photos.filter { it.point == null }.map { it.name }.toSet(),
+    return Review(blurry, photos.filter { it.brightness < 35 }.map { it.name }.toSet(), photos.filter { it.brightness > 225 }.map { it.name }.toSet(), if (mode == Mode.DJI) photos.filter { it.point == null }.map { it.name }.toSet() else emptySet(),
         shots, if (area.size > 2 && shots.isNotEmpty()) Coverage(area, shots) else null)
+}
+
+/** The other mode, when most of the photos clearly belong there. */
+fun betterMode(photos: List<Photo>, now: Mode): Mode? {
+    if (photos.isEmpty()) return null
+    val dji = photos.count { it.fromDji }.toDouble() / photos.size
+    return if (now == Mode.DJI && dji < 0.5) Mode.OTHER else if (now == Mode.OTHER && dji > 0.5) Mode.DJI else null
 }
 
 /** The saved mission these photos most likely came from. */

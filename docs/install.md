@@ -43,7 +43,7 @@ There is no download. Apple only allows installs through the App Store, TestFlig
 
 ## Set up 3D model building
 
-Planning, importing and checking photos work straight away. Building models needs one of these:
+Planning, importing and checking photos work straight away. Building models and splats needs one of these:
 
 **On the same computer.** Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and open it. Kite downloads the processing engine, about 800 MB, the first time you build.
 
@@ -56,6 +56,8 @@ docker run -d -p 3000:3000 --name nodeodm opendronemap/nodeodm:3.6.2
 Anyone on your network can use that engine, so only do this on a network you trust.
 
 As a rough guide, allow 16 GB of memory for 250 photos at the Terrain setting. On Mac and Windows, set how much Docker may use in Docker Desktop's settings.
+
+**Splats** also use the graphics on the computer running Kite. Built-in graphics work, slowly. Update your graphics driver first. On Linux your account must be allowed to use the graphics card (`sudo usermod -aG render $USER`, then sign in again), or it will be extremely slow.
 
 ## Check a download
 

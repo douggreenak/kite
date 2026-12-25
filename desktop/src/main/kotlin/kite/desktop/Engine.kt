@@ -61,9 +61,15 @@ class Node(address: String, private val token: String = "") {
     fun info(): JsonObject = call(HttpRequest.newBuilder(uri("/info")), 5).jsonObject
 
     /** Sends the photos and starts the job. Returns its id. */
-    fun start(name: String, photos: List<File>, q: Quality, progress: (Int) -> Unit, stopped: () -> Boolean = { false }): String {
-        val opts = buildJsonArray { options(q).forEach { (k, v) -> addJsonObject { put("name", k); put("value", v) } } }.toString()
-        val id = form("/task/new/init", { b -> listOf(field(b, "name", name), field(b, "options", opts)) })["uuid"]!!.jsonPrimitive.content
+    fun start(name: String, photos: List<File>, q: Quality, progress: (Int) -> Unit, stopped: () -> Boolean = { false }) = begin(name, photos, options(q), emptyList(), progress, stopped)
+
+    /** Only works out where each photo was taken, for a splat. */
+    fun startCameras(name: String, photos: List<File>, q: SplatQuality, progress: (Int) -> Unit, stopped: () -> Boolean = { false }) = begin(name, photos, cameraOptions(q), listOf(CAMERAS), progress, stopped)
+
+    /** [outputs] names the files to send back. Empty means the usual results. */
+    private fun begin(name: String, photos: List<File>, options: Map<String, JsonPrimitive>, outputs: List<String>, progress: (Int) -> Unit, stopped: () -> Boolean): String {
+        val opts = buildJsonArray { options.forEach { (k, v) -> addJsonObject { put("name", k); put("value", v) } } }.toString()
+        val id = form("/task/new/init", { b -> listOfNotNull(field(b, "name", name), field(b, "options", opts), if (outputs.isEmpty()) null else field(b, "outputs", JsonArray(outputs.map { JsonPrimitive(it) }).toString())) })["uuid"]!!.jsonPrimitive.content
         try {
             photos.forEachIndexed { i, f ->
                 if (stopped()) throw EngineError("Cancelled.")
@@ -83,6 +89,17 @@ class Node(address: String, private val token: String = "") {
     private fun act(what: String, id: String) { call(HttpRequest.newBuilder(uri("/task/$what")).header("Content-Type", "application/json").POST(BodyPublishers.ofString(buildJsonObject { put("uuid", id) }.toString()))) }
     fun cancel(id: String) = act("cancel", id)
     fun remove(id: String) = act("remove", id)
+
+    fun cameras(id: String, into: File) {
+        val zip = File(into.parentFile, ".cameras.zip"); val tmp = File(into.parentFile, ".cameras.new")
+        try {
+            val a = http.send(HttpRequest.newBuilder(uri("/task/$id/download/all.zip")).timeout(Duration.ofMinutes(30)).build(), HttpResponse.BodyHandlers.ofFile(zip.toPath()))
+            if (a.statusCode() != 200) throw EngineError("The camera positions could not be downloaded (${a.statusCode()}).")
+            tmp.deleteRecursively(); unzip(zip, tmp); val f = File(tmp, CAMERAS)
+            if (!f.exists()) throw EngineError("The photos could not be matched. This usually means too little overlap or blur.")
+            Files.move(f.toPath(), into.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        } catch (e: java.io.IOException) { throw EngineError("The camera positions could not be saved: ${e.message}") } finally { zip.delete(); tmp.deleteRecursively() }
+    }
 
     /** Downloads the results and swaps them in only once they are complete. */
     fun fetch(id: String, into: File) {

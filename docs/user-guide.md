@@ -6,7 +6,9 @@
 - [During a flight](#during-a-flight)
 - [When a mission stops](#when-a-mission-stops)
 - [Import and check photos](#import-and-check-photos)
+- [DJI mode and Other photos mode](#dji-mode-and-other-photos-mode)
 - [Build a 3D model](#build-a-3d-model)
+- [Make a Gaussian splat](#make-a-gaussian-splat)
 - [View and measure](#view-and-measure)
 - [Problems and answers](#problems-and-answers)
 
@@ -98,16 +100,31 @@ Choose **Carry on** to continue from the same place. After changing the battery,
 
 ![Coverage map with photo positions](images/desktop-photos.jpg)
 
-1. Create a project on your computer.
-2. Put in the memory card and choose **Import from…**, or choose a folder.
+1. Choose **DJI drone photos** on the Projects screen and name the project.
+2. Put in the memory card and choose **Import from…**, or choose a folder or photos. They can come from any DJI flight, not only ones flown with Kite.
 
 Kite copies photos and checks every copy. It never changes or deletes anything on the card.
 
 On the map, green ground was photographed at least five times, orange too few times, and red was missed. If you flew a saved plan, Kite compares with it automatically. Otherwise choose **Compare with a plan**. **Plan a flight to fill the gaps** makes a new plan for the weak parts. The map treats the ground as flat, so hills make it approximate.
 
+## DJI mode and Other photos mode
+
+![The two kinds of project](images/desktop-modes.jpg)
+
+Every project is in one mode. A coloured label shows which, in the project list, at the top of the project and in the splat viewer.
+
+| | DJI mode (blue) | Other photos mode (amber) |
+|---|---|---|
+| Photos from | Any DJI drone | A phone or any camera |
+| Map and coverage check | Yes | No |
+| 3D model, aerial map and heights | Yes | No |
+| Gaussian splat | Yes | Yes |
+
+If the photos do not suit the mode, Kite says so. **Switch to** at the top changes it at any time and keeps your photos and results.
+
 ## Build a 3D model
 
-Set up [the processing engine](install.md#set-up-3d-model-building) first. Then open **2. Build** and choose a quality:
+Set up [the processing engine](install.md#set-up-3d-model-building) first. Then open **2. Build**, choose **Map and 3D model**, and pick a quality:
 
 | Quality | Use it for |
 |---|---|
@@ -118,6 +135,35 @@ Set up [the processing engine](install.md#set-up-3d-model-building) first. Then 
 In our test, a quick preview of 19 photos took four to six minutes. Hundreds of photos can take hours.
 
 You can close Kite once the photos are sent. It picks the job up again when you reopen it.
+
+## Make a Gaussian splat
+
+A splat is a 3D picture made of soft coloured dots. It looks far more real than a 3D model, but you cannot measure it.
+
+![Splat choices in a DJI project](images/desktop-splat-build.jpg)
+
+1. Add photos. In DJI mode, photos from mapping flights work. One flight can make both a map and a splat.
+2. Open **2. Build**. In DJI mode choose **Gaussian splat**.
+3. Choose a quality, then **Make the splat**.
+4. Open it from **3. Results**. **Next photo** and **Previous photo** move between the places the photos were taken, where a splat looks best.
+
+| Quality | On built-in Intel graphics from 2015 |
+|---|---|
+| Quick look | @QUICK@ |
+| Standard | Roughly @STD@ |
+| High detail | Many hours. Better with a modern graphics card |
+
+Splats use the processing engine to find where each photo was taken, then this computer's graphics to make the splat. The first time, Kite downloads a free tool called Brush (40 to 160 MB). Keep Kite open until it finishes. If you close it, the last step starts again next time.
+
+**Photos that work well**
+
+- **From the drone:** the 3D terrain and 3D structures patterns are best. Straight-down photos make a good view from above, but walls and the sides of trees look smeared
+- **From a phone or camera:** walk slowly around the subject and take 40 or more sharp photos. Each should show at least two thirds of the last. Go around again higher or lower
+- Avoid moving things, mirrors, glass and changing light. 360° photos do not work
+
+JPEG, PNG and TIFF photos all work. iPhone HEIC photos work on a Mac. On Windows, save them as JPEG first.
+
+The saved PLY file opens in other splat software, such as SuperSplat.
 
 ## View and measure
 

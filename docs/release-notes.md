@@ -1,4 +1,10 @@
-The first public beta of Kite: plan a drone map, fly it, and turn the photos into a 3D model.
+**New: Gaussian splats.** Turn photos into a lifelike 3D scene.
+
+- **DJI mode** is still the main one: map, 3D model and now a splat, from any DJI flight, including mapping flights
+- **Other photos mode** makes a splat from a phone or any camera
+- A blue or amber label always shows which mode a project is in
+
+**Also in Kite:** plan a drone map, fly it, and turn the photos into a measurable 3D model. The controller's Fn button stops the drone and holds its position.
 
 > **Kite has only flown a simulated drone.** The Android download is the demo, which cannot connect to a real one.
 

@@ -20,6 +20,8 @@ fun selfCheck(args: List<String>): Boolean {
     part("projects") { val l = Library(File(App.library.root, ".check")); val d = l.create("Check"); val n = l.load(d)!!.name; l.root.deleteRecursively(); n }
     args.getOrNull(0)?.let { f -> part("reading a photo") { val p = PhotoImport.read(File(f)); check(p.sharpness > 0 && p.height != null) { "no picture or height" }; "height ${p.height} at ${p.lat}" } }
     args.getOrNull(1)?.let { f -> part("model viewer") { val u = Viewer.address(File(f)); check("Measure" in URI(u).toURL().readText()); val n = URI(u.replace("index.html?model=", "model/")).toURL().readBytes().size; check(n.toLong() == File(f).length()); "$n bytes" } }
+    part("splat viewer") { listOf("splat.html", "spark.module.min.js", "Pass.js").sumOf { Viewer::class.java.getResourceAsStream("/viewer/$it")!!.use { s -> s.readBytes().size } } }
+    part("splat tool") { if (Brush.installed || System.getenv("KITE_CHECK_SPLAT") != null) { val f = Brush.ready {}; val p = ProcessBuilder(f.path, "--version").redirectErrorStream(true).start(); val t = p.inputStream.bufferedReader().readText().trim(); check(p.waitFor() == 0) { t }; t } else "not downloaded yet" }
     part("engine on this computer") { Docker.state() }
     val at = App.address.ifBlank { System.getenv("KITE_NODE") ?: "" }
     if (at.isNotBlank()) part("engine at $at") { Node(at).info()["version"] }
