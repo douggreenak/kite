@@ -1,6 +1,6 @@
 name: Desktop
 on:
-  push: { branches: [main, build-apps], paths: ["desktop/**", "core/**", "*.kts", "gradle/**", ".github/workflows/desktop.yml"] }
+  push: { branches: [main], paths: ["desktop/**", "core/**", "*.kts", "gradle/**", ".github/workflows/desktop.yml"] }
   pull_request: { paths: ["desktop/**", "core/**"] }
   workflow_dispatch:
 # Mac builders can take a long time to get, so a new push waits instead of losing the place in line.
