@@ -25,7 +25,7 @@ struct FlightView: View {
     var body: some View {
         VStack {
             if let l = log {
-                MapCard(content: MapContentData(track: track), focus: track.first)
+                MapCard(ticker: model.slow, content: MapContentData(track: track), focus: track.first)
                 List {
                     Text("\(model.time(Double(l.seconds))) minutes, \(model.far(l.metres)), top height \(model.height(l.topHeight)), \(l.photos.count) photos" + (l.simulated ? " (simulator)" : ""))
                     if let csv { ShareLink("Share CSV", item: csv) }

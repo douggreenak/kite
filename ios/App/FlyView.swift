@@ -1,21 +1,55 @@
 import KiteCore
 import SwiftUI
 
+/// Holds the questions and the launch sheet. It must not redraw with live data, or their buttons miss taps.
 struct FlyView: View {
     @EnvironmentObject var model: Model
-    @EnvironmentObject var drone: Drone
     @Binding var launch: Mission?
-    @State private var mapBig = false
     @State private var ask: Ask?
     enum Ask: Identifiable { case takeOff, land, home; var id: Self { self } }
 
     var body: some View {
-        let s = model.session!, t = s.telemetry
+        let s = model.session!
+        FlyLive(ticker: model.fast, launch: launch, ask: $ask)
+        .sheet(item: $launch) { LaunchSheet(ticker: model.slow, mission: $0) { launch = nil } }
+        .alert(item: $ask) { a in
+            switch a {
+            case .takeOff: Alert(title: Text("Take off?"), message: Text((s.problemsBeforeTakeoff() + ["The drone will rise about 4 feet and hover. Keep people and objects well clear."]).joined(separator: "\n\n")), primaryButton: .default(Text("Take off now")) { s.takeOff() }, secondaryButton: .cancel())
+            case .land: Alert(title: Text("Land here?"), message: Text("The drone will come straight down."), primaryButton: .default(Text("Land now")) { s.land() }, secondaryButton: .cancel())
+            case .home: Alert(title: Text("Return home?"), message: Text("The drone will climb to \(model.height(s.limits.returnHeight)) if it is lower, fly straight back and land. It cannot avoid obstacles."), primaryButton: .default(Text("Return now")) { s.goHome() }, secondaryButton: .cancel())
+            }
+        }
+    }
+
+}
+
+/// The route, the track flown so far and the drone.
+struct FlyMap: View {
+    @EnvironmentObject var model: Model
+    @ObservedObject var ticker: Ticker
+    let launch: Mission?
+    var body: some View {
+        let s = model.session!
         let route = (s.missionActive || s.missionPaused ? s.engine?.mission : nil) ?? launch
-        let content = MapContentData(route: route?.waypoints ?? [], area: route?.mapping?.area ?? [], numbered: route?.kind == .waypoints, track: s.track.enumerated().filter { $0.offset % 3 == 0 }.map { GeoPoint(lat: $0.element.lat, lon: $0.element.lon) })
+        // A long flight has thousands of points. The map only needs a few hundred.
+        let all = s.track, every = max(3, all.count / 300)
+        MapCard(ticker: ticker, content: MapContentData(route: route?.waypoints ?? [], area: route?.mapping?.area ?? [], numbered: route?.kind == .waypoints, track: stride(from: 0, to: all.count, by: every).map { GeoPoint(lat: all[$0].lat, lon: all[$0].lon) }))
+    }
+}
+
+struct FlyLive: View {
+    @EnvironmentObject var model: Model
+    @EnvironmentObject var drone: Drone
+    @ObservedObject var ticker: Ticker
+    let launch: Mission?
+    @Binding var ask: FlyView.Ask?
+    @State private var mapBig = false
+
+    var body: some View {
+        let s = model.session!, t = s.telemetry
         ZStack {
             Color.black.ignoresSafeArea()
-            Group { if mapBig { MapCard(content: content) } else { CameraPicture(t: t) } }.ignoresSafeArea(edges: [.top, .horizontal])
+            Group { if mapBig { FlyMap(ticker: model.slow, launch: launch) } else { CameraPicture(t: t) } }.ignoresSafeArea(edges: [.top, .horizontal])
             VStack(spacing: 8) {
                 status(s, t)
                 if let w = warning(s, t) { note(w, .stop) }
@@ -24,21 +58,13 @@ struct FlyView: View {
                 HStack { Spacer(); cameraControls(s, t) }
                 Spacer()
                 HStack(alignment: .bottom) {
-                    Group { if mapBig { CameraPicture(t: t) } else { MapCard(content: content).allowsHitTesting(false) } }
+                    Group { if mapBig { CameraPicture(t: t) } else { FlyMap(ticker: model.slow, launch: launch).allowsHitTesting(false) } }
                         .frame(width: 130, height: 110).clipShape(RoundedRectangle(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).stroke(.white.opacity(0.5)))
                         .contentShape(Rectangle()).onTapGesture { mapBig.toggle() }.accessibilityElement().accessibilityLabel("Swap map and camera").accessibilityAddTraits(.isButton)
                     Spacer()
                     flightControls(s, t)
                 }
             }.padding(10)
-        }
-        .sheet(item: Binding(get: { s.missionActive ? nil : launch }, set: { launch = $0 })) { LaunchSheet(mission: $0) { launch = nil } }
-        .alert(item: $ask) { a in
-            switch a {
-            case .takeOff: Alert(title: Text("Take off?"), message: Text((s.problemsBeforeTakeoff() + ["The drone will rise about 4 feet and hover. Keep people and objects well clear."]).joined(separator: "\n\n")), primaryButton: .default(Text("Take off now")) { s.takeOff() }, secondaryButton: .cancel())
-            case .land: Alert(title: Text("Land here?"), message: Text("The drone will come straight down."), primaryButton: .default(Text("Land now")) { s.land() }, secondaryButton: .cancel())
-            case .home: Alert(title: Text("Return home?"), message: Text("The drone will climb to \(model.height(s.limits.returnHeight)) if it is lower, fly straight back and land. It cannot avoid obstacles."), primaryButton: .default(Text("Return now")) { s.goHome() }, secondaryButton: .cancel())
-            }
         }
     }
 
@@ -133,6 +159,7 @@ struct CameraPicture: View {
 
 struct LaunchSheet: View {
     @EnvironmentObject var model: Model
+    @ObservedObject var ticker: Ticker
     let mission: Mission
     let close: () -> Void
     @State private var part = 0

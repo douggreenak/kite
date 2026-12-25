@@ -14,10 +14,15 @@ final class Reply: NSObject, Done {
     func done(error: String?) { f(error) }
 }
 
+/// Tells only the views that show live flight data to redraw. Redrawing everything on each tick made buttons miss taps.
+@MainActor final class Ticker: ObservableObject { @Published fileprivate(set) var n = 0 }
+
 @MainActor final class Model: ObservableObject {
     static let shared = Model()
-    /// Goes up on every tick, so screens redraw with fresh flight data.
-    @Published private(set) var frame = 0
+    /// Flight numbers follow `fast`, 5 times a second. Maps follow `slow`, twice a second.
+    let fast = Ticker(), slow = Ticker()
+    private var ticks = 0
+    @Published private(set) var inAir = false
     @Published private(set) var session: KiteSession!
     @Published private(set) var simulated = true
     @Published private(set) var missions: [Mission] = []
@@ -38,9 +43,16 @@ final class Reply: NSObject, Done {
         store.changed = { [weak self] in Task { @MainActor in self?.refreshLogs() } }
         refreshLogs()
         use(simulator: !Drone.isReal || d.bool(forKey: "simulated"))
-        let t = Timer(timeInterval: 0.1, repeats: true) { _ in MainActor.assumeIsolated { Model.shared.session.tick(now: Clock.now()); Model.shared.frame += 1 } }
+        let t = Timer(timeInterval: 0.1, repeats: true) { _ in MainActor.assumeIsolated { Model.shared.tick() } }
         RunLoop.main.add(t, forMode: .common) // keeps flying while the pilot scrolls or drags
         timer = t
+    }
+
+    private func tick() {
+        session.tick(now: Clock.now()); ticks += 1
+        if ticks % 2 == 0 { fast.n += 1 }
+        if ticks % 5 == 0 { slow.n += 1 }
+        if inAir != session.telemetry.motorsOn { inAir.toggle() }
     }
 
     static func dir(_ n: String) -> URL {
@@ -51,7 +63,6 @@ final class Reply: NSObject, Done {
     private func modified(_ u: URL) -> Date { (try? u.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast }
     private func file(_ m: Mission) -> URL { Self.dir("missions").appending(path: m.id.map { $0.isLetter || $0.isNumber || $0 == "-" ? String($0) : "_" }.joined() + ".json") }
 
-    var inAir: Bool { session.telemetry.motorsOn }
     var here: GeoPoint? { session.telemetry.home ?? session.telemetry.position }
 
     func use(simulator: Bool) {
@@ -73,7 +84,7 @@ final class Reply: NSObject, Done {
         let l = Limits(maxHeight: height ?? o.maxHeight, maxDistance: distance ?? o.maxDistance, returnHeight: back ?? o.returnHeight, linkLoss: loss ?? o.linkLoss, missionReserve: reserve.map { Int32($0) } ?? o.missionReserve)
         d.set(l.maxHeight, forKey: "maxHeight"); d.set(l.maxDistance, forKey: "maxDistance"); d.set(l.returnHeight, forKey: "returnHeight")
         d.set(Double(l.linkLoss.ordinal), forKey: "linkLoss"); d.set(Double(l.missionReserve), forKey: "reserve")
-        session.applyLimits(l: l)
+        session.applyLimits(l: l); objectWillChange.send()
     }
 
     func save(_ m: Mission) {

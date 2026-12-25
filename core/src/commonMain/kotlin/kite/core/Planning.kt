@@ -38,7 +38,7 @@ object Estimator {
     /** Splits a mission into flights that each fit one battery, counting the trips out and back. */
     fun split(m: Mission, home: GeoPoint, limit: Double = USABLE_SECONDS): List<Mission> {
         val out = ArrayList<Mission>(); var part = ArrayList<Waypoint>()
-        fun close() { if (part.size > 1 || (out.isEmpty() && part.isNotEmpty())) out += m.copy(id = "${m.id}-${out.size + 1}", name = "${m.name} ${out.size + 1}", waypoints = part) }
+        fun close() { if (part.size > 1 || (out.isEmpty() && part.isNotEmpty())) out += m.copy(id = "${m.id}-${out.size + 1}", waypoints = part) }
         for (w in m.waypoints) {
             val trial = m.copy(waypoints = part + w)
             if (part.size >= 2 && estimate(trial, home).seconds > limit) {
@@ -49,7 +49,7 @@ object Estimator {
             part.add(w)
         }
         close()
-        return if (out.size <= 1) listOf(m) else out
+        return if (out.size <= 1) listOf(m) else out.mapIndexed { i, p -> p.copy(name = "${m.name} (${i + 1} of ${out.size})") }
     }
 }
 

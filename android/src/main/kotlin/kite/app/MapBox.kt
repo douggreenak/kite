@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
@@ -48,6 +51,8 @@ fun MapBox(modifier: Modifier, handle: MapHandle, content: MapContent, onTap: ((
     val owner = LocalLifecycleOwner.current
     val view = remember { MapView(context, MapLibreMapOptions.createFromAttributes(context).textureMode(true)).apply { onCreate(Bundle()) } }
     var style by remember { mutableStateOf<Style?>(null) }
+    var moved by remember { mutableIntStateOf(0) }
+    val ink = androidx.compose.ui.text.rememberTextMeasurer()
     val tap by rememberUpdatedState(onTap); val now by rememberUpdatedState(content); val draw by rememberUpdatedState(onDraw)
 
     DisposableEffect(owner) {
@@ -58,6 +63,7 @@ fun MapBox(modifier: Modifier, handle: MapHandle, content: MapContent, onTap: ((
             m.uiSettings.isRotateGesturesEnabled = false; m.uiSettings.isTiltGesturesEnabled = false
             val p = Model.session?.telemetry?.position ?: GeoPoint(64.8378, -147.7164)
             m.cameraPosition = CameraPosition.Builder().target(LatLng(p.lat, p.lon)).zoom(15.5).build()
+            m.addOnCameraMoveListener { moved++ }; m.addOnCameraIdleListener { moved++ }
             m.addOnMapClickListener { at ->
                 val s = m.projection.toScreenLocation(at); val reach = 24 * context.resources.displayMetrics.density
                 val hit = if (now.numbered) now.route.indices.minByOrNull { i -> dist(m, now.route[i].position, s) }?.takeIf { dist(m, now.route[it].position, s) < reach } ?: -1 else -1
@@ -76,6 +82,16 @@ fun MapBox(modifier: Modifier, handle: MapHandle, content: MapContent, onTap: ((
 
     Box(modifier) {
         AndroidView({ view }, Modifier.fillMaxSize())
+        // Drawn here because MapLibre did not show symbol layers on the test phone. This also works without signal.
+        if (content.numbered) androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            moved; val m = handle.map ?: return@Canvas
+            content.route.forEachIndexed { i, w ->
+                val q = m.projection.toScreenLocation(LatLng(w.position.lat, w.position.lon)); val c = Offset(q.x, q.y)
+                drawCircle(Color.White, 15.dp.toPx(), c); drawCircle(if (i == content.selected) Color(0xFFB45309) else Color(0xFF0E5A8A), 13.dp.toPx(), c)
+                val t = ink.measure("${i + 1}", androidx.compose.ui.text.TextStyle(Color.White, 13.sp, androidx.compose.ui.text.font.FontWeight.Bold))
+                drawText(t, topLeft = c - Offset(t.size.width / 2f, t.size.height / 2f))
+            }
+        }
         if (onDraw != null) Box(Modifier.fillMaxSize().pointerInput(Unit) {
             var from: GeoPoint? = null; var corner = -1
             fun geo(o: Offset) = handle.map?.projection?.fromScreenLocation(PointF(o.x, o.y))?.let { GeoPoint(it.latitude, it.longitude) }
@@ -91,32 +107,16 @@ private val Int.dp get() = androidx.compose.ui.unit.Dp(this.toFloat())
 private fun dist(m: MapLibreMap, p: GeoPoint, s: PointF): Float { val q = m.projection.toScreenLocation(LatLng(p.lat, p.lon)); return kotlin.math.hypot(q.x - s.x, q.y - s.y) }
 
 private fun addLayers(s: Style) {
-    for (id in listOf("area", "corners", "route", "points", "track", "home", "drone", "nose")) s.addSource(GeoJsonSource("k-$id"))
+    for (id in listOf("area", "corners", "route", "track", "home", "drone", "nose")) s.addSource(GeoJsonSource("k-$id"))
     s.addLayer(FillLayer("k-area", "k-area").withProperties(fillColor("#FFC857"), fillOpacity(0.22f)))
     s.addLayer(LineLayer("k-area-line", "k-area").withProperties(lineColor("#FFC857"), lineWidth(3f)))
     s.addLayer(LineLayer("k-track", "k-track").withProperties(lineColor("#FF8A5B"), lineWidth(2.5f)))
     s.addLayer(LineLayer("k-route-back", "k-route").withProperties(lineColor("#06324D"), lineWidth(5f)))
     s.addLayer(LineLayer("k-route", "k-route").withProperties(lineColor("#5BC8FF"), lineWidth(2.5f)))
     s.addLayer(CircleLayer("k-corners", "k-corners").withProperties(circleRadius(9f), circleColor("#FFC857"), circleStrokeColor("#FFFFFF"), circleStrokeWidth(2f)))
-    s.addLayer(SymbolLayer("k-points", "k-points").withProperties(iconImage(get("icon")), iconAllowOverlap(true), iconIgnorePlacement(true)))
     s.addLayer(CircleLayer("k-home", "k-home").withProperties(circleRadius(9f), circleColor("#2E9E5B"), circleStrokeColor("#FFFFFF"), circleStrokeWidth(2f)))
     s.addLayer(LineLayer("k-nose", "k-nose").withProperties(lineColor("#FFFFFF"), lineWidth(4f), lineCap(Property.LINE_CAP_ROUND)))
     s.addLayer(CircleLayer("k-drone", "k-drone").withProperties(circleRadius(8f), circleColor("#E5383B"), circleStrokeColor("#FFFFFF"), circleStrokeWidth(2.5f)))
-}
-
-/** Numbered markers are drawn here instead of using map fonts, which need the internet. */
-private fun badge(s: Style, n: Int, on: Boolean): String {
-    val id = "badge-$n-$on"
-    if (s.getImage(id) == null) {
-        val d = android.content.res.Resources.getSystem().displayMetrics.density; val size = (30 * d).toInt(); val r = size / 2f
-        val b = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b)
-        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-        p.color = android.graphics.Color.WHITE; c.drawCircle(r, r, r, p)
-        p.color = if (on) 0xFFD97706.toInt() else 0xFF0E5A8A.toInt(); c.drawCircle(r, r, r - 2 * d, p)
-        p.color = android.graphics.Color.WHITE; p.textAlign = android.graphics.Paint.Align.CENTER; p.isFakeBoldText = true; p.textSize = (if (n > 99) 11 else 14) * d
-        c.drawText("$n", r, r - (p.ascent() + p.descent()) / 2, p); s.addImage(id, b)
-    }
-    return id
 }
 
 private fun Style.put(id: String, g: Geometry?) { getSourceAs<GeoJsonSource>("k-$id")?.setGeoJson(FeatureCollection.fromFeatures(if (g == null) emptyList() else listOf(Feature.fromGeometry(g)))) }
@@ -126,8 +126,6 @@ private fun drawContent(s: Style, c: MapContent) {
     s.put("area", if (c.area.size > 2) Polygon.fromLngLats(listOf((c.area + c.area[0]).map(::pt))) else line(c.area))
     s.put("corners", if (c.area.isEmpty()) null else MultiPoint.fromLngLats(c.area.map(::pt)))
     s.put("route", line(c.route.map { it.position })); s.put("track", line(c.track))
-    s.getSourceAs<GeoJsonSource>("k-points")?.setGeoJson(FeatureCollection.fromFeatures(if (!c.numbered) emptyList() else c.route.mapIndexed { i, w ->
-        Feature.fromGeometry(pt(w.position)).apply { addStringProperty("icon", badge(s, i + 1, i == c.selected)) } }))
 }
 
 private fun drawDrone(s: Style) {

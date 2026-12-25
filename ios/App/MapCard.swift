@@ -9,6 +9,7 @@ struct MapContentData { var route: [Waypoint] = [], area: [GeoPoint] = [], selec
 /// The map. While `onDraw` is set, dragging draws instead of moving the map; it gets the start, the current point and the corner grabbed, or -1.
 struct MapCard: View {
     @EnvironmentObject var model: Model
+    @ObservedObject var ticker: Ticker
     var content: MapContentData
     var focus: GeoPoint?
     var onTap: ((GeoPoint, Int) -> Void)?

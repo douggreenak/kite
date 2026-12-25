@@ -45,7 +45,9 @@ class FlightUiTest {
     @Test fun c_waypoints() {
         tap("Plan"); tap("Waypoint route"); Thread.sleep(3000)
         for ((x, y) in listOf(30 to 15, 60 to 20, 55 to 35)) { d.click(d.displayWidth * x / 100, d.displayHeight * y / 100); Thread.sleep(700) }
-        find("Point 3 of 3"); shot("10-waypoints"); tap("Undo"); starts("2 points", 5)
+        find("Point 3 of 3"); shot("10-waypoints"); tap("Undo"); Thread.sleep(1000)
+        // Setting this again drops UiAutomator's saved copy of the screen, which can be out of date.
+        inst.uiAutomation.serviceInfo = inst.uiAutomation.serviceInfo; starts("2 points", 5)
     }
 
     @Test fun d_settings() { tap("Settings"); find("Maximum height"); shot("11-settings") }

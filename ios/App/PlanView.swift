@@ -77,7 +77,7 @@ struct Editor: View {
     }
 
     private var map: some View {
-        MapCard(content: MapContentData(route: ready?.waypoints ?? [], area: m.mapping?.area ?? [], selected: picked, numbered: m.mapping == nil), focus: m.mapping?.area.first ?? m.waypoints.first?.position,
+        MapCard(ticker: model.slow, content: MapContentData(route: ready?.waypoints ?? [], area: m.mapping?.area ?? [], selected: picked, numbered: m.mapping == nil), focus: m.mapping?.area.first ?? m.waypoints.first?.position,
             onTap: { p, hit in
                 if let s = m.mapping { if tracing { change(m.withMapping(settings: s.withArea(points: s.area + [p]))) } }
                 else if hit >= 0 { picked = hit } else { change(m.adding(point: p)); picked = m.waypoints.count - 1 }
@@ -88,9 +88,9 @@ struct Editor: View {
                 if corner >= 0 { area[corner] = b } else { area = Areas.shared.rectangle(a: a, b: b, rotationDeg: 0) }
                 m = m.withMapping(settings: s.withArea(points: area))
             } : nil)
+        .ignoresSafeArea(edges: .top)
         .overlay(alignment: .top) { if drawing || tracing { Text(tracing ? "Tap each corner of the area" : m.mapping?.area.isEmpty == true ? "Drag to draw a square" : "Drag a corner to adjust it, or drag elsewhere to redraw").padding(10).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10)).padding(10).allowsHitTesting(false) } }
         .overlay(alignment: .bottomTrailing) { Button { model.satellite.toggle() } label: { Image(systemName: "square.2.layers.3d").padding(10).background(.regularMaterial, in: Circle()) }.padding(12).accessibilityLabel("Change map style") }
-        .ignoresSafeArea(edges: .top)
     }
 
     private var form: some View {
