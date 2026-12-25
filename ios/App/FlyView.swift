@@ -1,0 +1,167 @@
+import KiteCore
+import SwiftUI
+
+struct FlyView: View {
+    @EnvironmentObject var model: Model
+    @EnvironmentObject var drone: Drone
+    @Binding var launch: Mission?
+    @State private var mapBig = false
+    @State private var ask: Ask?
+    enum Ask: Identifiable { case takeOff, land, home; var id: Self { self } }
+
+    var body: some View {
+        let s = model.session!, t = s.telemetry
+        let route = (s.missionActive || s.missionPaused ? s.engine?.mission : nil) ?? launch
+        let content = MapContentData(route: route?.waypoints ?? [], area: route?.mapping?.area ?? [], numbered: route?.kind == .waypoints, track: s.track.enumerated().filter { $0.offset % 3 == 0 }.map { GeoPoint(lat: $0.element.lat, lon: $0.element.lon) })
+        ZStack {
+            Color.black.ignoresSafeArea()
+            Group { if mapBig { MapCard(content: content) } else { CameraPicture(t: t) } }.ignoresSafeArea(edges: [.top, .horizontal])
+            VStack(spacing: 8) {
+                status(s, t)
+                if let w = warning(s, t) { note(w, .stop) }
+                if let m = s.message, Clock.now() - s.messageAt < 8000 { note(m, .night.opacity(0.85)) }
+                Spacer()
+                HStack { Spacer(); cameraControls(s, t) }
+                Spacer()
+                HStack(alignment: .bottom) {
+                    Group { if mapBig { CameraPicture(t: t) } else { MapCard(content: content).allowsHitTesting(false) } }
+                        .frame(width: 130, height: 110).clipShape(RoundedRectangle(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).stroke(.white.opacity(0.5)))
+                        .contentShape(Rectangle()).onTapGesture { mapBig.toggle() }.accessibilityElement().accessibilityLabel("Swap map and camera").accessibilityAddTraits(.isButton)
+                    Spacer()
+                    flightControls(s, t)
+                }
+            }.padding(10)
+        }
+        .sheet(item: Binding(get: { s.missionActive ? nil : launch }, set: { launch = $0 })) { LaunchSheet(mission: $0) { launch = nil } }
+        .alert(item: $ask) { a in
+            switch a {
+            case .takeOff: Alert(title: Text("Take off?"), message: Text((s.problemsBeforeTakeoff() + ["The drone will rise about 4 feet and hover. Keep people and objects well clear."]).joined(separator: "\n\n")), primaryButton: .default(Text("Take off now")) { s.takeOff() }, secondaryButton: .cancel())
+            case .land: Alert(title: Text("Land here?"), message: Text("The drone will come straight down."), primaryButton: .default(Text("Land now")) { s.land() }, secondaryButton: .cancel())
+            case .home: Alert(title: Text("Return home?"), message: Text("The drone will climb to \(model.height(s.limits.returnHeight)) if it is lower, fly straight back and land. It cannot avoid obstacles."), primaryButton: .default(Text("Return now")) { s.goHome() }, secondaryButton: .cancel())
+            }
+        }
+    }
+
+    private func warning(_ s: KiteSession, _ t: Telemetry) -> String? {
+        if !t.connected { return nil }
+        if s.stale { return "Signal lost. These numbers are old." }
+        if let w = t.warnings.first { return w }
+        if t.windWarning { return "Strong wind." }
+        return (1...20).contains(t.battery) ? "Battery low. Land now." : nil
+    }
+    private func note(_ s: String, _ back: Color) -> some View { Text(s).fontWeight(.medium).foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 8).background(back, in: RoundedRectangle(cornerRadius: 8)) }
+
+    private func status(_ s: KiteSession, _ t: Telemetry) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if !t.connected { Text(model.simulated ? "Starting simulator…" : drone.status) } else {
+                HStack(spacing: 14) {
+                    if model.simulated { Text("SIMULATOR").foregroundStyle(Color.sun).bold() }
+                    Text(s.launching ? "Mission starting" : t.mode).foregroundStyle(Color.sky).bold()
+                    if t.recording { Text("● \(model.time(Double(t.recordSeconds)))").foregroundStyle(Color.stop).bold() }
+                }
+                ViewThatFits {
+                    HStack(spacing: 14) { stats(t) }
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3), spacing: 4) { stats(t) }
+                }
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(10).background(Color.night.opacity(0.8), in: RoundedRectangle(cornerRadius: 10))
+    }
+    @ViewBuilder private func stats(_ t: Telemetry) -> some View {
+        stat("Height", model.height(t.height)); stat("Away", t.distanceHome.map { model.far($0.doubleValue) } ?? "–"); stat("Speed", model.speed(t.groundSpeed))
+        stat("Battery", "\(t.battery)%", t.battery <= 25); stat("GPS", "\(t.satellites)", !t.gpsGood); stat("Signal", "\(t.signal)%", t.signal < 40)
+    }
+    private func stat(_ n: String, _ v: String, _ bad: Bool = false) -> some View {
+        HStack(spacing: 4) { Text(n).foregroundStyle(.secondary); Text(v).bold().monospacedDigit().foregroundStyle(bad ? Color.stop : .white) }.font(.subheadline).lineLimit(1).fixedSize().accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private func cameraControls(_ s: KiteSession, _ t: Telemetry) -> some View {
+        if t.connected {
+            let busy = s.missionActive
+            let say = { (w: String) in Reply { if let e = $0 { s.say(text: "\(w) failed: \(e)") } } }
+            VStack(spacing: 12) {
+                if !t.recording { Button(t.videoMode ? "Video" : "Photo") { s.link.setVideoMode(video: !t.videoMode, done: say("Camera mode")) }.buttonStyle(.borderedProminent).tint(.night) }
+                Button {
+                    if t.recording { s.link.stopVideo(done: say("Stop recording")) } else if t.videoMode { s.link.startVideo(done: say("Recording")) }
+                    else { s.link.takePhoto(done: Reply { s.say(text: $0.map { "Photo failed: \($0)" } ?? "Photo taken.") }) }
+                } label: {
+                    ZStack { Circle().fill(.white).frame(width: 64); if t.recording { RoundedRectangle(cornerRadius: 5).fill(Color.stop).frame(width: 26, height: 26) } else { Circle().fill(t.videoMode ? Color.stop : Color(white: 0.84)).frame(width: 50) } }
+                }.accessibilityLabel(t.recording ? "Stop recording" : t.videoMode ? "Record video" : "Take photo")
+                VStack(spacing: 14) { ForEach([("Level", 0.0), ("45°", -45), ("Down", -90)], id: \.0) { n, p in Button(n) { s.link.setGimbal(pitch: p, seconds: 1) }.foregroundStyle(Color.sky) } }.padding(12).background(Color.night.opacity(0.8), in: RoundedRectangle(cornerRadius: 10))
+            }.disabled(busy).opacity(busy ? 0.4 : 1)
+        }
+    }
+
+    @ViewBuilder private func flightControls(_ s: KiteSession, _ t: Telemetry) -> some View {
+        if t.connected {
+            VStack(alignment: .trailing, spacing: 8) {
+                if let e = s.engine, s.missionActive || s.missionPaused {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(e.mission.name).bold().lineLimit(1)
+                        ProgressView(value: e.fraction)
+                        Text("\(Int((e.fraction * 100).rounded()))% done" + (e.photos > 0 ? ", \(e.photos - s.photoFailures) photos" : "") + (s.photoFailures > 0 ? ", \(s.photoFailures) missed" : ""))
+                        if s.missionPaused { if let r = e.reason { Text(r).foregroundStyle(Color.sun) }; Button { s.resumeMission() } label: { Text("Carry on").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent) }
+                    }.foregroundStyle(.white).padding(12).frame(width: 220).background(Color.night.opacity(0.85), in: RoundedRectangle(cornerRadius: 12))
+                }
+                if !t.flying && !t.motorsOn { Button("Take off") { ask = .takeOff }.buttonStyle(.borderedProminent).controlSize(.large) }
+                if t.motorsOn {
+                    HStack {
+                        if t.landingNeedsConfirm { Button("Ground is clear, land") { s.link.confirmLanding(done: Reply { if let e = $0 { s.say(text: "Landing failed: \(e)") } }) } } else { Button("Land") { ask = .land } }
+                        Button("Home") { ask = .home }
+                    }.buttonStyle(.borderedProminent).tint(.night)
+                    // Never needs confirming: stopping must take one tap.
+                    Button { s.stopNow() } label: { Text("STOP").font(.title3.weight(.black)).frame(width: 150, height: 40) }.buttonStyle(.borderedProminent).tint(.stop)
+                }
+            }
+        }
+    }
+}
+
+struct CameraPicture: View {
+    @EnvironmentObject var model: Model
+    let t: Telemetry
+    var body: some View {
+        if !model.simulated && t.connected { RealVideo() } else {
+            // A plain horizon stands in for video, tilting with the pretend gimbal.
+            Canvas { c, size in
+                let y = size.height * (0.5 + t.gimbalPitch / 90 * 0.9)
+                c.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: max(0, y))), with: .linearGradient(Gradient(colors: [Color(red: 0.18, green: 0.43, blue: 0.57), Color(red: 0.61, green: 0.8, blue: 0.88)]), startPoint: .zero, endPoint: CGPoint(x: 0, y: max(1, y))))
+                c.fill(Path(CGRect(x: 0, y: max(0, y), width: size.width, height: size.height)), with: .linearGradient(Gradient(colors: [Color(red: 0.37, green: 0.5, blue: 0.34), Color(red: 0.17, green: 0.27, blue: 0.19)]), startPoint: CGPoint(x: 0, y: y), endPoint: CGPoint(x: 0, y: size.height)))
+            }
+        }
+    }
+}
+
+struct LaunchSheet: View {
+    @EnvironmentObject var model: Model
+    let mission: Mission
+    let close: () -> Void
+    @State private var part = 0
+    @State private var carryOn = true
+    @State private var error: String?
+
+    var body: some View {
+        let s = model.session!, t = s.telemetry
+        let from = t.flying ? t.home ?? t.position : t.position
+        let parts = ForSwiftKt.splitForBatteries(m: mission, home: from ?? mission.waypoints[0].position)
+        let m = parts[min(part, parts.count - 1)]
+        let saved = model.progress(m.id)
+        let check = MissionChecks.shared.check(m: m, home: from, terrain: model.terrain, limits: s.limits)
+        let est = Estimator.shared.estimate(m: m, home: from)
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    if parts.count > 1 { Text("This needs \(parts.count) batteries. Choose a flight:"); Picker("Flight", selection: $part) { ForEach(parts.indices, id: \.self) { Text("Flight \($0 + 1)") } }.pickerStyle(.menu) }
+                    Text("About \(model.time(est.seconds)) minutes and \(model.far(est.metres)), up to \(model.height(m.waypoints.map(\.height).max() ?? 0)) high.")
+                    Text(mission.finish == .returnHome ? "It returns home when finished, at \(model.height(s.limits.returnHeight)) or higher." : "It hovers when finished.")
+                    if saved != nil { Toggle("Carry on from where it stopped", isOn: $carryOn) }
+                    ForEach(check.errors, id: \.self) { Label($0, systemImage: "xmark.octagon.fill").foregroundStyle(Color.stop) }
+                    ForEach(check.warnings, id: \.self) { Label($0, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color.sun) }
+                    Text("Keep the drone in sight and your hands on the controller. Move a stick or tap STOP to take over.")
+                    if let error { Text(error).bold().foregroundStyle(Color.stop) }
+                    Button { error = s.startMission(m: m, resume: carryOn ? saved : nil, terrain: model.terrain); if error == nil { close() } } label: { Text(t.flying ? "Start mission" : "Take off and start").frame(maxWidth: .infinity) }
+                        .buttonStyle(.borderedProminent).controlSize(.large).disabled(!check.ok || !t.connected)
+                }.padding(20)
+            }.navigationTitle(mission.name).navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: close) } }
+        }.presentationDetents([.large])
+    }
+}

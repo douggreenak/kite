@@ -1,0 +1,3 @@
+// The DJI key never goes in the repository. Put DJI_APP_KEY = yourkey in ios/Secrets.xcconfig.
+DJI_APP_KEY =
+#include? "Secrets.xcconfig"

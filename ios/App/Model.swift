@@ -1,0 +1,136 @@
+import KiteCore
+import SwiftUI
+
+/// Wall-clock time that never jumps while the app is running, so a clock update cannot upset a flight.
+enum Clock {
+    private static let base = Date().timeIntervalSince1970 - ProcessInfo.processInfo.systemUptime
+    static func now() -> Int64 { Int64((base + ProcessInfo.processInfo.systemUptime) * 1000) }
+}
+
+/// Lets a Swift closure stand in for Kotlin's `Done`.
+final class Reply: NSObject, Done {
+    private let f: (String?) -> Void
+    init(_ f: @escaping (String?) -> Void) { self.f = f }
+    func done(error: String?) { f(error) }
+}
+
+@MainActor final class Model: ObservableObject {
+    static let shared = Model()
+    /// Goes up on every tick, so screens redraw with fresh flight data.
+    @Published private(set) var frame = 0
+    @Published private(set) var session: KiteSession!
+    @Published private(set) var simulated = true
+    @Published private(set) var missions: [Mission] = []
+    @Published private(set) var logs: [URL] = []
+    @Published var terrain: TerrainGrid?
+    @Published private(set) var terrainBusy = false
+    @Published var metric = UserDefaults.standard.bool(forKey: "metric") { didSet { UserDefaults.standard.set(metric, forKey: "metric") } }
+    @Published var satellite = true
+    private let sim = SimDrone(start: GeoPoint(lat: 64.8378, lon: -147.7164))
+    private let store = Store()
+    private var timer: Timer?
+    private let d = UserDefaults.standard
+
+    private init() {
+        for u in files("missions").sorted(by: { modified($0) > modified($1) }) {
+            if let t = try? String(contentsOf: u, encoding: .utf8), let m = try? Mission.companion.fromJson(text: t) { missions.append(m) }
+        }
+        store.changed = { [weak self] in Task { @MainActor in self?.refreshLogs() } }
+        refreshLogs()
+        use(simulator: !Drone.isReal || d.bool(forKey: "simulated"))
+        let t = Timer(timeInterval: 0.1, repeats: true) { _ in MainActor.assumeIsolated { Model.shared.session.tick(now: Clock.now()); Model.shared.frame += 1 } }
+        RunLoop.main.add(t, forMode: .common) // keeps flying while the pilot scrolls or drags
+        timer = t
+    }
+
+    static func dir(_ n: String) -> URL {
+        let u = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appending(path: n)
+        try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true); return u
+    }
+    private func files(_ n: String) -> [URL] { (try? FileManager.default.contentsOfDirectory(at: Self.dir(n), includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] }
+    private func modified(_ u: URL) -> Date { (try? u.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast }
+    private func file(_ m: Mission) -> URL { Self.dir("missions").appending(path: m.id.map { $0.isLetter || $0.isNumber || $0 == "-" ? String($0) : "_" }.joined() + ".json") }
+
+    var inAir: Bool { session.telemetry.motorsOn }
+    var here: GeoPoint? { session.telemetry.home ?? session.telemetry.position }
+
+    func use(simulator: Bool) {
+        if session?.telemetry.motorsOn == true { return }
+        session?.finishLog()
+        simulated = simulator || Drone.shared.link == nil
+        d.set(simulated, forKey: "simulated")
+        session = KiteSession(link: simulated ? sim : Drone.shared.link!, store: store, simulated: simulated)
+        session.applyLimits(l: savedLimits())
+    }
+
+    private func savedLimits() -> Limits {
+        func v(_ k: String, _ e: Double) -> Double { d.object(forKey: k) == nil ? e : d.double(forKey: k) }
+        let loss = LinkLossAction.entries[min(2, max(0, Int(v("linkLoss", Double(LinkLossAction.returnHome.ordinal)))))]
+        return Limits(maxHeight: v("maxHeight", 120), maxDistance: v("maxDistance", 500), returnHeight: v("returnHeight", 40), linkLoss: loss, missionReserve: Int32(v("reserve", 30)))
+    }
+    func setLimits(height: Double? = nil, distance: Double? = nil, back: Double? = nil, loss: LinkLossAction? = nil, reserve: Double? = nil) {
+        let o = session.limits
+        let l = Limits(maxHeight: height ?? o.maxHeight, maxDistance: distance ?? o.maxDistance, returnHeight: back ?? o.returnHeight, linkLoss: loss ?? o.linkLoss, missionReserve: reserve.map { Int32($0) } ?? o.missionReserve)
+        d.set(l.maxHeight, forKey: "maxHeight"); d.set(l.maxDistance, forKey: "maxDistance"); d.set(l.returnHeight, forKey: "returnHeight")
+        d.set(Double(l.linkLoss.ordinal), forKey: "linkLoss"); d.set(Double(l.missionReserve), forKey: "reserve")
+        session.applyLimits(l: l)
+    }
+
+    func save(_ m: Mission) {
+        try? m.toJson().write(to: file(m), atomically: true, encoding: .utf8)
+        missions.removeAll { $0.id == m.id }; missions.insert(m, at: 0); store.saveProgress(missionId: m.id, progress: nil)
+    }
+    func delete(_ m: Mission) { try? FileManager.default.removeItem(at: file(m)); missions.removeAll { $0.id == m.id }; store.saveProgress(missionId: m.id, progress: nil) }
+    func progress(_ id: String) -> MissionProgress? { d.string(forKey: "progress-\(id)").flatMap { ForSwiftKt.progressFrom(text: $0) } }
+
+    private func refreshLogs() { logs = files("flights").sorted { $0.lastPathComponent > $1.lastPathComponent } }
+    func delete(log: URL) { try? FileManager.default.removeItem(at: log); refreshLogs() }
+
+    /// Writes a file that the share sheet can hand to another app.
+    func export(_ name: String, _ text: String) -> URL {
+        let u = FileManager.default.temporaryDirectory.appending(path: name.replacingOccurrences(of: "/", with: "-"))
+        try? text.write(to: u, atomically: true, encoding: .utf8); return u
+    }
+
+    /// Downloads ground height around the points from the US Geological Survey. Returns a problem, or nil.
+    func fetchTerrain(_ points: [GeoPoint]) async -> String? {
+        if terrainBusy || points.isEmpty { return nil }
+        terrainBusy = true; defer { terrainBusy = false }
+        let r = TerrainRequest(points: points, marginMetres: 250)
+        do {
+            for b in 0..<r.batches {
+                var q = URLRequest(url: URL(string: r.url)!, timeoutInterval: 40)
+                q.httpMethod = "POST"; q.httpBody = r.body(batch: b).data(using: .utf8)
+                q.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+                let (data, _) = try await URLSession.shared.data(for: q)
+                if !r.accept(batch: b, reply: String(decoding: data, as: UTF8.self)) { return "No ground data here. It only covers the United States." }
+            }
+        } catch { return "Could not download ground data. Check your internet connection." }
+        guard let t = r.result() else { return "No ground data here." }
+        terrain = t; return nil
+    }
+
+    /// A flight cannot be supervised from the background, so hand the drone back to the pilot.
+    func background() { if session.missionActive { session.pauseMission() } }
+
+    // MARK: Words for numbers
+    func height(_ m: Double) -> String { metric ? String(format: "%.0f m", m) : String(format: "%.0f ft", m * 3.28084) }
+    func far(_ m: Double) -> String { metric ? (m < 1000 ? String(format: "%.0f m", m) : String(format: "%.2f km", m / 1000)) : (m < 304.8 ? String(format: "%.0f ft", m * 3.28084) : String(format: "%.2f mi", m / 1609.344)) }
+    func speed(_ v: Double) -> String { metric ? String(format: "%.1f m/s", v) : String(format: "%.0f mph", v * 2.23694) }
+    func area(_ a: Double) -> String { metric ? String(format: "%.2f ha", a / 10_000) : String(format: "%.2f acres", a / 4046.856) }
+    func time(_ s: Double) -> String { String(format: "%d:%02d", Int(s) / 60, Int(s) % 60) }
+}
+
+final class Store: NSObject, SessionStore {
+    var changed: (() -> Void)?
+    func saveLog(log: FlightLog) {
+        let u = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appending(path: "flights/\(log.id).json")
+        try? FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? log.toJson().write(to: u, atomically: true, encoding: .utf8); changed?()
+    }
+    func saveProgress(missionId: String, progress: MissionProgress?) {
+        if let progress { UserDefaults.standard.set(progress.save(), forKey: "progress-\(missionId)") } else { UserDefaults.standard.removeObject(forKey: "progress-\(missionId)") }
+    }
+}
+
+extension Mission: @retroactive Identifiable {}
