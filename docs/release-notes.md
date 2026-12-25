@@ -22,4 +22,4 @@ There is no iPhone download, because Apple does not allow one outside the App St
 
 **Windows and Mac show a security warning the first time**, because the app has no paid certificate. The install guide shows how to continue.
 
-Building 3D models also needs Docker Desktop, or another computer running NodeODM.
+Building 3D models and splats also needs Docker Desktop, or another computer running NodeODM.

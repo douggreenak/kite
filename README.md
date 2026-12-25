@@ -53,7 +53,7 @@ The iPhone app has the same features:
 
 **Not only drones:** switch to Other photos mode to make a splat from a phone or any camera. A coloured label always shows which mode you are in.
 
-| Two clear modes | A splat from @SHOTCOUNT@ |
+| Two clear modes | A splat from 19 drone photos, at the quickest setting |
 |---|---|
 | ![DJI mode and Other photos mode](docs/images/desktop-modes.jpg) | ![A Gaussian splat in the viewer](docs/images/desktop-splat.jpg) |
 

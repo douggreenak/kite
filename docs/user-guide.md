@@ -151,7 +151,7 @@ A splat is a 3D picture made of soft coloured dots. It looks far more real than 
 
 | Quality | On built-in Intel graphics from 2015 |
 |---|---|
-| Quick look | @QUICK@ |
+| Quick look | About 10 minutes for 19 photos |
 | Standard | Roughly @STD@ |
 | High detail | Many hours. Better with a modern graphics card |
 

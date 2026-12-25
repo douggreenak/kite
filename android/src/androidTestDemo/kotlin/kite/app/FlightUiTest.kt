@@ -16,7 +16,9 @@ class FlightUiTest {
     private val d = UiDevice.getInstance(inst)
     private val shots = inst.targetContext.getExternalFilesDir("shots")!!
     private fun shot(n: String) { Thread.sleep(700); d.takeScreenshot(File(shots, "$n.png")) }
-    private fun find(t: String, sec: Long = 10): UiObject2 = d.wait(Until.findObject(By.text(t)), sec * 1000) ?: run { shot("missing-${t.filter(Char::isLetterOrDigit)}"); throw AssertionError("Could not find \"$t\"") }
+    /** On a slow emulator, a popup about Android's own home screen can cover the app. One about our app must still fail the test. */
+    private fun closeLauncherPopup(): Boolean { if (d.findObject(By.text("Pixel Launcher isn't responding")) == null) return false; d.findObject(By.text("Close app"))?.click(); return d.wait(Until.gone(By.text("Pixel Launcher isn't responding")), 5000) }
+    private fun find(t: String, sec: Long = 10): UiObject2 = d.wait(Until.findObject(By.text(t)), sec * 1000) ?: (if (closeLauncherPopup()) d.wait(Until.findObject(By.text(t)), sec * 1000) else null) ?: run { shot("missing-${t.filter(Char::isLetterOrDigit)}"); throw AssertionError("Could not find \"$t\"") }
     private fun tap(t: String) { find(t).click(); Thread.sleep(400) }
     private fun starts(t: String, sec: Long) { if (d.wait(Until.findObject(By.textStartsWith(t)), sec * 1000) == null) { shot("missing-${t.filter(Char::isLetterOrDigit)}"); d.dumpWindowHierarchy(File(shots, "missing.xml")); throw AssertionError("Nothing starts with \"$t\"") } }
 

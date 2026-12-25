@@ -76,6 +76,14 @@ class DesktopTest {
         File(tmp, "Kite/Projects").mkdirs(); assertEquals("Kite", homeFolder(tmp).name)
         File(tmp, "Splatter").mkdirs(); assertEquals("Splatter", homeFolder(tmp).name)
     }
+    /** iPhone photos. Only a Mac can make one to test with. */
+    @Test fun opensHeicPhotosOnAMac() {
+        if ("mac" !in System.getProperty("os.name").lowercase()) return
+        val from = File(tmp, "phone").apply { mkdirs() }; val j = File(tmp, "a.jpg"); photo(j, 3)
+        assertEquals(0, ProcessBuilder("sips", "-s", "format", "heic", j.path, "--out", File(from, "IMG_1.HEIC").path).redirectErrorStream(true).start().run { inputStream.readBytes(); waitFor() })
+        val found = PhotoImport.findAny(from); assertEquals(1, found.size)
+        val made = assertNotNull(PhotoImport.toJpeg(found[0], File(tmp, "t"))); assertEquals(javax.imageio.ImageIO.read(j).width, javax.imageio.ImageIO.read(made).width)
+    }
     @Test fun knowsDjiPhotosFromOthers() {
         val d = (1..5).map { Photo("d$it", camera = "FC7303") }; val o = (1..5).map { Photo("o$it", camera = "iPhone 15") }
         assertNull(betterMode(d, Mode.DJI)); assertEquals(Mode.DJI, betterMode(d, Mode.OTHER)); assertEquals(Mode.OTHER, betterMode(o, Mode.DJI)); assertNull(betterMode(o, Mode.OTHER)); assertNull(betterMode(emptyList(), Mode.OTHER))
