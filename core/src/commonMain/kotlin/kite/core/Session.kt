@@ -68,10 +68,21 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
     private var samples = ArrayList<LogSample>(); private var marks = ArrayList<PhotoMark>(); private var events = ArrayList<String>()
     private var lastSample = 0L; private var groundSince = 0L
     private var limitsSent = false
+    /** Control is being handed back. Until that is confirmed the aircraft is told to stand still. */
+    private var halting = false; private var askedBack = 0L; private var toldBack = false
+    /** Counts requests for control, so a late reply to an old one is not mistaken for a new one. */
+    private var request = 0
+    private var lastAutomatic = -10_000L; private var cancelUntil = 0L; private var cancelAt = 0L
+    /** What Fn does in manual flight. */
+    var fnAction = FnAction.CAMERA_TILT
+
+    init { link.buttons = ButtonListener(::pressed) }
 
     val telemetry: Telemetry get() = link.telemetry
     /** True when telemetry has stopped arriving, so what is on screen is old. */
     val stale: Boolean get() = telemetry.connected && now - telemetry.updatedAt > 2000
+    /** Something other than the pilot is flying, or was a moment ago. */
+    val automated: Boolean get() = missionActive || halting || telemetry.automatic || now - lastAutomatic < 2000
     val missionActive: Boolean get() = launching || engine?.state == EngineState.FLYING
     val missionPaused: Boolean get() = engine?.state == EngineState.PAUSED
     val track: List<LogSample> get() = samples
@@ -94,19 +105,55 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
     fun takeOff() {
         if (telemetry.flying) return
         val p = problemsBeforeTakeoff().filter { !it.contains("memory card") }
-        if (p.isNotEmpty()) say(p[0]) else link.takeOff(report("Takeoff"))
+        if (p.isNotEmpty()) say(p[0]) else { automatic(); link.takeOff(report("Takeoff")) }
     }
-    fun land() { stopMission("Landing."); link.land(report("Landing")) }
-    fun goHome() { stopMission("Returning home."); link.goHome(report("Return home")) }
+    fun land() { stopMission("Landing."); automatic(); link.land(report("Landing")) }
+    fun goHome() { stopMission("Returning home."); automatic(); link.goHome(report("Return home")) }
+
+    private fun automatic() { lastAutomatic = now; cancelUntil = 0 }
+
+    /** A controller button went down. */
+    private fun pressed(b: RcButton) {
+        when {
+            // The aircraft handles this button itself, including holding it to return home, so only the mission stops.
+            b == RcButton.PAUSE -> { cancelUntil = 0; if (missionActive) pauseMission() }
+            // Stopping always comes first, whatever Fn is set to. The two seconds after automatic flight count too,
+            // so pressing twice in a hurry cannot set off something else.
+            automated -> stopNow()
+            else -> manual(fnAction)
+        }
+    }
+
+    private fun manual(a: FnAction) {
+        val t = telemetry
+        if (!t.connected || stale) return
+        when (a) {
+            FnAction.CAMERA_TILT -> link.setGimbal(if (t.gimbalPitch < -45) 0.0 else -90.0, 1.0)
+            FnAction.PHOTO -> {
+                val take = { link.takePhoto { e -> say(if (e == null) "Photo taken." else "Photo failed: $e") } }
+                if (t.recording) say("Stop recording before taking a photo.")
+                else if (t.videoMode) link.setVideoMode(false) { e -> if (e == null) take() else say("Photo failed: $e") }
+                else take()
+            }
+            FnAction.VIDEO -> if (t.recording) link.stopVideo(report("Stop recording")) else link.startVideo(report("Recording"))
+            FnAction.NOTHING -> Unit
+        }
+    }
 
     /** Stops everything automatic and leaves the aircraft hovering under the pilot's sticks. */
     fun stopNow() {
         launching = false
         engine?.pause("Stopped.")
         release()
-        if (telemetry.automatic) link.cancelAutomatic(report("Stop"))
+        if (telemetry.automatic || now - lastAutomatic < 2000) cancelUntil = now + 2000
+        if (telemetry.automatic) cancel()
         saveProgress()
         say("Stopped. You have control.")
+    }
+
+    private fun cancel() {
+        cancelAt = now
+        link.cancelAutomatic { e -> if (e != null && telemetry.automatic) say("Stop failed: $e. Press the pause button on the controller.") }
     }
 
     /** Null when the mission is starting, otherwise what is wrong. */
@@ -125,7 +172,7 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
         if (photos && !t.cardReady) return "There is no usable memory card."
         if (!t.flying) { val p = problemsBeforeTakeoff(); if (p.isNotEmpty()) return p[0] }
         engine = MissionEngine(m, limits, resume ?: MissionProgress())
-        photoFailures = 0; launching = true; requested = false; stableSince = 0
+        photoFailures = 0; launching = true; requested = false; stableSince = 0; cancelUntil = 0
         if (photos) link.setVideoMode(false, report("Photo mode"))
         if (!t.flying) link.takeOff { e -> if (e != null) { launching = false; engine = null; say("Takeoff failed: $e") } }
         say("Starting ${m.name}.")
@@ -143,7 +190,7 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
         val t = telemetry
         if (!t.connected || stale || !t.flying || t.automatic) { say("The aircraft must be hovering to carry on."); return }
         if (t.sticksMoved) { say("Let go of the sticks first."); return }
-        launching = true; requested = false; stableSince = 0
+        launching = true; requested = false; stableSince = 0; cancelUntil = 0
     }
 
     private fun stopMission(why: String) {
@@ -155,8 +202,21 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
 
     private fun release() {
         if (!controlling && !requested) return
-        controlling = false; requested = false
-        link.setControl(false) { err -> if (err != null) say("Could not hand back control: $err. Use the pause button on the controller.") }
+        controlling = false; requested = false; request++
+        halting = true; toldBack = false
+        brake(); handBack()
+        link.lockExposure(false) { }
+    }
+
+    /** Stand still. Sent at once, because the aircraft may act on its last command for a moment after control ends. */
+    private fun brake() { if (!telemetry.automatic) link.send(StickCommand(0.0, 0.0, 0.0, telemetry.heading)) }
+
+    private fun handBack() {
+        askedBack = now
+        link.setControl(false) { err ->
+            if (err == null) halting = false
+            else if (!toldBack && telemetry.connected && !stale) { toldBack = true; say("Could not hand back control: $err. Trying again. Press the pause button on the controller.") }
+        }
     }
 
     private fun saveProgress() {
@@ -170,7 +230,15 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
         link.poll(now)
         val t = telemetry
         if (!t.connected) limitsSent = false
-        else if (!limitsSent) { limitsSent = true; link.applyLimits(limits, report("Setting flight limits")) }
+        else if (!limitsSent) { 
+            limitsSent = true; link.applyLimits(limits, report("Setting flight limits"))
+            // If the app was restarted in the middle of a mission, make sure the controller's sticks work.
+            if (!missionActive && !halting) link.setControl(false) { }
+        }
+        if (missionActive || t.automatic) lastAutomatic = now
+        if (halting && t.connected) { brake(); if (now - askedBack >= 500) handBack() }
+        // A stop pressed just as takeoff, landing or return home began may have come too early for the aircraft.
+        if (now < cancelUntil && t.automatic && now - cancelAt >= 500) cancel()
         record(t)
         if (launching) launch(t)
         val e = engine
@@ -183,16 +251,17 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
     }
 
     private fun launch(t: Telemetry) {
-        if (requested) return
+        if (requested || halting) return
         if (t.sticksMoved && t.flying) { launching = false; engine?.pause("You took control."); say("You took control."); return }
         val steady = t.connected && !stale && t.flying && !t.automatic && t.height > 0.8
         if (!steady) { stableSince = 0; return }
         if (stableSince == 0L) stableSince = now
         if (now - stableSince < 1000) return
         requested = true
+        val mine = ++request
         link.setControl(true) { err ->
             // The pilot may have pressed stop while this was in flight.
-            if (!launching) { link.setControl(false) { } ; return@setControl }
+            if (mine != request || !launching) { if (err == null) { halting = true; brake(); handBack() }; return@setControl }
             launching = false
             if (err != null) { requested = false; engine?.end(err); say("Could not take control: $err") }
             else { controlling = true; engine?.start(now, telemetry) }
@@ -210,7 +279,7 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
             Effect.StopVideo -> link.stopVideo(report("Stop recording"))
             Effect.LockExposure -> link.lockExposure(true, report("Exposure lock"))
             is Effect.Gimbal -> link.setGimbal(x.pitch, 1.0)
-            Effect.ReleaseControl -> { link.lockExposure(false) { }; release() }
+            Effect.ReleaseControl -> release()
             Effect.ReturnHome -> link.goHome(report("Return home"))
         }
     }

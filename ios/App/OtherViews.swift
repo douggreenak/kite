@@ -58,6 +58,9 @@ struct SettingsView: View {
                     Slide("Missions turn back at", Double(l.missionReserve), 20...60, 5, { "\(Int($0))% battery" }) { model.setLimits(reserve: $0) }
                     Picker("If the signal is lost", selection: Binding(get: { l.linkLoss }, set: { model.setLimits(loss: $0) })) { ForEach(LinkLossAction.entries, id: \.self) { Text($0 == .hover ? "Hover" : $0 == .land ? "Land" : "Return home").tag($0) } }
                 } header: { Text("Flight limits") } footer: { Text("Set the return height above every tree and building nearby. The Mini 2 cannot see obstacles.") }
+                Section {
+                    Picker("When flying by hand", selection: $model.fnAction) { ForEach(FnAction.entries, id: \.self) { Text($0 == .cameraTilt ? "Camera down or level" : $0 == .photo ? "Take a photo" : $0 == .video ? "Start or stop video" : "Nothing").tag($0) } }
+                } header: { Text("Fn button on the controller") } footer: { Text("Fn always stops the drone during a mission, takeoff, landing or return home. One press is enough.") }
                 Section { Toggle("Metric units", isOn: $model.metric) } footer: { Text("Kite \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""). Not affiliated with DJI. Ground height comes from USGS and maps from Apple, which see the area you look at.") }
             }.navigationTitle("Settings")
         }

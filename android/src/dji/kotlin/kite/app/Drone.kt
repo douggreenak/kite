@@ -94,6 +94,7 @@ class DjiLink : DroneLink {
     private val main = Handler(Looper.getMainLooper())
     private var craft: Aircraft? = null
     override var telemetry = Telemetry(); private set
+    override var buttons: ButtonListener? = null
     private var warnings = emptyList<String>()
 
     private fun update(change: Telemetry.() -> Telemetry) { main.post { if (craft != null) telemetry = telemetry.change() } }
@@ -120,10 +121,17 @@ class DjiLink : DroneLink {
         a.battery?.setStateCallback { b -> update { copy(battery = b.chargeRemainingInPercent, batteryTemp = b.temperature.toDouble()) } }
         a.gimbal?.setStateCallback { g -> update { copy(gimbalPitch = g.attitudeInDegrees.pitch.toDouble()) } }
         a.airLink?.setDownlinkSignalQualityCallback { q -> update { copy(signal = q) } }
+        var fnWas = false; var pauseWas = false
         a.remoteController?.setHardwareStateCallback { r ->
+            // DJI reports the Mini 2 controller's Fn button as C1. The others are watched in case a firmware differs.
+            val fn = listOf(r.c1Button, r.c2Button, r.c3Button, r.functionButton).any { it?.isClicked == true }
+            val pause = r.pauseButton?.isClicked == true || r.goHomeButton?.isClicked == true
+            // Ahead of everything else waiting on the main thread: this may be the pilot avoiding a tree.
+            if (fn && !fnWas) main.postAtFrontOfQueue { buttons?.pressed(RcButton.FUNCTION) }
+            if (pause && !pauseWas) main.postAtFrontOfQueue { buttons?.pressed(RcButton.PAUSE) }
+            fnWas = fn; pauseWas = pause
             // Full travel is 660. Ignore the small offset of a stick at rest.
             val moved = listOfNotNull(r.leftStick, r.rightStick).any { abs(it.horizontalPosition) > 60 || abs(it.verticalPosition) > 60 }
-            val pause = r.pauseButton?.isClicked == true || r.goHomeButton?.isClicked == true
             update { copy(sticksMoved = moved || pause) }
         }
         a.camera?.setSystemStateCallback { c -> update { copy(recording = c.isRecording, recordSeconds = c.currentVideoRecordingTimeInSeconds,

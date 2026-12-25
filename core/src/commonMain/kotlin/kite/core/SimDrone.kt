@@ -9,6 +9,9 @@ class SimDrone(start: GeoPoint) : DroneLink {
     var weakGps = false
     var swappedAxes = false
     var sticksMoved = false
+    /** Speeds the pilot asks for with the real sticks: east, north and up. Ignored while the app has control, as on the Mini 2. */
+    var pilot = Vec2(0.0, 0.0); var pilotUp = 0.0
+    override var buttons: ButtonListener? = null
     var battery = 100.0
     var batteryPerSecond = 100.0 / (25 * 60)
 
@@ -59,7 +62,7 @@ class SimDrone(start: GeoPoint) : DroneLink {
                 else if (h < limits.returnHeight - 0.5 && d.length > 20) wantUp = 2.0
                 else { want = d * (min(8.0, 0.8 * d.length + 0.3) / d.length); face = d.bearing() }
             }
-            Phase.HOVER -> if (control && now - cmdAt < 500) cmd?.let { want = Vec2(it.east, it.north); wantUp = it.up; face = it.heading }
+            Phase.HOVER -> if (!control) { want = pilot; wantUp = pilotUp } else if (now - cmdAt < 500) cmd?.let { want = Vec2(it.east, it.north); wantUp = it.up; face = it.heading }
             Phase.GROUND -> Unit
         }
         if (swappedAxes) want = Vec2(want.n, want.e)

@@ -45,6 +45,7 @@ object Model : SessionStore {
     fun init(a: Application) {
         app = a
         metric = prefs.getBoolean("metric", false)
+        fnAction = FnAction.entries.getOrElse(prefs.getInt("fn", 0)) { FnAction.CAMERA_TILT }
         dir("missions").listFiles()?.sortedByDescending { it.lastModified() }?.forEach { f -> try { missions += Mission.fromJson(f.readText()) } catch (e: Exception) { } }
         refreshLogs()
         use(!Drone.REAL || prefs.getBoolean("simulated", false))
@@ -59,8 +60,13 @@ object Model : SessionStore {
         session?.finishLog()
         simulated = simulator || !Drone.REAL
         prefs.edit().putBoolean("simulated", simulated).apply()
-        session = KiteSession(if (simulated) sim else Drone.real()!!, this, simulated).also { it.applyLimits(savedLimits()) }
+        session = KiteSession(if (simulated) sim else Drone.real()!!, this, simulated).also { it.applyLimits(savedLimits()); it.fnAction = fnAction }
     }
+
+    var fnAction by mutableStateOf(FnAction.CAMERA_TILT); private set
+    fun chooseFn(a: FnAction) { fnAction = a; prefs.edit().putInt("fn", a.ordinal).apply(); session?.fnAction = a }
+    /** The simulated controller has no buttons, so the screen stands in for them. */
+    fun pressFn() { if (simulated) sim.buttons?.pressed(RcButton.FUNCTION) }
 
     private fun savedLimits() = Limits(prefs.getInt("maxHeight", 120).toDouble(), prefs.getInt("maxDistance", 500).toDouble(), prefs.getInt("returnHeight", 40).toDouble(),
         LinkLossAction.entries[prefs.getInt("linkLoss", LinkLossAction.RETURN_HOME.ordinal).coerceIn(0, 2)], prefs.getInt("reserve", 30))

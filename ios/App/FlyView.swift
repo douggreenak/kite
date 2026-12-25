@@ -55,7 +55,7 @@ struct FlyLive: View {
                 if let w = warning(s, t) { note(w, .stop) }
                 if let m = s.message, Clock.now() - s.messageAt < 8000 { note(m, .night.opacity(0.85)) }
                 Spacer()
-                HStack { Spacer(); cameraControls(s, t) }
+                HStack { Spacer(); VStack(spacing: 12) { cameraControls(s, t) } }
                 Spacer()
                 HStack(alignment: .bottom) {
                     Group { if mapBig { CameraPicture(t: t) } else { FlyMap(ticker: model.slow, launch: launch).allowsHitTesting(false) } }
@@ -114,6 +114,7 @@ struct FlyLive: View {
                 }.accessibilityLabel(t.recording ? "Stop recording" : t.videoMode ? "Record video" : "Take photo")
                 VStack(spacing: 14) { ForEach([("Level", 0.0), ("45°", -45), ("Down", -90)], id: \.0) { n, p in Button(n) { s.link.setGimbal(pitch: p, seconds: 1) }.foregroundStyle(Color.sky) } }.padding(12).background(Color.night.opacity(0.8), in: RoundedRectangle(cornerRadius: 10))
             }.disabled(busy).opacity(busy ? 0.4 : 1)
+            if model.simulated { Button("Fn") { model.pressFn() }.buttonStyle(.borderedProminent).tint(.night) }
         }
     }
 
@@ -183,7 +184,7 @@ struct LaunchSheet: View {
                     if saved != nil { Toggle("Carry on from where it stopped", isOn: $carryOn) }
                     ForEach(check.errors, id: \.self) { Label($0, systemImage: "xmark.octagon.fill").foregroundStyle(Color.stop) }
                     ForEach(check.warnings, id: \.self) { Label($0, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color.sun) }
-                    Text("Keep the drone in sight and your hands on the controller. Move a stick or tap STOP to take over.")
+                    Text("Keep the drone in sight and your hands on the controller. Press Fn, move a stick or tap STOP to take over.")
                     if let error { Text(error).bold().foregroundStyle(Color.stop) }
                     Button { error = s.startMission(m: m, resume: carryOn ? saved : nil, terrain: model.terrain); if error == nil { close() } } label: { Text(t.flying ? "Start mission" : "Take off and start").frame(maxWidth: .infinity) }
                         .buttonStyle(.borderedProminent).controlSize(.large).disabled(!check.ok || !t.connected)

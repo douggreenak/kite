@@ -27,6 +27,8 @@ fun MappingSettings.withSpeed(v: Double) = copy(maxSpeed = v)
 fun MappingSettings.withBearing(v: Double?) = copy(lineBearing = v)
 fun MappingSettings.withTerrain(on: Boolean) = copy(followTerrain = on)
 
+fun fnActionAt(index: Int) = FnAction.entries.getOrElse(index) { FnAction.CAMERA_TILT }
+
 fun MissionProgress.save() = "$leg;$along;${takeoff?.lat ?: ""};${takeoff?.lon ?: ""}"
 fun progressFrom(text: String): MissionProgress? {
     val p = text.split(';'); val lat = p.getOrNull(2)?.toDoubleOrNull(); val lon = p.getOrNull(3)?.toDoubleOrNull()

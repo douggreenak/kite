@@ -67,9 +67,14 @@ Kite checks the plan before launch. Red items must be fixed. Yellow ones are you
 
 **To take over at any time:**
 
+- Press **Fn** on the controller, once. The drone brakes and holds its position
 - Move a stick on the controller
 - Tap **STOP**. It never asks you to confirm
 - Press the pause button on the controller
+
+Fn also stops takeoff, landing and return home. A moving drone needs a few metres to brake, so press early. Press once: the controller may not report a double press to Kite.
+
+When you fly by hand, Fn does what you choose in **Settings**: tilt the camera down or level, take a photo, start or stop video, or nothing. For two seconds after automatic flight it still means stop, so a second hurried press does no harm. The simulator has an Fn button on the screen to practise with.
 
 Keep the drone in sight and your hands on the controller. The phone steers the drone all through a mission, so keep Kite open and the phone plugged in.
 
@@ -81,7 +86,7 @@ Tap the small map to swap it with the camera picture.
 
 | Reason | What happens |
 |---|---|
-| You move a stick or tap STOP | The mission pauses and you have control |
+| You press Fn, move a stick or tap STOP | The mission pauses and you have control |
 | Lost contact | The drone hovers, lands or returns home, as set in Settings |
 | Weak GPS, strong wind or no progress | The mission pauses |
 | Not flying where it was told | The mission pauses. Land and check the compass |

@@ -21,7 +21,8 @@ final class FlightUITests: XCTestCase {
         XCTAssert(text("photos").waitForExistence(timeout: 8)); shot("5-area")
         tap("fly-mission"); XCTAssert(app.buttons["Take off and start"].waitForExistence(timeout: 8)); shot("6-launch")
         tap("Take off and start"); XCTAssert(text("% done").waitForExistence(timeout: 25)); sleep(25); shot("7-mission")
-        tap("STOP"); XCTAssert(app.buttons["Carry on"].waitForExistence(timeout: 5)); shot("8-stopped")
+        tap("Fn"); XCTAssert(app.buttons["Carry on"].waitForExistence(timeout: 5)); shot("8-stopped-by-fn")
+        tap("Carry on"); XCTAssert(app.buttons["Carry on"].waitForNonExistence(timeout: 10)); tap("STOP"); XCTAssert(app.buttons["Carry on"].waitForExistence(timeout: 5))
     }
     func test3Waypoints() {
         app.tabBars.buttons["Plan"].tap(); tap("Waypoint route"); sleep(4)

@@ -56,9 +56,18 @@ data class StickCommand(val north: Double, val east: Double, val up: Double, val
 /** Reports the end of a command. [error] is null when it worked. */
 fun interface Done { fun done(error: String?) }
 
+/** Buttons on the controller. FUNCTION is "Fn" on the Mini 2's controller. PAUSE is also its return-home button. */
+enum class RcButton { FUNCTION, PAUSE }
+fun interface ButtonListener { fun pressed(button: RcButton) }
+
+/** What the Fn button does while the pilot is flying by hand. During automatic flight it always stops the aircraft. */
+enum class FnAction { CAMERA_TILT, PHOTO, VIDEO, NOTHING }
+
 /** One aircraft: a real Mini 2 through DJI's SDK, or the simulated one. Call from the main thread only. */
 interface DroneLink {
     val telemetry: Telemetry
+    /** Called on the main thread the moment a button goes down, so a quick press is never missed. */
+    var buttons: ButtonListener?
     fun poll(now: Long)
     fun takeOff(done: Done)
     fun land(done: Done)

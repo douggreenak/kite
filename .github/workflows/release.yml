@@ -53,7 +53,7 @@ jobs:
       - name: Check the packaged app
         run: |
           cd desktop/build/compose/binaries/main; export KITE_HOME="$RUNNER_TEMP/kite"
-          X=$(ls app/Kite.app/Contents/MacOS/Kite app/*/bin/* app/*/*.exe 2>/dev/null | head -1); echo "Checking $X"
+          X=$({ ls app/Kite.app/Contents/MacOS/Kite app/*/bin/* app/*/*.exe 2>/dev/null || true; } | head -1); echo "Checking $X"
           "$X" --check || F=1
           sleep 2; cat "$KITE_HOME/check.txt"; ! grep -q ^FAIL "$KITE_HOME/check.txt"; [ -z "${F:-}" ]
       - run: mkdir out && cp desktop/build/compose/binaries/main/${{ matrix.from }} out/${{ matrix.to }}

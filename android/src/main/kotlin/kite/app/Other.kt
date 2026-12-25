@@ -65,6 +65,11 @@ fun SettingsScreen() {
         Text("If the signal is lost")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { LinkLossAction.entries.forEach { a -> FilterChip(l.linkLoss == a, { set(l.copy(linkLoss = a)) }, { Text(when (a) { LinkLossAction.HOVER -> "Hover"; LinkLossAction.RETURN_HOME -> "Return home"; LinkLossAction.LAND -> "Land" }) }) } }
         HorizontalDivider()
+        Text("Fn button on the controller", fontWeight = FontWeight.Bold)
+        Text("Always stops the drone during a mission, takeoff, landing or return home. One press is enough.")
+        Text("When you fly by hand it does this:")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { FnAction.entries.forEach { a -> FilterChip(Model.fnAction == a, { Model.chooseFn(a) }, { Text(when (a) { FnAction.CAMERA_TILT -> "Camera down or level"; FnAction.PHOTO -> "Take a photo"; FnAction.VIDEO -> "Start or stop video"; FnAction.NOTHING -> "Nothing" }) }) } }
+        HorizontalDivider()
         Row(verticalAlignment = Alignment.CenterVertically) { Switch(Model.metric, { Model.chooseMetric(it) }); Spacer(Modifier.width(10.dp)); Text("Metric units") }
         HorizontalDivider()
         Text("Kite ${BuildConfig.VERSION_NAME}. Not affiliated with DJI. Maps and ground height come from USGS and OpenFreeMap, which see the area you look at.", color = MaterialTheme.colorScheme.onSurfaceVariant)

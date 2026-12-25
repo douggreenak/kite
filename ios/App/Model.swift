@@ -31,6 +31,10 @@ final class Reply: NSObject, Done {
     @Published private(set) var terrainBusy = false
     @Published var metric = UserDefaults.standard.bool(forKey: "metric") { didSet { UserDefaults.standard.set(metric, forKey: "metric") } }
     @Published var satellite = true
+    /// What the controller's Fn button does in manual flight.
+    @Published var fnAction = ForSwiftKt.fnActionAt(index: Int32(UserDefaults.standard.integer(forKey: "fn"))) { didSet { d.set(Int(fnAction.ordinal), forKey: "fn"); session.fnAction = fnAction } }
+    /// The simulated controller has no buttons, so the screen stands in for them.
+    func pressFn() { if simulated { sim.buttons?.pressed(button: .function) } }
     private let sim = SimDrone(start: GeoPoint(lat: 64.8378, lon: -147.7164))
     private let store = Store()
     private var timer: Timer?
@@ -71,7 +75,7 @@ final class Reply: NSObject, Done {
         simulated = simulator || Drone.shared.link == nil
         d.set(simulated, forKey: "simulated")
         session = KiteSession(link: simulated ? sim : Drone.shared.link!, store: store, simulated: simulated)
-        session.applyLimits(l: savedLimits())
+        session.applyLimits(l: savedLimits()); session.fnAction = fnAction
     }
 
     private func savedLimits() -> Limits {

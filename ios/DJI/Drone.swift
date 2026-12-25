@@ -44,6 +44,8 @@ extension Drone: DJISDKManagerDelegate {
 /// Translates between Kite and DJI's SDK. Everything is moved to the main thread, where the rest of Kite runs.
 final class DjiLink: NSObject, DroneLink {
     private weak var craft: DJIAircraft?
+    var buttons: ButtonListener?
+    private var fnWas = false, pauseWas = false
     private var s = State()
     /// Plain Swift copy of the readings; Kotlin's version is immutable and has no defaults in Swift.
     private struct State {
@@ -73,6 +75,8 @@ final class DjiLink: NSObject, DroneLink {
     fileprivate func update(_ change: @escaping (inout State) -> Void) {
         DispatchQueue.main.async { if self.craft != nil { change(&self.s) } }
     }
+
+    private func onMain(_ f: @escaping () -> Void) { if Thread.isMainThread { f() } else { DispatchQueue.main.async(execute: f) } }
 
     private func finish(_ done: Done) -> DJICompletionBlock { { e in let t = e?.localizedDescription; DispatchQueue.main.async { done.done(error: t) } } }
     private func fc(_ done: Done, _ use: (DJIFlightController) -> Void) { if let f = craft?.flightController { use(f) } else { done.done(error: "Not connected.") } }
@@ -169,7 +173,16 @@ extension DjiLink: DJIBaseProductDelegate, DJIFlightControllerDelegate, DJIBatte
     func remoteController(_ rc: DJIRemoteController, didUpdate st: DJIRCHardwareState) {
         // Full travel is 660. Ignore the small offset of a stick at rest.
         let all = [st.leftStick.horizontalPosition, st.leftStick.verticalPosition, st.rightStick.horizontalPosition, st.rightStick.verticalPosition]
-        let moved = all.contains { abs($0) > 60 } || st.pauseButton.isClicked.boolValue || st.goHomeButton.isClicked.boolValue
+        let pause = st.pauseButton.isClicked.boolValue || st.goHomeButton.isClicked.boolValue
+        // DJI reports the Mini 2 controller's Fn button as C1. The others are watched in case a firmware differs.
+        let fn = st.c1Button.isClicked.boolValue || st.c2Button.isClicked.boolValue || st.fnButton.isClicked.boolValue
+        let moved = pause || all.contains { abs($0) > 60 }
+        // Acted on the moment it goes down: this may be the pilot avoiding a tree.
+        onMain {
+            if fn && !self.fnWas { self.buttons?.pressed(button: .function) }
+            if pause && !self.pauseWas { self.buttons?.pressed(button: .pause) }
+            self.fnWas = fn; self.pauseWas = pause
+        }
         update { $0.sticks = moved }
     }
     func camera(_ camera: DJICamera, didUpdate st: DJICameraSystemState) {

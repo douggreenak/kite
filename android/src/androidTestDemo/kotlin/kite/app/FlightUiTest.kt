@@ -40,7 +40,8 @@ class FlightUiTest {
         d.findObjects(By.text("Fly")).minBy { it.visibleCenter.y }.click(); starts("Take off and start", 8); shot("7-launch")
         tap("Take off and start"); starts("Mission", 25); Thread.sleep(25_000); shot("8-mission")
         assertNotNull("progress shown", d.findObject(By.textContains("% done"))); tap("STOP"); find("Carry on"); shot("9-stopped")
-        tap("Carry on"); assertTrue(d.wait(Until.gone(By.text("Carry on")), 8000)); tap("STOP")
+        tap("Carry on"); assertTrue(d.wait(Until.gone(By.text("Carry on")), 8000))
+        Thread.sleep(3000); tap("Fn"); find("Carry on"); shot("9b-stopped-by-fn")
     }
 
     @Test fun c_waypoints() {
@@ -51,5 +52,8 @@ class FlightUiTest {
         inst.uiAutomation.serviceInfo = inst.uiAutomation.serviceInfo; starts("2 points", 5)
     }
 
-    @Test fun d_settings() { tap("Settings"); find("Maximum height"); shot("11-settings") }
+    @Test fun d_settings() { tap("Settings"); find("Maximum height"); shot("11-settings")
+        d.findObject(By.scrollable(true)).scrollUntil(Direction.DOWN, Until.findObject(By.text("Take a photo"))); tap("Take a photo"); shot("12-fn-button")
+        assertTrue("choice kept", inst.targetContext.getSharedPreferences("kite", 0).getInt("fn", 0) == 1); tap("Camera down or level")
+    }
 }

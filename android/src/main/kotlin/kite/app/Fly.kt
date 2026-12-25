@@ -98,6 +98,7 @@ private fun CameraControls(s: KiteSession, t: Telemetry) {
         TextButton({ s.link.setGimbal(-45.0, 1.0) }, enabled = !busy) { Text("45°") }
         TextButton({ s.link.setGimbal(-90.0, 1.0) }, enabled = !busy) { Text("Down") }
     }
+    if (Model.simulated) FilledTonalButton({ Model.pressFn() }) { Text("Fn") }
 }
 
 @Composable
@@ -146,7 +147,7 @@ private fun LaunchSheet(s: KiteSession, m: Mission, close: () -> Unit) {
             if (saved != null) Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(carryOn, { carryOn = it }); Text("Carry on from where it stopped") }
             check.errors.forEach { Text("✕ $it", color = MaterialTheme.colorScheme.error) }
             check.warnings.forEach { Text("! $it", color = MaterialTheme.colorScheme.secondary) }
-            Text("Keep the drone in sight and your hands on the controller. Move a stick or tap STOP to take over.")
+            Text("Keep the drone in sight and your hands on the controller. Press Fn, move a stick or tap STOP to take over.")
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold) }
             Button({ error = s.startMission(chosen, if (carryOn) saved else null, Model.terrain); if (error == null) close() }, Modifier.fillMaxWidth(), enabled = check.ok && t.connected) { Text(if (t.flying) "Start mission" else "Take off and start") }
         }

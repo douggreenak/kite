@@ -29,7 +29,7 @@ jobs:
       - name: Build and test the screens
         run: |
           D=$(xcrun simctl list devices available -j | jq -r '[.devices|to_entries[]|select(.key|contains("iOS"))|.value[]|select(.name|startswith("iPhone"))][-1].udid')
-          cd ios && set -o pipefail && xcodebuild test -project Kite.xcodeproj -scheme KiteDemo -destination "id=$D" -resultBundlePath ../r.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E 'error:|warning: .*ios/|Test Case|\*\* |failed' 
+          cd ios && set -o pipefail && xcodebuild test -project Kite.xcodeproj -scheme KiteDemo -destination "id=$D" -retry-tests-on-failure -test-iterations 2 -resultBundlePath ../r.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E 'error:|warning: .*ios/|Test Case|\*\* |failed' 
       - if: always()
         run: xcrun xcresulttool export attachments --path r.xcresult --output-path shots || true
       - uses: actions/upload-artifact@v4

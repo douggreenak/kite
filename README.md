@@ -30,7 +30,7 @@ All files are on the [Releases page](../../releases). The [install guide](docs/i
 - **Map:** drag a square or trace a shape, and Kite works out the flight path. It can follow hills and split big areas across batteries
 - **Waypoints:** set height, speed, camera angle, direction and actions for each point
 - **Fly by hand:** takeoff, landing, return home, photo, video and camera tilt
-- **Safety:** checks before launch, one-tap STOP, and automatic stops for lost contact, weak GPS, low battery or strong wind
+- **Safety:** checks before launch, one-tap STOP, the controller's Fn button stops the drone and holds position, and automatic stops for lost contact, weak GPS, low battery or strong wind
 
 ## On your computer
 
