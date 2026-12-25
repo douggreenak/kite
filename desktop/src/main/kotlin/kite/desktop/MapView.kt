@@ -99,7 +99,11 @@ fun MapView(m: MapState, modifier: Modifier, area: List<GeoPoint> = emptyList(),
                 val x0 = ((tx - left) * px).roundToInt(); val y0 = ((ty - top) * px).roundToInt(); val to = IntSize(((tx + 1 - left) * px).roundToInt() - x0, ((ty + 1 - top) * px).roundToInt() - y0)
                 val t = Tiles.get(layer, z, tx, ty)
                 if (t != null) drawImage(t, dstOffset = IntOffset(x0, y0), dstSize = to)
-                else if (z > 5) Tiles.get(layer, z - 2, tx / 4, ty / 4)?.let { p -> val w = p.width / 4; val h = p.height / 4; drawImage(p, IntOffset(tx % 4 * w, ty % 4 * h), IntSize(w, h), IntOffset(x0, y0), to) }
+                else if (z > 5) {
+                    // USGS has no satellite pictures of Alaska at levels 9 to 11, so stretch level 8 there.
+                    val b = if (z - 2 in 7..11 && z > 8) 8 else z - 2; val k = 1 shl (z - b)
+                    Tiles.get(layer, b, tx / k, ty / k)?.let { p -> val w = p.width / k; val h = p.height / k; drawImage(p, IntOffset(tx % k * w, ty % k * h), IntSize(w, h), IntOffset(x0, y0), to) }
+                }
             }
             coverage?.let { c -> c.counts.forEachIndexed { i, k -> if (k >= 0) { val q = c.corners(i).map(m::toScreen)
                 drawRect(when { k == 0 -> Color(0xFFD7263D); k < Coverage.GOOD -> Color(0xFFF29F05); else -> Color(0xFF1FA35B) }.copy(alpha = 0.5f), Offset(floor(q[3].x), floor(q[3].y)), Size(floor(q[1].x) - floor(q[3].x), floor(q[1].y) - floor(q[3].y))) } } }

@@ -21,7 +21,8 @@ class FlightUiTest {
     private fun starts(t: String, sec: Long) { if (d.wait(Until.findObject(By.textStartsWith(t)), sec * 1000) == null) { shot("missing-${t.filter(Char::isLetterOrDigit)}"); d.dumpWindowHierarchy(File(shots, "missing.xml")); throw AssertionError("Nothing starts with \"$t\"") } }
 
     @Before fun open() {
-        d.pressHome(); val c = inst.targetContext
+        // Do not press Home first: Android can handle it after the launch and cover the app.
+        val c = inst.targetContext
         c.startActivity(c.packageManager.getLaunchIntentForPackage(c.packageName)!!.addFlags(0x10008000)); find("Fly"); find("SIMULATOR")
     }
 

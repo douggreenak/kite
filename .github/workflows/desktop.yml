@@ -3,7 +3,8 @@ on:
   push: { branches: [main, build-apps], paths: ["desktop/**", "core/**", "*.kts", "gradle/**", ".github/workflows/desktop.yml"] }
   pull_request: { paths: ["desktop/**", "core/**"] }
   workflow_dispatch:
-concurrency: { group: "desktop-${{ github.ref }}", cancel-in-progress: true }
+# Mac builders can take a long time to get, so a new push waits instead of losing the place in line.
+concurrency: { group: "desktop-${{ github.ref }}", cancel-in-progress: false }
 permissions: { contents: read }
 jobs:
   build:
