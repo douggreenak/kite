@@ -1,0 +1,149 @@
+# User guide
+
+- [From flight to 3D model](#from-flight-to-3d-model)
+- [Map an area](#map-an-area)
+- [Fly a waypoint route](#fly-a-waypoint-route)
+- [During a flight](#during-a-flight)
+- [When a mission stops](#when-a-mission-stops)
+- [Import and check photos](#import-and-check-photos)
+- [Build a 3D model](#build-a-3d-model)
+- [View and measure](#view-and-measure)
+- [Problems and answers](#problems-and-answers)
+
+New here? Try everything with the simulated drone in Kite Demo first. Before flying a real one, do the [first-flight checklist](first-flight.md).
+
+## From flight to 3D model
+
+1. Plan the map on your phone or computer.
+2. Fly it.
+3. Put the drone's memory card in your computer and import the photos.
+4. Fix any gaps with another short flight.
+5. Build the model.
+
+## Map an area
+
+<img src="images/android-map-area.jpg" width="260" align="right" alt="A square area with its flight path">
+
+1. Open **Plan** and choose **Map an area**.
+2. Drag across the map to draw a square. Drag a corner to adjust it. For other shapes choose **Trace a shape** and tap each corner.
+3. Choose a goal:
+
+   | Goal | Best for | Flight |
+   |---|---|---|
+   | Quick map | Flat aerial maps | One straight-down grid |
+   | 3D terrain | Hills and ground shape | Straight-down grid plus an angled crossing grid |
+   | 3D structures | Buildings and cliffs | Straight-down grid plus two steeper angled grids |
+
+4. Read the photo count, time and batteries, then change the height if you need to. Lower gives finer detail but takes longer.
+5. Choose **Fly**.
+
+**Hills:** turn on **Follow the ground up and down hills** and download the ground height. Take off from where you will really stand, because heights are measured from there. Ground height covers the United States only, and does not include trees or buildings.
+
+**Overlap:** the usual 80% front and 70% side suits most places. Raise both for forest, snow or other ground that looks alike.
+
+**On a computer:** choose **Save for phone**, send the file to your phone, then use **Import** on the phone's Plan screen. You can also import a KML outline.
+
+<br clear="right">
+
+## Fly a waypoint route
+
+<img src="images/android-waypoints.jpg" width="260" align="right" alt="A route with numbered points">
+
+1. Open **Plan** and choose **Waypoint route**.
+2. Tap the map to place points in order.
+3. Tap a point to set its height, speed, camera tilt, direction and actions, such as taking a photo.
+4. **Undo** takes back your last change.
+5. Choose **Fly**.
+
+The drone flies straight between points. Check that each line clears trees, wires and buildings.
+
+<br clear="right">
+
+## During a flight
+
+<img src="images/android-fly.jpg" width="260" align="right" alt="Flight screen with controls">
+
+Kite checks the plan before launch. Red items must be fixed. Yellow ones are yours to judge.
+
+**To take over at any time:**
+
+- Move a stick on the controller
+- Tap **STOP**. It never asks you to confirm
+- Press the pause button on the controller
+
+Keep the drone in sight and your hands on the controller. The phone steers the drone all through a mission, so keep Kite open and the phone plugged in.
+
+Tap the small map to swap it with the camera picture.
+
+<br clear="right">
+
+## When a mission stops
+
+| Reason | What happens |
+|---|---|
+| You move a stick or tap STOP | The mission pauses and you have control |
+| Lost contact | The drone hovers, lands or returns home, as set in Settings |
+| Weak GPS, strong wind or no progress | The mission pauses |
+| Not flying where it was told | The mission pauses. Land and check the compass |
+| Battery reaches your limit | The drone returns home |
+
+Choose **Carry on** to continue from the same place. After changing the battery, open the plan again and leave **Carry on from where it stopped** on. Take off within 30 m of the first spot so heights stay right.
+
+## Import and check photos
+
+![Coverage map with photo positions](images/desktop-photos.jpg)
+
+1. Create a project on your computer.
+2. Put in the memory card and choose **Import from…**, or choose a folder.
+
+Kite copies photos and checks every copy. It never changes or deletes anything on the card.
+
+On the map, green ground was photographed at least five times, orange too few times, and red was missed. If you flew a saved plan, Kite compares with it automatically. Otherwise choose **Compare with a plan**. **Plan a flight to fill the gaps** makes a new plan for the weak parts. The map treats the ground as flat, so hills make it approximate.
+
+## Build a 3D model
+
+Set up [the processing engine](install.md#set-up-3d-model-building) first. Then open **2. Build** and choose a quality:
+
+| Quality | Use it for |
+|---|---|
+| Quick preview | Checking that the flight worked |
+| Terrain | Most maps. Adds bare-ground and surface heights |
+| High detail | Final results. Much slower and needs far more memory |
+
+In our test, a quick preview of 19 photos took four to six minutes. Hundreds of photos can take hours.
+
+You can close Kite once the photos are sent. It picks the job up again when you reopen it.
+
+## View and measure
+
+![A finished model in the viewer](images/desktop-model.jpg)
+
+**Open the 3D model** shows it in your web browser. It stays on your computer. Drag to turn, scroll to zoom and right-drag to move. **Measure distance** and **Measure area** work by clicking on the model.
+
+Measurements are only as good as the drone's GPS. They suit planning and estimates, not legal surveys.
+
+You can save copies for other software:
+
+| File | Opens in |
+|---|---|
+| 3D model (GLB) | Blender, Windows 3D Viewer |
+| Aerial map and heights (GeoTIFF) | QGIS, ArcGIS |
+| Point cloud (LAZ) | CloudCompare, QGIS |
+
+## Problems and answers
+
+**"The computer ran out of memory."** Use Quick preview, or give Docker more memory in its settings.
+
+**"The photos could not be matched."** There was too little overlap, blur, or ground with nothing to match, such as water or fresh snow. Fly again with more overlap.
+
+**Kite says Docker is not running.** Open Docker Desktop and wait until it says it is running.
+
+**The satellite map is blurry when zoomed out over Alaska.** The US Geological Survey has no sharper pictures at those levels. Zoom in, or choose **Map**.
+
+**The satellite map is blank.** Check your internet connection. Computers keep places you have already looked at, so view the site before you travel.
+
+**Something else?** [Open an issue](../../../issues). Say which device you use and what you expected.
+
+## Privacy
+
+Kite has no accounts, adverts or tracking. Photos, plans and flights stay on your devices unless you share them or use an engine on another computer. Map and ground-height providers see which places you look at. The version with DJI's library contacts DJI to check its key.

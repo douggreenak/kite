@@ -5,6 +5,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.*
 import java.awt.FileDialog
@@ -140,5 +141,6 @@ fun Root() = MaterialTheme(colors) { Surface(Modifier.fillMaxSize(), color = Mat
 fun main(args: Array<String>) {
     if (args.firstOrNull() == "--check") kotlin.system.exitProcess(if (selfCheck(args.drop(1))) 0 else 1)
     Tiles.folder = File(App.library.root, ".map-cache"); App.resume()
-    application { Window(::exitApplication, rememberWindowState(size = DpSize(1240.dp, 820.dp)), title = "Kite") { window.minimumSize = java.awt.Dimension(900, 600); Root() } }
+    val icon = App::class.java.getResourceAsStream("/kite.png")!!.use { androidx.compose.ui.graphics.painter.BitmapPainter(org.jetbrains.skia.Image.makeFromEncoded(it.readBytes()).toComposeImageBitmap()) }
+    application { Window(::exitApplication, rememberWindowState(size = DpSize(1240.dp, 820.dp)), title = "Kite", icon = icon) { window.minimumSize = java.awt.Dimension(900, 600); Root() } }
 }

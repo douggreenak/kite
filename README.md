@@ -1,79 +1,62 @@
-# <img src="ios/App/Assets.xcassets/AppIcon.appiconset/icon.png" width="44" alt=""> Kite
+<p align="center"><img src="desktop/icons/kite.png" width="120" alt="Kite app icon"></p>
+<h1 align="center">Kite</h1>
+<p align="center">Plan a drone map on your phone or computer, fly it, and turn the photos into a 3D model.<br>Built for the DJI Mini 2.</p>
+<p align="center"><b><a href="../../releases">Download</a></b> · <a href="docs/install.md">Install</a> · <a href="docs/user-guide.md">User guide</a> · <a href="docs/first-flight.md">First flight</a> · <a href="ROADMAP.md">Roadmap</a></p>
 
-Fly the DJI Mini 2 from Android or iPhone, with waypoints and 3D terrain mapping, then turn the photos into a 3D model on a Mac or PC.
+> [!WARNING]
+> **This is a beta, and it has only flown a simulated drone.** Nobody has flown a real Mini 2 with it yet. Work through [the first-flight checklist](docs/first-flight.md) before trusting it with a mission.
 
-> **Early build. It has only flown a simulated drone.** Nobody has flown a real Mini 2 with it yet. Work through [the first-flight checklist](docs/first-flight.md) before trusting it with a mission.
+![A 3D model built by Kite, open in the viewer](docs/images/desktop-model.jpg)
 
-## What works in the simulator
+## Download
 
-- **Fly:** takeoff, landing, return home, one-tap stop, photo, video, camera tilt, flight information and a live map
-- **Map an area:** drag a square or trace a shape, choose a goal, and get a flight path. Flat, 3D terrain and 3D structure patterns, terrain following, and splitting across batteries
-- **Waypoints:** height, speed, camera angle, heading and actions for each point
-- **Safety:** checks before launch, and automatic stops for lost contact, weak GPS, low battery, strong wind or flying the wrong way. Moving a control stick takes over
-- **Flight log:** each flight saved on the phone, with CSV and GPX export
-
-## The Mac and PC app
-
-- **Plan:** draw a square or trace a shape on satellite pictures, then save the plan for your phone
-- **Import:** copies photos from the drone's card, checks every copy, and leaves the card unchanged
-- **Check:** flags blurry, dark and bright photos, shows which ground was covered, and plans a flight to fill gaps
-- **Build:** makes a 3D model, aerial map, height maps and point cloud with [OpenDroneMap](https://opendronemap.org)
-- **View:** turn the model in your browser, and measure distances, heights and areas
-
-Building models needs [Docker Desktop](https://www.docker.com/products/docker-desktop/) on the same computer, or the address of another computer running NodeODM. As a guide, allow 16 GB of memory for about 250 photos.
-
-The installers are not signed yet, so Mac and Windows warn the first time you open the app.
-
-Not built yet: media gallery, manual exposure, calibration, QuickShots, panoramas and firmware updates. See the [roadmap](ROADMAP.md) and [issues](../../issues).
-
-## Two versions of each app
-
-| Version | Drone | Needs a DJI key |
+| Device | File | Notes |
 |---|---|---|
-| **Kite Demo** | Simulated only | No |
-| **Kite** | Real Mini 2, or simulated | Yes |
+| Windows 10 or 11 | `Kite-Windows.msi` | |
+| Mac with an Apple chip | `Kite-Mac-Apple-Silicon.dmg` | M1 or newer |
+| Mac with an Intel chip | `Kite-Mac-Intel.dmg` | |
+| Linux | `Kite-Linux.deb` | Debian and Ubuntu |
+| Android 8 or newer | `Kite-Demo-Android.apk` | Simulated drone only |
+| iPhone | None yet | [Build it with Xcode](docs/development.md#iphone) |
 
-## Setting up the real version
+All files are on the [Releases page](../../releases). The [install guide](docs/install.md) covers the security warnings you will see. To fly a real drone, [build the app with your own free DJI key](docs/development.md#flying-a-real-drone).
 
-1. Sign in at [developer.dji.com](https://developer.dji.com) and create two Mobile SDK apps, one for Android and one for iOS. Use `com.bethelfairbanks.kite` as the package name and bundle ID.
-2. Android: add `djiKey=YOUR_KEY` to `local.properties`.
-3. iPhone: create `ios/Secrets.xcconfig` containing `DJI_APP_KEY = YOUR_KEY`.
+## On your phone
 
-Git ignores both files. Never commit a key.
+| Map an area | Check before flying | Place waypoints | Fly |
+|---|---|---|---|
+| ![Drawing a square to map](docs/images/android-map-area.jpg) | ![Checks before launch](docs/images/android-checks.jpg) | ![Numbered waypoints](docs/images/android-waypoints.jpg) | ![Flight screen](docs/images/android-fly.jpg) |
 
-## Building
+- **Map:** drag a square or trace a shape, and Kite works out the flight path. It can follow hills and split big areas across batteries
+- **Waypoints:** set height, speed, camera angle, direction and actions for each point
+- **Fly by hand:** takeoff, landing, return home, photo, video and camera tilt
+- **Safety:** checks before launch, one-tap STOP, and automatic stops for lost contact, weak GPS, low battery or strong wind
 
-Android needs JDK 17 and the Android SDK:
+## On your computer
 
-```
-./gradlew :android:assembleDemoDebug    # simulated drone
-./gradlew :android:assembleDjiDebug     # real drone
-./gradlew :core:jvmTest                 # planner and flight tests
-```
+| Check your photos | See the results |
+|---|---|
+| ![Photo coverage map](docs/images/desktop-photos.jpg) | ![Finished aerial map](docs/images/desktop-results.jpg) |
 
-The computer app needs only JDK 17. Each system builds its own installer:
+- **Plan** on a big screen and send the plan to your phone
+- **Import** photos from the memory card. Every copy is checked and the card is left unchanged
+- **Find problems** such as blurry photos and missed ground, and plan a flight to fill the gaps
+- **Build** a 3D model, aerial map, height maps and point cloud with [OpenDroneMap](https://opendronemap.org)
+- **Measure** distances, heights and areas on the model
 
-```
-export KITE_DESKTOP_ONLY=1             # skips the Android SDK
-./gradlew :desktop:run                  # start it
-./gradlew :desktop:packageDmg           # Mac
-./gradlew :desktop:packageMsi           # Windows
-./gradlew :desktop:packageDeb           # Linux
-```
+Building models needs [Docker Desktop](https://www.docker.com/products/docker-desktop/), or another computer running NodeODM.
 
-iPhone needs a Mac with Xcode, JDK 17, XcodeGen and CocoaPods:
+## Not built yet
 
-```
-cd ios && xcodegen generate && pod install && open Kite.xcworkspace
-```
+Media gallery, manual exposure, calibration, QuickShots, panoramas and firmware updates. Keep DJI Fly for those. See the [roadmap](ROADMAP.md) and [issues](../../issues).
 
-## How it fits together
+## More
 
-- `core/`: shared Kotlin code for planning, the mission engine, safety checks and the simulated drone
-- `android/`: Android screens and DJI connection
-- `ios/`: iPhone screens and DJI connection
-- `desktop/`: Mac, Windows and Linux app
+- [Install guide](docs/install.md)
+- [User guide](docs/user-guide.md)
+- [First-flight checklist](docs/first-flight.md)
+- [Building and changing Kite](docs/development.md)
 
-The Mini 2 cannot store a route, so the phone steers it throughout a mission and must stay connected. It has no obstacle avoidance. The pilot is always responsible for the flight.
+The Mini 2 has no obstacle avoidance and cannot store a route, so your phone steers it for the whole mission. The pilot is always responsible for the flight.
 
-Not affiliated with or endorsed by DJI. No licence has been chosen yet.
+Not affiliated with or endorsed by DJI. No licence has been chosen yet. The 3D model shown was built from the [Brighton Beach sample photos](https://github.com/pierotofy/drone_dataset_brighton_beach).
