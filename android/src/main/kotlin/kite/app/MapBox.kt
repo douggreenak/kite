@@ -61,6 +61,8 @@ fun MapBox(modifier: Modifier, handle: MapHandle, content: MapContent, onTap: ((
         view.getMapAsync { m ->
             handle.map = m
             m.uiSettings.isRotateGesturesEnabled = false; m.uiSettings.isTiltGesturesEnabled = false
+            // Placing points quickly must not count as a double tap, which would zoom and lose a point.
+            if (tap != null) m.uiSettings.isDoubleTapGesturesEnabled = false
             val p = Model.session?.telemetry?.position ?: GeoPoint(64.8378, -147.7164)
             m.cameraPosition = CameraPosition.Builder().target(LatLng(p.lat, p.lon)).zoom(15.5).build()
             m.addOnCameraMoveListener { moved++ }; m.addOnCameraIdleListener { moved++ }
