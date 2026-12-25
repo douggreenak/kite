@@ -44,4 +44,5 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - run: brew install xcodegen && cd ios && xcodegen generate && pod install && PLATFORM_NAME=iphoneos bash build-core.sh
       - name: Build the real app with DJI's SDK
-        run: cd ios && set -o pipefail && xcodebuild build -workspace Kite.xcworkspace -scheme Kite -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E 'error:|warning: .*ios/|\*\* |ld:|Undefined'
+        run: |
+          cd ios && set -o pipefail && xcodebuild build -workspace Kite.xcworkspace -scheme Kite -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E 'error:|warning: .*ios/|\*\* |ld:|Undefined'
