@@ -206,7 +206,8 @@ object Brush {
         val every = q.steps / 50
         // It reports nothing when run by another program, so its regular saves show how far it is.
         val p = ProcessBuilder(exe.path, data.path, "--total-steps", "${q.steps}", "--max-resolution", "${q.pixels}", "--export-every", "$every", "--eval-every", "10000000", "--export-path", out.path, "--export-name", "{iter}.ply")
-            .directory(data.parentFile).redirectErrorStream(true).redirectOutput(said).start()
+            .directory(home) // it keeps speed settings for this graphics card where it runs
+           .redirectErrorStream(true).redirectOutput(said).start()
         val end = Thread { closing = true; p.destroyForcibly() }; Runtime.getRuntime().addShutdownHook(end); val t0 = System.nanoTime(); var last = 0
         fun saves() = (out.listFiles() ?: emptyArray()).mapNotNull { f -> f.nameWithoutExtension.toIntOrNull()?.let { it to f } }.sortedBy { it.first }
         try {

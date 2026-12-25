@@ -27,6 +27,12 @@ All files are on the [Releases page](../../releases). The [install guide](docs/i
 |---|---|---|---|
 | ![Drawing a square to map](docs/images/android-map-area.jpg) | ![Checks before launch](docs/images/android-checks.jpg) | ![Numbered waypoints](docs/images/android-waypoints.jpg) | ![Flight screen](docs/images/android-fly.jpg) |
 
+The iPhone app has the same features:
+
+| Map an area | Fly | Stopped with the Fn button |
+|---|---|---|
+| ![iPhone map planning](docs/images/iphone-map-area.jpg) | ![iPhone flight screen](docs/images/iphone-fly.jpg) | ![iPhone after stopping a mission](docs/images/iphone-stopped.jpg) |
+
 - **Map:** drag a square or trace a shape, and Kite works out the flight path. It can follow hills and split big areas across batteries
 - **Waypoints:** set height, speed, camera angle, direction and actions for each point
 - **Fly by hand:** takeoff, landing, return home, photo, video and camera tilt
