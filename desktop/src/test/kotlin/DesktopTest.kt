@@ -28,6 +28,14 @@ class DesktopTest {
     @Test fun viewerNeedsTheSecret() { val f = File(tmp, "m.glb").apply { writeText("model") }; val u = Viewer.address(f); assertTrue("Measure" in URI(u).toURL().readText())
         assertEquals("model", URI(u.replace("index.html?model=", "model/")).toURL().readText()); assertFails { URI(u.replace(Regex("(:\\d+/)[^/]+"), "$1wrong")).toURL().readText() } }
 
+    /** Writes a panorama as a DJI drone would, then joins the files. */
+    @Test fun joinsPanoramaFiles() {
+        val l = Panorama.WIDE.aims.mapIndexed { i, (y, q) -> val p = SimScene.photo(1000, 750, 20 + y, q, Vec2(0.0, 0.0), 40.0); val b = BufferedImage(1000, 750, BufferedImage.TYPE_INT_RGB); b.setRGB(0, 0, 1000, 750, p.argb, 0, 1000)
+            File(tmp, "DJI_00${10 + i}.JPG").also { f -> Cameras.jpeg(b, f); f.writeBytes(PhotoTags.aimed(f.readBytes(), wrapDeg(20 + y), q)) } }
+        val r = Pano.files(l, 3000) {}; assertNull(r.problem); val to = File(tmp, "out/joined.jpg").apply { parentFile.mkdirs() }; Pano.save(r, to); val i = ImageIO.read(to); assertTrue(i.width > 1200 && i.width > i.height, "${i.width} x ${i.height}")
+        assertNotNull(Pano.files(listOf(photo(File(tmp, "a.jpg"), 1), photo(File(tmp, "b.jpg"), 2)), 3000) {}.problem)
+    }
+
     // ---- Splats and the two modes ----
     private fun lens(kind: String, vararg v: Pair<String, Double>, w: Int = 400, h: Int = 300) = Lens(kotlinx.serialization.json.buildJsonObject { put("projection_type", kotlinx.serialization.json.JsonPrimitive(kind)); put("width", kotlinx.serialization.json.JsonPrimitive(w)); put("height", kotlinx.serialization.json.JsonPrimitive(h)); v.forEach { put(it.first, kotlinx.serialization.json.JsonPrimitive(it.second)) } })
 

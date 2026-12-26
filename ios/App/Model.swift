@@ -1,4 +1,5 @@
 import KiteCore
+import MapKit
 import SwiftUI
 
 /// Wall-clock time that never jumps while the app is running, so a clock update cannot upset a flight.
@@ -31,6 +32,12 @@ final class Reply: NSObject, Done {
     @Published private(set) var terrainBusy = false
     @Published var metric = UserDefaults.standard.bool(forKey: "metric") { didSet { UserDefaults.standard.set(metric, forKey: "metric") } }
     @Published var satellite = true
+    /// Airspace around the last place that was asked about, and its shapes for the map.
+    @Published private(set) var airspace: Airspace?
+    @Published private(set) var airBusy = false
+    private(set) var airShapes: [AirShape] = []
+    private var airTried: Int64 = 0
+    struct AirShape: Identifiable { let id: Int, kind: ZoneKind, shape: MKPolygon, ceiling: Double?, middle: GeoPoint }
     /// What the controller's Fn button does in manual flight.
     @Published var fnAction = ForSwiftKt.fnActionAt(index: Int32(UserDefaults.standard.integer(forKey: "fn"))) { didSet { d.set(Int(fnAction.ordinal), forKey: "fn"); session.fnAction = fnAction } }
     /// The simulated controller has no buttons, so the screen stands in for them.
@@ -42,6 +49,7 @@ final class Reply: NSObject, Done {
     private let d = UserDefaults.standard
 
     private init() {
+        sim.writer = { Picture.write($0, $1.doubleValue, $2.doubleValue, $3) }
         for u in files("missions").sorted(by: { modified($0) > modified($1) }) {
             if let t = try? String(contentsOf: u, encoding: .utf8), let m = try? Mission.companion.fromJson(text: t) { missions.append(m) }
         }
@@ -57,7 +65,7 @@ final class Reply: NSObject, Done {
         session.tick(now: Clock.now()); ticks += 1
         if ticks % 30 == 0 { remember() }
         if ticks % 2 == 0 { fast.n += 1 }
-        if ticks % 5 == 0 { slow.n += 1 }
+        if ticks % 5 == 0 { slow.n += 1; LiveCopy.shared.follow(session.telemetry.recording && d.bool(forKey: "keepLive")) }
         if inAir != session.telemetry.motorsOn { inAir.toggle() }
     }
 
@@ -148,6 +156,32 @@ final class Reply: NSObject, Done {
         } catch { return "Could not download ground data. Check your internet connection." }
         guard let t = r.result() else { return "No ground data here." }
         terrain = t; return nil
+    }
+
+    /// Downloads airspace from the FAA, unless what is here already covers the points. Waits a minute before trying again after a failure.
+    func fetchAirspace(_ points: [GeoPoint]) async {
+        if airBusy || points.isEmpty || !Airspace.companion.covered(p: points[0]) || airspace?.fits(points: points, now: Clock.now()) == true { return }
+        if Clock.now() - airTried < 60_000, airTried > 0, airspace?.near(points: points) != false { return }
+        airBusy = true; airTried = Clock.now(); defer { airBusy = false }
+        let r = AirspaceRequest(points: points, marginMetres: 5000)
+        await withTaskGroup(of: (Int32, String?).self) { g in
+            for i in 0..<r.parts { let u = URL(string: r.url(part: i)); g.addTask { guard let u, let (d, _) = try? await URLSession.shared.data(for: URLRequest(url: u, timeoutInterval: 20)) else { return (i, nil) }; return (i, String(decoding: d, as: UTF8.self)) } }
+            for await (i, s) in g { if let s { _ = r.accept(part: i, reply: s) } }
+        }
+        let a = r.result(now: Clock.now())
+        guard a.complete || airspace?.near(points: points) != true else { return }
+        airShapes = a.zones.enumerated().map { i, z in
+            let rings = z.rings.map { r in r.map(\.c) }, inner = rings.dropFirst().map { MKPolygon(coordinates: $0, count: $0.count) }
+            return AirShape(id: i, kind: z.kind, shape: MKPolygon(coordinates: rings[0], count: rings[0].count, interiorPolygons: inner), ceiling: z.ceiling?.doubleValue, middle: z.middle)
+        }
+        airspace = a
+    }
+    /// What to tell the pilot about flying through these points up to this height.
+    func airNotes(_ points: [GeoPoint], _ height: Double) -> [AirNote] {
+        guard let p = points.first else { return [] }
+        if !Airspace.companion.covered(p: p) { return [AirNote(kind: .caution, text: "Kite only has airspace data for the United States. Check the drone rules where you are.")] }
+        if let a = airspace, a.near(points: points) { return a.notes(route: points, height: height, words: { self.height($0.doubleValue) }) }
+        return airBusy ? [] : [AirNote(kind: .caution, text: "Airspace has not been checked. Connect to the internet, or check with the FAA's B4UFLY.")]
     }
 
     /// A flight cannot be supervised from the background, so hand the drone back to the pilot.

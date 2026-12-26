@@ -11,7 +11,7 @@ enum class QuickShot(val title: String, val note: String) {
     BOOMERANG("Boomerang", "Flies an oval around the subject, up and back"),
 }
 
-enum class Panorama(val title: String, val note: String, internal val aims: List<Pair<Double, Double>>) {
+enum class Panorama(val title: String, val note: String, val aims: List<Pair<Double, Double>>) {
     // Turn from where the drone was facing, and camera tilt, for each photo.
     WIDE("Wide", "9 photos ahead", listOf(-10.0, -35.0, -60.0).flatMap { p -> listOf(-45.0, 0.0, 45.0).map { it to p } }),
     HALF("180°", "21 photos, side to side", listOf(-5.0, -30.0, -55.0).flatMap { p -> (-3..3).map { it * 30.0 to p } }),

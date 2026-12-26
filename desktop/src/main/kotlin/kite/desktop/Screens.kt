@@ -236,7 +236,9 @@ fun Planner(start: Mission) = Row(Modifier.fillMaxSize()) {
     // Changing the area makes the downloaded heights wrong for it.
     fun area(a: List<GeoPoint>) { s = s.copy(area = a); ground = null; note = null }
     val plan = remember(s, name, ground) { if (s.area.size < 3) null else MappingPlanner.plan(start.id, name.ifBlank { "Map" }, s, start.plannedTakeoff, ground) }
-    MapView(map, Modifier.weight(1f).fillMaxHeight(), s.area, plan?.mission?.waypoints?.map { it.position } ?: emptyList(),
+    var air by remember { mutableStateOf<Airspace?>(null) }; var showAir by remember { mutableStateOf(true) }; var airBusy by remember { mutableStateOf(false) }
+    LaunchedEffect(s.area) { if (s.area.isEmpty() || !Airspace.covered(s.area[0]) || air?.fits(s.area, System.currentTimeMillis()) == true) return@LaunchedEffect; delay(1000); airBusy = true; try { val a = withContext(Dispatchers.IO) { airspace(s.area) }; if (a.complete || air?.near(s.area) != true) air = a } finally { airBusy = false } }
+    MapView(map, Modifier.weight(1f).fillMaxHeight(), s.area, plan?.mission?.waypoints?.map { it.position } ?: emptyList(), air = if (showAir) air?.zones ?: emptyList() else emptyList(),
         onDraw = if (mode == "square") { a, b, c -> area(if (c >= 0) s.area.toMutableList().also { it[c] = b } else Areas.rectangle(a, b, 0.0)) } else null, onTap = if (mode == "trace") { p -> area(s.area + p) } else null)
     // Fetches ground heights once the area has stopped changing.
     var again by remember { mutableIntStateOf(0) }
@@ -250,6 +252,10 @@ fun Planner(start: Mission) = Row(Modifier.fillMaxSize()) {
         MappingPreset.entries.forEach { p -> Row(Modifier.fillMaxWidth().clickable { s = s.copy(preset = p) }, verticalAlignment = Alignment.CenterVertically) { RadioButton(s.preset == p, { s = s.copy(preset = p) }); Column { Text(p.title); Text(p.summary, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) } } }
         val ready = plan?.mission
         if (ready != null) Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) { Text("${Fmt.area(plan.areaSquareMetres)}, ${plan.photoCount} photos", fontWeight = FontWeight.Bold); Text("About ${(plan.estimate.seconds / 60).roundToInt()} minutes, ${plan.estimate.batteries} ${if (plan.estimate.batteries == 1) "battery" else "batteries"}"); Text("Detail: ${"%.1f".format(plan.detailCm)} cm per pixel") } } else plan?.error?.let { Text(it, color = MaterialTheme.colorScheme.secondary) }
+        if (ready != null) { val way = ready.waypoints.map { it.position }; val top = ready.waypoints.maxOf { it.height }; val a = air
+            val notes = when { !Airspace.covered(way[0]) -> listOf(AirNote(ZoneKind.CAUTION, "Splatter only has airspace data for the United States. Check the drone rules there.")); a?.near(way) == true -> a.notes(way, top, Fmt::height); airBusy -> null; else -> listOf(AirNote(ZoneKind.CAUTION, "Airspace has not been checked. Connect to the internet, or check with the FAA's B4UFLY.")) }
+            if (notes == null) Quiet("Checking airspace…") else if (notes.isEmpty()) Quiet("No airspace restrictions found here today. Kite checks again before you fly.") else notes.forEach { Text(it.text, color = when (it.kind) { ZoneKind.NO_FLY -> MaterialTheme.colorScheme.error; ZoneKind.CONTROLLED -> MaterialTheme.colorScheme.primary; else -> MaterialTheme.colorScheme.secondary }) }
+            Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(showAir, { showAir = it }); Text("Show airspace on the map") } }
         Slide("Height above ground", s.heightAboveGround, 15.0, 120.0, Fmt::height) { s = s.copy(heightAboveGround = it) }
         Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(s.followTerrain, { s = s.copy(followTerrain = it) }); Text("Follow the ground up and down hills") }
         if (s.followTerrain) { if (busy) Quiet("Getting ground heights from USGS…") else note?.let { Text(it) }; if (!busy && ground == null && note != null) TextButton({ again++ }) { Text("Try again") }
@@ -270,6 +276,11 @@ fun Planner(start: Mission) = Row(Modifier.fillMaxSize()) {
 
 @Composable
 private fun Slide(label: String, v: Double, lo: Double, hi: Double, show: (Double) -> String, set: (Double) -> Unit) = Column { Row { Text(label, Modifier.weight(1f)); Text(show(v), fontWeight = FontWeight.Bold) }; Slider(v.toFloat(), { set(it.roundToInt().toDouble().coerceIn(lo, hi)) }, valueRange = lo.toFloat()..hi.toFloat()) }
+
+/** Asks the FAA about the airspace around [area], all its lists at once. */
+private fun airspace(area: List<GeoPoint>): Airspace { val r = AirspaceRequest(area); val h = HttpClient.newHttpClient()
+    (0 until r.parts).map { i -> i to h.sendAsync(HttpRequest.newBuilder(URI(r.url(i))).timeout(Duration.ofSeconds(25)).build(), HttpResponse.BodyHandlers.ofString()) }.forEach { (i, f) -> try { r.accept(i, f.get().body()) } catch (e: Exception) { } }
+    return r.result(System.currentTimeMillis()) }
 
 private fun terrain(area: List<GeoPoint>): TerrainGrid? {
     val r = TerrainRequest(area); val h = HttpClient.newHttpClient()

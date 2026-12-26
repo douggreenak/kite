@@ -92,7 +92,8 @@ class FlightUiTest {
         tap("Normal flying"); find("SIMULATOR"); desc("Flight settings").click(); find("Airspace here"); shot("33-airspace"); tap("Camera"); scrollTo("Save the live picture while recording"); desc("Histogram").click(); desc("Save the live picture while recording").click(); d.pressBack()
         tap("Take off"); d.findObjects(By.text("Take off")).last().click(); find("Land", 15); gone("STOP", 15); repeat(3) { tap("Up"); Thread.sleep(2500) }
         desc("Histogram"); shot("34-histogram")
-        tap("Photo"); tap("Video"); d.pressBack(); desc("Record video").click(); Thread.sleep(9000); desc("Stop").click(); desc("Record video")
+        // The test before this one leaves it on QuickShots.
+        (d.findObject(By.text("QuickShots")) ?: find("Photo")).click(); tap("Video"); d.pressBack(); desc("Record video").click(); Thread.sleep(9000); desc("Stop").click(); desc("Record video")
         tap("Video"); tap("Panorama"); starts("Start wide", 5).click(); find("STOP", 15); gone("STOP", 180)
         tap("Land"); d.findObjects(By.text("Land")).last().click(); find("Take off", 60)
         tap("Album"); find("Your last panorama, 9 photos", 20); shot("35-album-panorama"); tap("Join into one picture"); starts("Your panorama is saved", 180); Thread.sleep(2500); shot("36-panorama-joined")

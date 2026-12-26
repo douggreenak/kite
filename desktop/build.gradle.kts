@@ -17,7 +17,7 @@ compose.desktop.application {
         // Made by get-engine.sh. Without it the app still runs, but cannot build models or splats by itself.
         appResourcesRootDir.set(layout.buildDirectory.dir("engine"))
         targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
-        packageName = "Splatter"; packageVersion = "1.0.2"
+        packageName = "Splatter"; packageVersion = "1.0.3"
         description = "Turn photos into Gaussian splats, 3D models and maps"; vendor = "Splatter"
         modules("java.net.http", "jdk.httpserver", "jdk.crypto.ec", "jdk.unsupported", "jdk.management", "java.naming")
         macOS { bundleID = "com.bethelfairbanks.splatter"; minimumSystemVersion = if (System.getProperty("os.arch") == "aarch64") "15.0" else "13.0"; iconFile.set(project.file("icons/splatter.icns")) }

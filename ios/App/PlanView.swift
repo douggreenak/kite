@@ -67,6 +67,7 @@ struct Editor: View {
     @State private var note: String?
     @State private var again = 0
     @State private var more = false
+    @AppStorage("air") private var air = true
     private struct Spots: Equatable { let points: [GeoPoint]; let again: Int }
     private var spots: [GeoPoint] { m.mapping?.area ?? m.waypoints.map(\.position) }
 
@@ -92,6 +93,7 @@ struct Editor: View {
         }
         .onAppear { drawing = m.mapping?.area.isEmpty == true; replan() }
         .task(id: Spots(points: spots, again: again)) { await ground() }
+        .task { await model.fetchAirspace(spots.isEmpty ? [model.here].compactMap { $0 } : spots) }
         .onChange(of: m) { replan() }.onChange(of: model.terrain) { replan() }
     }
 
@@ -124,6 +126,8 @@ struct Editor: View {
                 TextField("Name", text: Binding(get: { m.name }, set: { m = m.renamed(to: String($0.prefix(60))) }))
                 if let s = m.mapping { mapping(s) } else { waypoint }
                 if let note { Text(note).foregroundStyle(Color.sun); if !model.terrainBusy { Button("Try again") { again += 1 } } }
+                if let r = ready { AirNotes(route: r.waypoints.map(\.position), height: r.waypoints.map(\.height).max() ?? 0) }
+                Toggle("Show airspace on the map", isOn: $air)
                 Toggle("Return home when finished", isOn: Binding(get: { m.finish == .returnHome }, set: { change(m.finishing(home: $0)) }))
             }
         }.background(Color.night)

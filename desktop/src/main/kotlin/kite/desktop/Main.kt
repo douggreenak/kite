@@ -28,6 +28,7 @@ object App {
     /** Goes up when files change, so lists read the disk again. */
     var changed by mutableIntStateOf(0)
     var message by mutableStateOf<String?>(null)
+    var pano by mutableStateOf<Pano?>(null)
     private var metricNow by mutableStateOf(prefs.getBoolean("metric", false))
     var metric: Boolean get() = metricNow; set(v) { metricNow = v; prefs.putBoolean("metric", v) }
     private var addressNow by mutableStateOf(prefs.get("node", ""))
@@ -47,7 +48,8 @@ object App {
     fun rename(dir: File, name: String) { library.rename(dir, name); changed++ }
     fun delete(dir: File, name: String) { if (open == dir) open = null; thread(isDaemon = true) { message = if (library.delete(dir)) { imports.remove(dir); builds.remove(dir); "$name was moved to the recycle bin." } else "$name could not be moved to the recycle bin. Open its folder to delete it yourself."; changed++ } }
     /** Photos dropped anywhere on the window go to the open project, or start a new one. */
-    fun drop(files: List<File>) { val o = open.takeIf { screen == "Projects" }
+    fun drop(files: List<File>) { if (screen == "Panorama") { if (pano?.running == true) message = "Splatter is still joining the last panorama." else pano = Pano(files); return }
+        val o = open.takeIf { screen == "Projects" }
         if (o == null) begin(files) else if (imports[o]?.running != true && builds[o]?.running != true) Import(o, files, false) else message = "Splatter is busy with this project. Try again when it finishes." }
 
     fun node(j: Job) = Node(j.node)
@@ -278,11 +280,11 @@ private val colors = darkColorScheme(primary = Color(0xFF5BC8FF), onPrimary = Co
 fun Root() = MaterialTheme(colors) { Surface(Modifier.fillMaxSize().takesFiles(), color = MaterialTheme.colorScheme.background) { Row {
     NavigationRail(Modifier.width(112.dp), containerColor = MaterialTheme.colorScheme.surface) {
         Text("Splatter", Modifier.padding(vertical = 20.dp), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.secondary)
-        for (s in listOf("Projects", "Plan", "Settings")) NavigationRailItem(App.screen == s, { App.close(); App.screen = s; App.editing = null }, { Text(when (s) { "Projects" -> "▦"; "Plan" -> "✎"; else -> "⚙" }, fontSize = 22.sp) }, label = { Text(s) })
+        for (s in listOf("Projects", "Panorama", "Plan", "Settings")) NavigationRailItem(App.screen == s, { App.close(); App.screen = s; App.editing = null }, { Text(when (s) { "Projects" -> "▦"; "Panorama" -> "◎"; "Plan" -> "✎"; else -> "⚙" }, fontSize = 22.sp) }, label = { Text(s) })
     }
     Box(Modifier.fillMaxSize()) {
         val o = App.open; val e = App.editing
-        when (App.screen) { "Projects" -> if (o != null) key(o) { ProjectScreen(o) } else ProjectList(); "Plan" -> if (e != null) key(e.id) { Planner(e) } else PlanList(); else -> SettingsScreen() }
+        when (App.screen) { "Projects" -> if (o != null) key(o) { ProjectScreen(o) } else ProjectList(); "Panorama" -> PanoramaScreen(); "Plan" -> if (e != null) key(e.id) { Planner(e) } else PlanList(); else -> SettingsScreen() }
         App.message?.let { Snackbar(Modifier.align(Alignment.BottomCenter).padding(20.dp), action = { TextButton({ App.message = null }) { Text("OK") } }) { Text(it) } }
     }
 } } }
