@@ -35,6 +35,9 @@ fun wrapDeg(a: Double): Double {
 /** Compass bearing of a direction: 0 is north, 90 is east. */
 fun Vec2.bearing(): Double = wrapDeg(atan2(e, n) * 180 / PI)
 
+/** One metre along a compass heading. */
+fun headingVector(deg: Double) = Vec2(sin(deg * PI / 180), cos(deg * PI / 180))
+
 fun distance(a: GeoPoint, b: GeoPoint): Double = LocalFrame(a).toLocal(b).length
 fun bearing(a: GeoPoint, b: GeoPoint): Double = LocalFrame(a).toLocal(b).bearing()
 

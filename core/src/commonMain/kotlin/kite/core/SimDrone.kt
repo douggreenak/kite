@@ -27,6 +27,9 @@ class SimDrone(start: GeoPoint) : DroneLink {
     private var video = false; private var recording = false; private var recordStart = 0L
     private var limits = Limits()
     val photos = ArrayList<GeoPoint>()
+    /** What is on the pretend memory card, newest first. */
+    private val card = ArrayList<CardFile>()
+    private var photoMode = PhotoMode.SINGLE; private var shooting = false; private var nextShot = 0L
 
     private enum class Phase { GROUND, TAKEOFF, HOVER, HOME, LAND }
 
@@ -35,6 +38,7 @@ class SimDrone(start: GeoPoint) : DroneLink {
     override fun poll(now: Long) {
         if (this.now == 0L) this.now = now
         var left = (now - this.now).coerceIn(0, 2000); this.now = now
+        if (shooting && now >= nextShot) { nextShot = now + (options.getValue(Setting.INTERVAL).value.toIntOrNull() ?: 2) * 1000L; snap() }
         while (left > 0) { val s = min(left, 50); step(s / 1000.0); left -= s }
         if (linkDown) return
         telemetry = Telemetry(
@@ -45,7 +49,7 @@ class SimDrone(start: GeoPoint) : DroneLink {
             mode = when (phase) { Phase.GROUND -> "Ready"; Phase.TAKEOFF -> "Taking off"; Phase.HOVER -> if (control) "Mission" else "Normal"; Phase.HOME -> "Returning home"; Phase.LAND -> "Landing" },
             battery = battery.roundToInt(), batteryTemp = 25.0, signal = 95, sticksMoved = sticksMoved, recording = recording,
             recordSeconds = if (recording) ((now - recordStart) / 1000).toInt() else 0, videoMode = video,
-            photosLeft = 3000 - photos.size, cardReady = true,
+            photosLeft = 3000 - photos.size, cardReady = true, shooting = shooting, videoLeft = 5400, flightLeft = (max(0.0, battery - 5) / batteryPerSecond.coerceAtLeast(1e-6)).coerceAtMost(3600.0).toInt(), uplink = 97, volts = 7.0 + battery / 60,
         )
     }
 
@@ -87,9 +91,56 @@ class SimDrone(start: GeoPoint) : DroneLink {
     override fun setControl(enabled: Boolean, done: Done) = ok(done, phase == Phase.HOVER || !enabled, "Not hovering.") { control = enabled; cmd = null }
     override fun send(command: StickCommand) { if (!linkDown && control) { cmd = command; cmdAt = now } }
     override fun setGimbal(pitch: Double, seconds: Double) { if (!linkDown) gimbalGoal = pitch.coerceIn(-90.0, 20.0) }
-    override fun setVideoMode(video: Boolean, done: Done) = ok(done, !recording, "Stop recording first.") { this.video = video }
-    override fun takePhoto(done: Done) = ok(done, !recording, "Stop recording first.") { photos += frame.toGeo(pos) }
+    override fun setVideoMode(video: Boolean, done: Done) = ok(done, !recording, "Stop recording first.") { this.video = video; shooting = false; if (!video) photoMode = PhotoMode.SINGLE }
+    override fun takePhoto(done: Done) = ok(done, !recording, "Stop recording first.") {
+        when (photoMode) { PhotoMode.SINGLE -> snap(); PhotoMode.BRACKET -> repeat(3) { snap() }; PhotoMode.TIMED -> { shooting = true; nextShot = now } }
+    }
+    private fun snap() { photos += frame.toGeo(pos); add(false, 0) }
+    private fun add(video: Boolean, sec: Int) { val n = (card.size + 1).toString().padStart(4, '0'); card.add(0, CardFile(n, if (video) "DJI_$n.MP4" else "DJI_$n.JPG", "", if (video) sec * 12_000_000L else 5_400_000L, video, sec)) }
     override fun startVideo(done: Done) = ok(done, !recording, "Already recording.") { video = true; recording = true; recordStart = now }
-    override fun stopVideo(done: Done) = ok(done, recording, "Not recording.") { recording = false }
+    override fun stopVideo(done: Done) = ok(done, recording, "Not recording.") { recording = false; add(true, ((now - recordStart) / 1000).toInt()) }
     override fun lockExposure(locked: Boolean, done: Done) = ok(done, true, "") {}
+
+    private fun list(vararg v: Pair<String, String>) = v.map { Choice(it.first, it.second) }
+    override var options: Map<Setting, SettingState> = mapOf(
+        Setting.EXPOSURE_MODE to SettingState("AUTO", list("AUTO" to "Auto", "MANUAL" to "Manual")),
+        Setting.EXPOSURE_VALUE to SettingState("0", (-6..6).map { val t = it / 2.0; Choice("$it", if (it > 0) "+$t" else "$t") }),
+        Setting.ISO to SettingState("100", listOf("100", "200", "400", "800", "1600", "3200").map { Choice(it, it) }),
+        Setting.SHUTTER to SettingState("500", listOf("2000", "1000", "500", "250", "120", "60", "30").map { Choice(it, "1/$it") }),
+        Setting.WHITE_BALANCE to SettingState("AUTO", list("AUTO" to "Auto", "SUNNY" to "Sunny", "CLOUDY" to "Cloudy", "56" to "5600 K")),
+        Setting.ZOOM to SettingState("1", list("1" to "1×", "2" to "2×", "4" to "4×")),
+        Setting.VIDEO_SIZE to SettingState("4K30", list("4K30" to "4K 30 fps", "4K24" to "4K 24 fps", "2.7K60" to "2.7K 60 fps", "1080P60" to "1080p 60 fps")),
+        Setting.PHOTO_FORMAT to SettingState("JPEG", list("JPEG" to "JPEG", "RAW_AND_JPEG" to "JPEG + RAW")),
+        Setting.PHOTO_SHAPE to SettingState("RATIO_4_3", list("RATIO_4_3" to "4:3", "RATIO_16_9" to "16:9")),
+        Setting.INTERVAL to SettingState("2", listOf("2", "3", "5", "7", "10", "15", "20", "30", "60").map { Choice(it, "$it s") }),
+        Setting.SUBTITLES to SettingState("off"), Setting.ANTI_FLICKER to SettingState("AUTO", list("AUTO" to "Auto", "60" to "60 Hz", "50" to "50 Hz")),
+        Setting.FORMAT_CARD to SettingState(""), Setting.RESET_CAMERA to SettingState(""), Setting.LOW_BATTERY to SettingState("20", listOf("15", "20", "25", "30", "40", "50").map { Choice(it, "$it%") }),
+        Setting.SMART_RETURN to SettingState("on"), Setting.FRONT_LIGHT to SettingState("on"), Setting.COMPASS to SettingState(""), Setting.IMU to SettingState(""),
+        Setting.GIMBAL_UP to SettingState("off"), Setting.GIMBAL_SPEED to SettingState("30", listOf("10", "20", "30", "50", "80").map { Choice(it, it) }), Setting.GIMBAL_CALIBRATE to SettingState(""),
+        Setting.STICK_MODE to SettingState("STYLE_2", list("STYLE_1" to "Mode 1", "STYLE_2" to "Mode 2", "STYLE_3" to "Mode 3")), Setting.PAIR to SettingState(""),
+        Setting.BAND to SettingState("DUAL", list("DUAL" to "Automatic", "2.4" to "2.4 GHz", "5.8" to "5.8 GHz")), Setting.CHANNEL_MODE to SettingState("AUTO", list("AUTO" to "Automatic", "MANUAL" to "Manual")),
+    ); private set
+    private val original = options
+    override val info = listOf(Info("Aircraft", "Simulated Mini 2"), Info("Firmware", "Simulator"))
+    override fun readOptions() = Unit
+    override fun change(setting: Setting, value: String, done: Done) = ok(done, setting in options, "Not available.") {
+        when (setting) {
+            Setting.FORMAT_CARD -> card.clear()
+            Setting.RESET_CAMERA -> options = options + original.filterKeys { it.page == Page.CAMERA }
+            else -> if (setting.kind != OptionKind.ACTION) options = options + (setting to options.getValue(setting).copy(value = value))
+        }
+    }
+    override fun setPhotoMode(mode: PhotoMode, done: Done) = ok(done, !recording, "Stop recording first.") { video = false; photoMode = mode; shooting = false }
+    override fun stopPhotos(done: Done) = ok(done, true, "") { shooting = false }
+    override fun meterAt(x: Double, y: Double, done: Done) = ok(done, true, "") {}
+    override val gallery = object : Gallery {
+        override fun open(reply: FilesReply) = reply.reply(card.toList(), if (linkDown) "Not connected." else null)
+        // There are no real pictures, so the screens draw a stand-in when no file appears.
+        override fun thumbnail(file: CardFile, path: String, done: Done) = done.done("The simulator has no real pictures.")
+        override fun preview(file: CardFile, path: String, done: Done) = done.done("The simulator has no real pictures.")
+        override fun download(file: CardFile, path: String, progress: Progress, done: Done) = done.done("The simulator has no real pictures.")
+        override fun cancelDownload() = Unit
+        override fun delete(files: List<CardFile>, done: Done) { card.removeAll(files.toSet()); done.done(null) }
+        override fun close(done: Done) = done.done(null)
+    }
 }

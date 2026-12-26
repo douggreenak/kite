@@ -45,6 +45,15 @@ data class Telemetry(
     val photosLeft: Int = 0,
     val cardReady: Boolean = false,
     val warnings: List<String> = emptyList(),
+    /** A timed series of photos is under way. */
+    val shooting: Boolean = false,
+    /** Seconds of video that still fit on the card. */
+    val videoLeft: Int = 0,
+    /** What the aircraft thinks is left in the battery, in seconds of flight. 0 when it does not say. */
+    val flightLeft: Int = 0,
+    /** Signal from the controller up to the aircraft. [signal] is the picture coming down. */
+    val uplink: Int = 0,
+    val volts: Double = 0.0,
 ) {
     val groundSpeed: Double get() = Vec2(east, north).length
     val distanceHome: Double? get() = if (home != null && position != null) distance(home, position) else null
@@ -85,4 +94,18 @@ interface DroneLink {
     fun startVideo(done: Done)
     fun stopVideo(done: Done)
     fun lockExposure(locked: Boolean, done: Done)
+
+    /** Settings the connected aircraft has, with their values. */
+    val options: Map<Setting, SettingState>
+    /** Names, versions and serial numbers for the About page. */
+    val info: List<Info>
+    /** Asks the aircraft for its settings again. [options] fills in as answers arrive. */
+    fun readOptions()
+    /** Changes a setting, or runs it if it is an action ([value] is then ignored). */
+    fun change(setting: Setting, value: String, done: Done)
+    fun setPhotoMode(mode: PhotoMode, done: Done)
+    fun stopPhotos(done: Done)
+    /** Sets the brightness from one spot in the picture. Both go from 0 to 1, from the top left. */
+    fun meterAt(x: Double, y: Double, done: Done)
+    val gallery: Gallery
 }
