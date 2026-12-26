@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 enum class MappingPreset(val title: String, val summary: String) {
-    QUICK_MAP("Map", "A flat picture of the area from straight above, that you can measure on. One quick pass with the camera straight down."),
+    QUICK_MAP("Map", "A flat picture from straight above. One quick pass, camera straight down."),
     TERRAIN_3D("3D terrain", "For hills and the shape of the ground. A straight-down grid, then an angled grid across it."),
     STRUCTURES_3D("3D structures", "For buildings and cliffs. A straight-down grid, then two steeper angled grids.");
 

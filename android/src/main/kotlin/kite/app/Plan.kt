@@ -134,10 +134,9 @@ private fun MappingPanel(m: Mission, s: MappingSettings, plan: MappingPlan?, dra
     Text(s.preset.summary, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (plan?.mission != null) Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
         Text("${Fmt.area(plan.areaSquareMetres)}, ${plan.photoCount} photos", fontWeight = FontWeight.Bold)
-        Text("About ${(plan.estimate.seconds / 60).roundToInt()} minutes, ${plan.estimate.batteries} ${if (plan.estimate.batteries == 1) "battery" else "batteries"}")
+        val solid = remember(s, Model.terrain) { MappingPlanner.secondsFor3D(s, null, Model.terrain) }?.takeIf { it > plan.estimate.seconds }
+        Text("About ${(plan.estimate.seconds / 60).roundToInt()} minutes, ${plan.estimate.batteries} ${if (plan.estimate.batteries == 1) "battery" else "batteries"}" + (solid?.let { ". As a 3D model: ${(it / 60).roundToInt()} minutes" } ?: ""))
         Text("Detail: ${"%.1f".format(plan.detailCm)} cm per pixel")
-        val solid = remember(s, Model.terrain) { MappingPlanner.secondsFor3D(s, null, Model.terrain) }
-        if (solid != null && solid > plan.estimate.seconds) Text("A 3D model of this area would take about ${(solid / 60).roundToInt()} minutes.", color = MaterialTheme.colorScheme.onSurfaceVariant)
     } } else plan?.error?.let { Text(it, color = MaterialTheme.colorScheme.secondary) }
     Slide("Height above ground", s.heightAboveGround, 15.0..120.0, 1.0, Fmt::height) { set(s.copy(heightAboveGround = it)) }
     Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(s.followTerrain, { set(s.copy(followTerrain = it)) }); Text("Follow the ground up and down hills") }

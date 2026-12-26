@@ -149,8 +149,8 @@ struct Editor: View {
                 VStack(alignment: .leading) {
                     Text("\(model.area(p.areaSquareMetres)), \(p.photoCount) photos").bold()
                     Text("About \(Int((p.estimate.seconds / 60).rounded())) minutes, \(p.estimate.batteries) \(p.estimate.batteries == 1 ? "battery" : "batteries")")
+                    if let solid = MappingPlanner.shared.secondsFor3D(s: s, takeoff: nil, terrain: model.terrain), solid.doubleValue > p.estimate.seconds { Text("As a 3D model: \(Int((solid.doubleValue / 60).rounded())) minutes").foregroundStyle(.secondary) }
                     Text(String(format: "Detail: %.1f cm per pixel", p.detailCm))
-                    if let solid = MappingPlanner.shared.secondsFor3D(s: s, takeoff: nil, terrain: model.terrain), solid.doubleValue > p.estimate.seconds { Text("A 3D model of this area would take about \(Int((solid.doubleValue / 60).rounded())) minutes.").foregroundStyle(.secondary) }
                 }
             } else if let e = plan?.error { Text(e).foregroundStyle(Color.sun) }
         }
