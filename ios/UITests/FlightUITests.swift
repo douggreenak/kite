@@ -61,8 +61,14 @@ final class FlightUITests: XCTestCase {
             if place() != before { upright = turned; return }
         }
     }
-    private func scrollBack(to n: String) { let b = app.buttons[n].firstMatch; for _ in 0..<12 where !(b.exists && b.isHittable) { drag(up: false) }; tap(n) }
-    private func scrollTo(_ e: XCUIElement) { for _ in 0..<12 where !(e.exists && e.isHittable) { drag(up: true) }; XCTAssert(e.waitForExistence(timeout: 3), "not found: \(e)") }
+    /// Whether the middle of something is on screen and below the title bar. `isHittable` stops the test for some things that are scrolled away.
+    private func seen(_ e: XCUIElement) -> Bool {
+        guard e.exists else { return false }
+        let f = e.frame, screen = app.windows.firstMatch.frame, bar = app.navigationBars.firstMatch
+        return f.width > 0 && f.height > 0 && f.midX > screen.minX && f.midX < screen.maxX && f.midY > (bar.exists ? bar.frame.maxY : screen.minY) && f.midY < screen.maxY - 12
+    }
+    private func scrollBack(to n: String) { let b = app.buttons[n].firstMatch; for _ in 0..<12 where !seen(b) { drag(up: false) }; tap(n) }
+    private func scrollTo(_ e: XCUIElement) { for _ in 0..<12 where !seen(e) { drag(up: true) }; XCTAssert(e.waitForExistence(timeout: 3), "not found: \(e)") }
 
     /// A live stream, a saved copy of the live picture, a whole panorama joined into one, then trimming a video.
     func test5PanoramaStreamAndVideo() {
