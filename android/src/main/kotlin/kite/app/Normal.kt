@@ -228,7 +228,8 @@ private fun FlightMenu(s: KiteSession, close: () -> Unit) {
     val t = s.telemetry; val o = s.link.options
     ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(true)) {
         PrimaryScrollableTabRow(page.ordinal, edgePadding = 8.dp, containerColor = Color.Transparent) { Page.entries.forEach { p -> Tab(page == p, { page = p }, text = { Text(p.title) }) } }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Every page starts at its top.
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).verticalScroll(remember(page) { ScrollState(0) }).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (page == Page.SAFETY) {
                 LimitSettings(s, 500.0, 8000.0)
                 FilledTonalButton({ s.link.setHomeHere { e -> s.say(if (e == null) "Home is now where the drone is." else "Setting home failed: $e") } }, enabled = t.gpsGood) { Text("Set home to where the drone is") }

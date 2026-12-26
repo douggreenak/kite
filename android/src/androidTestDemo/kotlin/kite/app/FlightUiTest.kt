@@ -41,7 +41,7 @@ class FlightUiTest {
     }
     @get:Rule val name = TestName()
     private val mapping get() = !name.methodName.startsWith("a1_")
-    private fun scrollTo(t: String) { for (i in 0..8) { if (d.findObject(By.text(t)) != null) return; val w = d.displayWidth; val h = d.displayHeight; d.swipe(w / 2, h * 80 / 100, w / 2, h * 45 / 100, 25); Thread.sleep(300) }; find(t, 2) }
+    private fun scrollTo(t: String) { for (i in 0..16) { if (d.findObject(By.text(t)) != null) return; val w = d.displayWidth; val h = d.displayHeight; d.swipe(w / 2, h * 78 / 100, w / 2, h * 55 / 100, 40); Thread.sleep(300) }; find(t, 2) }
 
     @Test fun a_manualFlight() {
         shot("1-fly"); tap("Take off"); shot("2-takeoff-question"); d.findObjects(By.text("Take off")).last().click()
@@ -82,7 +82,7 @@ class FlightUiTest {
         tap("Up"); Thread.sleep(4500); tap("Video"); tap("Panorama"); starts("Start wide", 5); shot("24-panorama"); starts("Start wide", 5).click(); find("STOP", 15); d.wait(Until.findObject(By.textContains(" of 9")), 10_000); Thread.sleep(9000); shot("25-panorama-flying")
         tap("Fn"); gone("STOP", 8); shot("26-stopped")
         tap("Panorama"); tap("QuickShots"); starts("Your subject is the spot", 5); shot("27-quickshot"); tap("Rocket"); starts("Start rocket", 5).click(); find("STOP", 15); Thread.sleep(4000); shot("27b-rocket"); tap("Fn"); gone("STOP", 8); desc("Set up")
-        desc("Flight settings").click(); find("Maximum height"); shot("28-safety"); tap("Camera"); scrollTo("ISO"); shot("29-camera"); tap("Control"); scrollTo("Calibrate camera gimbal"); shot("30-control"); tap("Signal"); find("Live stream…"); tap("About"); find("Simulated Mini 2"); d.pressBack()
+        desc("Flight settings").click(); find("Maximum height"); shot("28-safety"); tap("Camera"); scrollTo("ISO"); shot("29-camera"); tap("Control"); scrollTo("Calibrate camera gimbal"); shot("30-control"); tap("Signal"); scrollTo("Live stream…"); shot("30b-signal"); tap("About"); find("Simulated Mini 2"); shot("30c-about"); d.pressBack()
         tap("Land"); d.findObjects(By.text("Land")).last().click(); find("Take off", 60); tap("Album"); find("On the drone"); Thread.sleep(1500); shot("31-album"); desc("DJI_0001.JPG")
         d.pressBack(); find("Take off"); d.pressBack(); tap("Find my drone"); starts("Last seen", 5); Thread.sleep(3000); shot("32-find")
     }
