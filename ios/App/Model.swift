@@ -162,14 +162,20 @@ final class Reply: NSObject, Done {
     func fetchAirspace(_ points: [GeoPoint]) async {
         if airBusy || points.isEmpty || !Airspace.companion.covered(p: points[0]) || airspace?.fits(points: points, now: Clock.now()) == true { return }
         if Clock.now() - airTried < 60_000, airTried > 0, airspace?.near(points: points) != false { return }
-        airBusy = true; airTried = Clock.now(); defer { airBusy = false }
+        airBusy = true; airTried = Clock.now()
+        // Runs on its own, because the screen that asked cancels its work each time the drone moves a little.
+        await Task { await downloadAirspace(points) }.value
+    }
+    private func downloadAirspace(_ points: [GeoPoint]) async {
+        defer { airBusy = false }
         let r = AirspaceRequest(points: points, marginMetres: 5000)
+        var got = 0
         await withTaskGroup(of: (Int32, String?).self) { g in
             for i in 0..<r.parts { let u = URL(string: r.url(part: i)); g.addTask { guard let u, let (d, _) = try? await URLSession.shared.data(for: URLRequest(url: u, timeoutInterval: 20)) else { return (i, nil) }; return (i, String(decoding: d, as: UTF8.self)) } }
-            for await (i, s) in g { if let s { _ = r.accept(part: i, reply: s) } }
+            for await (i, s) in g { if let s, r.accept(part: i, reply: s) { got += 1 } }
         }
         let a = r.result(now: Clock.now())
-        guard a.complete || airspace?.near(points: points) != true else { return }
+        guard got > 0, a.complete || airspace?.near(points: points) != true else { return }
         airShapes = a.zones.enumerated().map { i, z in
             let rings = z.rings.map { r in r.map(\.c) }, inner = rings.dropFirst().map { MKPolygon(coordinates: $0, count: $0.count) }
             return AirShape(id: i, kind: z.kind, shape: MKPolygon(coordinates: rings[0], count: rings[0].count, interiorPolygons: inner), ceiling: z.ceiling?.doubleValue, middle: z.middle)
