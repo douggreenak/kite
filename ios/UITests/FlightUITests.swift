@@ -12,7 +12,7 @@ final class FlightUITests: XCTestCase {
         app.tabBars.buttons["Fly"].tap(); XCTAssert(text("SIMULATOR").waitForExistence(timeout: 10)); shot("1-fly")
         tap("Take off"); tap("Take off now"); XCTAssert(app.buttons["STOP"].waitForExistence(timeout: 15)); XCTAssert(text("Normal").waitForExistence(timeout: 10)); shot("2-hovering")
         tap("Land"); tap("Land now"); XCTAssert(app.buttons["Take off"].waitForExistence(timeout: 20))
-        app.tabBars.buttons["Flights"].tap(); sleep(5); shot("3-flights"); app.tabBars.buttons["Settings"].tap(); sleep(1); shot("4-settings")
+        app.tabBars.buttons["Flights"].tap(); XCTAssert(text("photos, simulator").waitForExistence(timeout: 10), "no details for the flight"); shot("3-flights"); app.tabBars.buttons["Settings"].tap(); sleep(1); shot("4-settings")
     }
     func test2MapAnArea() {
         app.tabBars.buttons["Plan"].tap(); tap("Map an area"); XCTAssert(text("Drag to draw").waitForExistence(timeout: 10)); sleep(5)

@@ -123,7 +123,7 @@ final class Reply: NSObject, Done {
     func delete(_ m: Mission) { try? FileManager.default.removeItem(at: file(m)); missions.removeAll { $0.id == m.id }; store.saveProgress(missionId: m.id, progress: nil) }
     func progress(_ id: String) -> MissionProgress? { d.string(forKey: "progress-\(id)").flatMap { ForSwiftKt.progressFrom(text: $0) } }
 
-    private func refreshLogs() { logs = files("flights").sorted { $0.lastPathComponent > $1.lastPathComponent } }
+    private func refreshLogs() { logs = files("flights").sorted { $0.lastPathComponent > $1.lastPathComponent } ; addUp() }
     func delete(log: URL) { try? FileManager.default.removeItem(at: log); refreshLogs() }
 
     /// Writes a file that the share sheet can hand to another app.
