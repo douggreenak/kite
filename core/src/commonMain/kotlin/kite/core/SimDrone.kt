@@ -138,7 +138,7 @@ class SimDrone(start: GeoPoint) : DroneLink {
         // There are no real pictures, so the screens draw a stand-in when no file appears.
         override fun thumbnail(file: CardFile, path: String, done: Done) = done.done("The simulator has no real pictures.")
         override fun preview(file: CardFile, path: String, done: Done) = done.done("The simulator has no real pictures.")
-        override fun download(file: CardFile, path: String, progress: Progress, done: Done) = done.done("The simulator has no real pictures.")
+        override fun download(file: CardFile, path: String, progress: PartDone, done: Done) = done.done("The simulator has no real pictures.")
         override fun cancelDownload() = Unit
         override fun delete(files: List<CardFile>, done: Done) { card.removeAll(files.toSet()); done.done(null) }
         override fun close(done: Done) = done.done(null)

@@ -140,7 +140,7 @@ internal class DjiGallery(private val camera: () -> Camera?, private val post: (
     private fun save(b: Bitmap?, path: String): String? = if (b == null) "No picture." else try { File(path).outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 88, it) }; null } catch (e: Exception) { e.message ?: "Could not save it." }
     override fun thumbnail(file: CardFile, path: String, done: Done) { val f = files[file.id]; if (f == null) done.done("Not found.") else f.fetchThumbnail { e -> val x = e?.description ?: save(f.thumbnail, path); post { done.done(x) } } }
     override fun preview(file: CardFile, path: String, done: Done) { val f = files[file.id]; if (f == null) done.done("Not found.") else f.fetchPreview { e -> val x = e?.description ?: save(f.preview, path); post { done.done(x) } } }
-    override fun download(file: CardFile, path: String, progress: Progress, done: Done) {
+    override fun download(file: CardFile, path: String, progress: PartDone, done: Done) {
         val f = files[file.id]; if (f == null) { done.done("Not found."); return }
         busy = f; val to = File(path); val stem = "kite-" + to.nameWithoutExtension
         f.fetchFileData(to.parentFile, stem, object : DownloadListener<String> {

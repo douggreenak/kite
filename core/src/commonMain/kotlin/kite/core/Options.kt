@@ -71,14 +71,14 @@ enum class Capture(val title: String, val note: String) {
 data class CardFile(val id: String, val name: String, val date: String, val bytes: Long, val video: Boolean, val seconds: Int = 0)
 
 fun interface FilesReply { fun reply(files: List<CardFile>, error: String?) }
-fun interface Progress { fun at(fraction: Double) }
+fun interface PartDone { fun at(fraction: Double) }
 
 /** The memory card in the aircraft. The live picture stops while it is open, so only open it after landing. Files are written to the paths given. */
 interface Gallery {
     fun open(reply: FilesReply)
     fun thumbnail(file: CardFile, path: String, done: Done)
     fun preview(file: CardFile, path: String, done: Done)
-    fun download(file: CardFile, path: String, progress: Progress, done: Done)
+    fun download(file: CardFile, path: String, progress: PartDone, done: Done)
     fun cancelDownload()
     fun delete(files: List<CardFile>, done: Done)
     fun close(done: Done)

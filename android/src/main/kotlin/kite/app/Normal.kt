@@ -62,6 +62,13 @@ fun NormalScreen(back: () -> Unit, album: () -> Unit) {
     val t = s.telemetry; val o = s.link.options; val busy = s.missionActive
     val activity = LocalActivity.current
     DisposableEffect(Unit) { val was = activity?.requestedOrientation; activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE; onDispose { activity?.requestedOrientation = was ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED } }
+    // Give the picture the whole screen. A swipe from the edge brings the phone's own bars back for a moment.
+    val view = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(Unit) {
+        val bars = activity?.let { androidx.core.view.WindowCompat.getInsetsController(it.window, view) }; val kind = androidx.core.view.WindowInsetsCompat.Type.systemBars()
+        bars?.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; bars?.hide(kind)
+        onDispose { bars?.show(kind) }
+    }
     BackHandler { back() }
     var mapBig by remember { mutableStateOf(false) }; var ask by remember { mutableStateOf<Ask?>(null) }
     var menu by rememberSaveable { mutableStateOf(false) }; var modes by remember { mutableStateOf(false) }; var pro by rememberSaveable { mutableStateOf(false) }; var picking by remember { mutableStateOf<Setting?>(null) }
@@ -71,7 +78,7 @@ fun NormalScreen(back: () -> Unit, album: () -> Unit) {
     fun fail(what: String) = Done { e -> if (e != null) s.say("$what failed: $e") }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        val small = Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 12.dp, bottom = 12.dp).size(150.dp, 96.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, Color.White.copy(.5f), RoundedCornerShape(10.dp))
+        val small = Modifier.align(Alignment.BottomStart).displayCutoutPadding().navigationBarsPadding().padding(start = 12.dp, bottom = 12.dp).size(150.dp, 96.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, Color.White.copy(.5f), RoundedCornerShape(10.dp))
         if (!mapBig) {
             Camera(Modifier.fillMaxSize(), t, grid = false)
             val zoom = o[Setting.ZOOM]
@@ -93,8 +100,8 @@ fun NormalScreen(back: () -> Unit, album: () -> Unit) {
         Box(small.clickable(onClickLabel = "Swap map and camera") { mapBig = !mapBig })
 
         // Top: status.
-        Column(Modifier.align(Alignment.TopCenter).displayCutoutPadding().statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.fillMaxWidth().background(Shade).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.align(Alignment.TopCenter), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth().background(Shade).statusBarsPadding().displayCutoutPadding().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
                 if (!t.connected) Text(if (Model.simulated) "Starting simulator…" else Drone.status, Modifier.weight(1f), color = Color.White)
                 else {
@@ -123,12 +130,12 @@ fun NormalScreen(back: () -> Unit, album: () -> Unit) {
                 }
             }
             // Bottom, beside the map: where the drone is.
-            Column(Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 174.dp, bottom = 12.dp).background(Shade, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 5.dp)) {
+            Column(Modifier.align(Alignment.BottomStart).displayCutoutPadding().navigationBarsPadding().padding(start = 174.dp, bottom = 12.dp).background(Shade, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 5.dp)) {
                 Text("H ${Fmt.height(t.height)}   D ${t.distanceHome?.let(Fmt::far) ?: "–"}", Modifier.semantics { contentDescription = "Height ${Fmt.height(t.height)}, distance ${t.distanceHome?.let(Fmt::far) ?: "unknown"}" }, color = Color.White, fontWeight = FontWeight.Bold)
                 Text("${Fmt.speed(t.groundSpeed)}   ↕ ${Fmt.speed(abs(t.up))}   camera ${t.gimbalPitch.roundToInt()}°", color = Color(0xFFD5DEE5), fontSize = 12.sp)
             }
             // Right: camera.
-            Column(Modifier.align(Alignment.CenterEnd).displayCutoutPadding().padding(end = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.align(Alignment.CenterEnd).displayCutoutPadding().padding(top = 48.dp, end = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (!t.recording && !t.shooting) SmallButton(s.capture.title, !busy) { modes = true }
                 val filming = s.capture == Capture.VIDEO || t.recording; val going = t.recording || t.shooting; val x = s.shot?.takeIf { it.running }
                 val name = if (going) "Stop" else if (filming) "Record video" else if (s.capture == Capture.QUICKSHOT || s.capture == Capture.PANORAMA) "Set up" else "Take photo"
@@ -136,12 +143,13 @@ fun NormalScreen(back: () -> Unit, album: () -> Unit) {
                     if (s.countdown > 0) Text("${s.countdown}", color = Color.Black, fontSize = 28.sp, fontWeight = FontWeight.Black)
                     else Box(Modifier.size(if (going) 26.dp else 52.dp).background(if (filming || going) Red else Color(0xFFD7DEE4), if (going) RoundedCornerShape(5.dp) else CircleShape))
                 }
-                Text(if (t.recording) Fmt.time(t.recordSeconds.toDouble()) else if (x != null && x.total > 0) "${x.photos} of ${x.total}" else "", Modifier.background(Shade, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp), color = Color.White, fontWeight = FontWeight.Bold)
+                val count = if (t.recording) Fmt.time(t.recordSeconds.toDouble()) else if (x != null && x.total > 0) "${x.photos} of ${x.total}" else null
+                if (count != null) Text(count, Modifier.background(Shade, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp), color = Color.White, fontWeight = FontWeight.Bold)
                 SmallButton("Album", !t.motorsOn && !busy, album)
                 if (Model.simulated) SmallButton("Fn") { Model.pressFn() }
             }
             // Bottom right: exposure.
-            Row(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 100.dp, bottom = 12.dp).background(Shade, RoundedCornerShape(8.dp)).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.align(Alignment.BottomEnd).displayCutoutPadding().navigationBarsPadding().padding(end = 100.dp, bottom = 12.dp).background(Shade, RoundedCornerShape(8.dp)).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 val shown = if (pro) listOf(Setting.EXPOSURE_MODE, Setting.WHITE_BALANCE) + (if (o[Setting.EXPOSURE_MODE]?.value == "MANUAL") listOf(Setting.ISO, Setting.SHUTTER) else listOf(Setting.EXPOSURE_VALUE)) + (if (filming(s)) Setting.VIDEO_SIZE else Setting.PHOTO_FORMAT) else listOf(Setting.EXPOSURE_VALUE, if (filming(s)) Setting.VIDEO_SIZE else Setting.PHOTO_FORMAT)
                 shown.forEach { k -> o[k]?.let { v -> TextButton({ picking = k }, enabled = !busy && !t.recording, contentPadding = PaddingValues(horizontal = 8.dp)) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(SHORT[k] ?: k.title, fontSize = 10.sp, color = Color(0xFFB5C4D0)); Text(v.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold) } } } }
                 if (!filming(s)) Text("${t.photosLeft} left", Modifier.padding(horizontal = 6.dp), color = if (t.cardReady) Color.White else Red, fontSize = 12.sp) else if (t.videoLeft > 0) Text("${Fmt.time(t.videoLeft.toDouble())} left", Modifier.padding(horizontal = 6.dp), color = Color.White, fontSize = 12.sp)
@@ -157,7 +165,7 @@ fun NormalScreen(back: () -> Unit, album: () -> Unit) {
 }
 
 private fun filming(s: KiteSession) = s.capture == Capture.VIDEO || s.capture == Capture.QUICKSHOT || s.telemetry.recording
-private val SHORT = mapOf(Setting.EXPOSURE_VALUE to "EV", Setting.WHITE_BALANCE to "WB", Setting.VIDEO_SIZE to "Video", Setting.PHOTO_FORMAT to "Photo")
+private val SHORT = mapOf(Setting.EXPOSURE_VALUE to "EV", Setting.WHITE_BALANCE to "WB", Setting.VIDEO_SIZE to "Quality", Setting.PHOTO_FORMAT to "Format")
 
 internal fun warning(s: KiteSession, t: Telemetry): String? = when {
     !t.connected -> null; s.stale -> "Signal lost. These numbers are old."; t.warnings.isNotEmpty() -> t.warnings[0]; t.windWarning -> "Strong wind."

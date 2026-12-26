@@ -24,13 +24,14 @@ class FlightUiTest {
     private fun starts(t: String, sec: Long) { if (d.wait(Until.findObject(By.textStartsWith(t)), sec * 1000) == null) { shot("missing-${t.filter(Char::isLetterOrDigit)}"); d.dumpWindowHierarchy(File(shots, "missing.xml")); throw AssertionError("Nothing starts with \"$t\"") } }
 
     @Before fun open() {
+        d.executeShellCommand("settings put secure immersive_mode_confirmations confirmed") // Android's own one-time hint about full screen
         // Do not press Home first: Android can handle it after the launch and cover the app.
         val c = inst.targetContext
         c.startActivity(c.packageManager.getLaunchIntentForPackage(c.packageName)!!.addFlags(0x10008000)); find("Normal flying")
         if (mapping) { tap("Mapping and missions"); find("SIMULATOR") }
     }
     @get:Rule val name = TestName()
-    private val mapping get() = !name.methodName.startsWith("n_")
+    private val mapping get() = !name.methodName.startsWith("a1_")
     private fun desc(t: String, sec: Long = 10): UiObject2 = d.wait(Until.findObject(By.desc(t)), sec * 1000) ?: run { shot("missing-${t.filter(Char::isLetterOrDigit)}"); throw AssertionError("Could not find \"$t\"") }
     private fun scrollTo(t: String) { for (i in 0..8) { if (d.findObject(By.text(t)) != null) return; val w = d.displayWidth; val h = d.displayHeight; d.swipe(w / 2, h * 80 / 100, w / 2, h * 45 / 100, 25); Thread.sleep(300) }; find(t, 2) }
 
@@ -54,7 +55,7 @@ class FlightUiTest {
 
     @Test fun c_waypoints() {
         tap("Plan"); tap("Waypoint route"); Thread.sleep(3000)
-        for ((x, y) in listOf(30 to 15, 60 to 20, 55 to 35)) { d.click(d.displayWidth * x / 100, d.displayHeight * y / 100); Thread.sleep(700) }
+        listOf(30 to 15, 60 to 20, 55 to 35).forEachIndexed { i, (x, y) -> d.click(d.displayWidth * x / 100, d.displayHeight * y / 100); find("Point ${i + 1} of ${i + 1}"); Thread.sleep(700) }
         find("Point 3 of 3"); shot("10-waypoints"); tap("Undo"); Thread.sleep(1000)
         // Setting this again drops UiAutomator's saved copy of the screen, which can be out of date.
         inst.uiAutomation.serviceInfo = inst.uiAutomation.serviceInfo; starts("2 points", 5)
@@ -66,7 +67,7 @@ class FlightUiTest {
     }
 
     /** Normal flying: photos, video, a QuickShot stopped by Fn, a panorama, settings, then the album. */
-    @Test fun n_normalFlying() {
+    @Test fun a1_normalFlying() {
         shot("20-home"); tap("Normal flying"); find("SIMULATOR"); shot("21-normal"); tap("Take off"); d.findObjects(By.text("Take off")).last().click(); find("Land", 15); d.wait(Until.findObject(By.text("Normal")), 10_000)
         assertNull("no STOP while flying by hand", d.findObject(By.text("STOP")))
         desc("Take photo").click(); find("Photo taken."); shot("22-photo")
