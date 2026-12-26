@@ -10,7 +10,7 @@ android {
         applicationId = "com.bethelfairbanks.kite"
         minSdk = 26
         targetSdk = 34 // the newest Android that DJI's final V4 SDK was adapted for
-        versionCode = 3
+        versionCode = 4
         versionName = "1.0.0"
     }
     // Release builds are signed only where the key is available. See docs/development.md.

@@ -86,6 +86,10 @@ Installers include that folder. Every download has a fixed checksum in `get-engi
 
 1. Update the version in `android/build.gradle.kts` (raise `versionCode` too), `desktop/build.gradle.kts` and `ios/project.yml`.
 2. Update `docs/release-notes.md`.
-3. Push a tag: `git tag v1.0.0-beta.2 && git push origin v1.0.0-beta.2`.
+3. Push a tag: `git tag v1.0.1 && git push origin v1.0.1`.
 
-GitHub builds, checks and publishes every installer. A tag containing a dash is marked as a pre-release. The Android signing key is in the repository's secrets. Without the same key, phones cannot update an installed copy.
+GitHub builds, checks and publishes every installer. A tag containing a dash is marked as a pre-release.
+
+To publish the Android app that flies a real drone, `Kite-Android.apk`, save your DJI key once as a repository secret: `gh secret set DJI_KEY_ANDROID`. Later releases then include it.
+
+The Android signing key is in the repository's secrets. Without the same key, phones cannot update an installed copy.

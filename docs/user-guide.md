@@ -2,6 +2,8 @@
 
 - [From flight to 3D model](#from-flight-to-3d-model)
 - [Normal flying](#normal-flying)
+- [Airspace](#airspace)
+- [Album, panoramas and videos](#album-panoramas-and-videos)
 - [Map an area](#map-an-area)
 - [Fly a waypoint route](#fly-a-waypoint-route)
 - [During a flight](#during-a-flight)
@@ -10,6 +12,7 @@
 - [DJI mode and Other photos mode](#dji-mode-and-other-photos-mode)
 - [Build a 3D model](#build-a-3d-model)
 - [Make a Gaussian splat](#make-a-gaussian-splat)
+- [Join a panorama](#join-a-panorama)
 - [View and measure](#view-and-measure)
 - [Problems and answers](#problems-and-answers)
 
@@ -54,27 +57,53 @@ Kite opens with two choices. **Normal flying** is for flying and filming by hand
 
 In the demo, use **Up** and **Down** on the screen to climb first. The simulator has no sticks.
 
-Panorama photos are saved separately. Join them on a computer.
+After a panorama, land and open **Album** to join its photos into one picture.
 
 **Settings**
 
 | Page | What is there |
 |---|---|
-| Safety | Height, distance and return limits, beginner mode, low battery warning, lights, compass and motion sensor calibration |
+| Safety | Airspace, height, distance and return limits, beginner mode, low battery warning, lights, compass and motion sensor calibration |
 | Control | Fn button, stick mode, camera tilt speed and range, camera calibration, pairing the controller |
-| Camera | Video size, photo format and shape, subtitles, anti-flicker, grid, formatting the card |
-| Signal | Radio band and channel. Live streaming on Android |
+| Camera | Video size, photo format and shape, subtitles, anti-flicker, grid, histogram, saving the live picture, formatting the card |
+| Signal | Radio band and channel, live streaming |
 | About | Firmware version, serial numbers, and battery charge, voltage and temperature |
 
 Kite only shows the settings your drone reports. You can raise the height limit above 400 ft (120 m) for normal flying where the law allows it. Missions always stay below that.
 
-**Album:** land first, then open it to see the photos and videos on the drone. Save them to the phone or delete them. To play a video, save it first.
+**Histogram:** bars showing how bright the picture is. Bars piled up at either end, shown in amber, mean lost detail in the shadows or the sky.
+
+**Save the live picture while recording** keeps a small copy of each video on your phone. You can share it before copying the full one from the drone.
 
 **Find my drone:** shows where Kite last had contact, even after you close the app. If the drone is still connected, you can turn on its lights.
 
-**Live streaming (Android):** in **Signal**, enter the address and stream key from your streaming service. Kite does not save the key.
+**Live streaming:** in **Signal**, enter the address with your stream key on the end, from your streaming service. Kite does not save the key. The stream has no sound, because the drone has no microphone.
 
 Use DJI Fly for firmware updates and to activate a new drone. DJI does not let other apps do either.
+
+## Airspace
+
+Kite shows the FAA's airspace on its maps and tells you about it before you take off or start a mission.
+
+| Colour | Meaning |
+|---|---|
+| Red | You need special permission, for example in a temporary flight restriction |
+| Blue | Controlled airspace. You need an FAA authorization, which an approved LAANC app often gives in seconds. The numbers are the FAA's height limits |
+| Yellow | Take care, for example near a military training area |
+
+To start a mission in a red area, tick **I have permission to fly here**. Kite never stops you flying by hand.
+
+**Check with an FAA-approved app too, such as B4UFLY.** Kite needs the internet to get the zones and covers the United States only. It does not know about parks, local rules or DJI's own no-fly zones. A restriction can also start after Kite last checked.
+
+## Album, panoramas and videos
+
+Land first, then open **Album** to see what is on the drone. You can play a video, save things to the phone or delete them.
+
+- **Panoramas:** after one finishes, the album offers **Join into one picture**. For an older one, tick its photos and choose **Join panorama**. A sphere becomes a 360° picture that Facebook and Google Photos let you look around in
+- **Trim or join videos on Android:** open a video under **On this phone** and drag the ends of the bar. **Add another video** puts one after it
+- **Trim or join videos on iPhone:** choose **Edit videos** in the album, then pick videos from Photos
+
+Trimming keeps full quality and never changes the original. On Android a clip can start up to a second or so early. Videos can be joined only if they were filmed at the same size.
 
 ## Map an area
 
@@ -222,6 +251,14 @@ JPEG, PNG and TIFF photos all work. iPhone HEIC photos work on a Mac. On Windows
 
 The saved PLY file opens in other splat software, such as SuperSplat.
 
+## Join a panorama
+
+1. Choose **Panorama** on the left.
+2. Choose all the photos of one panorama, or its folder. You can also drop them in the window. DJI Fly keeps each panorama in its own folder on the card, inside `DCIM/PANORAMA`.
+3. Choose **Save a copy…** when it is ready.
+
+A sphere becomes a 360° picture. The drone cannot look straight up, so Splatter fills in the top of the sky from the sky around it.
+
 ## View and measure
 
 ![A finished model in the viewer](images/desktop-model.jpg)
@@ -252,4 +289,4 @@ You can save copies for other software:
 
 ## Privacy
 
-Kite and Splatter have no accounts, adverts or tracking. Photos, plans and flights stay on your devices unless you share them or use an engine on another computer. Map and ground-height providers see which places you look at. The version with DJI's library contacts DJI to check its key.
+Kite and Splatter have no accounts, adverts or tracking. Photos, plans and flights stay on your devices unless you share them or use an engine on another computer. Map, ground-height and airspace providers see which places you look at or plan to fly. In the United States those are USGS, OpenFreeMap and the FAA. Live streams go only to the address you enter. The version with DJI's library contacts DJI to check its key.

@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: building. Android and iPhone apps work with a simulated drone. Nothing has flown on a real Mini 2 yet, so every M0 hardware test is still open.
+Status: version 1.0. Everything below is built except what needs a real Mini 2 or what DJI does not let other apps do. Nothing has flown on a real drone yet, so every M0 hardware test and both field tests are still open.
 
 The goal is Kite, an app for Android and iPhone that replaces DJI Fly for the DJI Mini 2, adds waypoints and 3D terrain mapping, and hands photos to a desktop companion that builds the 3D model.
 

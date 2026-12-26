@@ -11,12 +11,13 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v4
-      - env: { KEY: "${{ secrets.ANDROID_KEYSTORE }}", KITE_KEYSTORE_PASS: "${{ secrets.ANDROID_KEYSTORE_PASS }}" }
+      - env: { KEY: "${{ secrets.ANDROID_KEYSTORE }}", KITE_KEYSTORE_PASS: "${{ secrets.ANDROID_KEYSTORE_PASS }}", DJI_KEY_ANDROID: "${{ secrets.DJI_KEY_ANDROID }}" }
         run: |
           export KITE_KEYSTORE="$RUNNER_TEMP/kite.jks"; printf %s "$KEY" | base64 -d > "$KITE_KEYSTORE"
           # The library server sometimes refuses GitHub for a minute.
-          for i in 1 2 3; do ./gradlew :android:assembleDemoRelease --console=plain && break; [ $i = 3 ] && exit 1; sleep 60; done
-          rm "$KITE_KEYSTORE"; mkdir out; cp android/build/outputs/apk/demo/release/*.apk out/Kite-Demo-Android.apk
+          # The app that flies a real drone needs a DJI key, so it is only published once the DJI_KEY_ANDROID secret exists.
+          for i in 1 2 3; do ./gradlew :android:assembleDemoRelease ${DJI_KEY_ANDROID:+:android:assembleDjiRelease} --console=plain && break; [ $i = 3 ] && exit 1; sleep 60; done
+          rm "$KITE_KEYSTORE"; mkdir out; [ -z "$DJI_KEY_ANDROID" ] || cp android/build/outputs/apk/dji/release/*.apk out/Kite-Android.apk; cp android/build/outputs/apk/demo/release/*.apk out/Kite-Demo-Android.apk
           "$(ls -d $ANDROID_HOME/build-tools/* | tail -1)/apksigner" verify --print-certs out/Kite-Demo-Android.apk
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -66,6 +67,6 @@ jobs:
         with: { path: files, merge-multiple: true }
       - env: { GH_TOKEN: "${{ github.token }}", TAG: "${{ github.ref_name }}" }
         run: |
-          cd files; sha256sum * > SHA256SUMS.txt; cat SHA256SUMS.txt; test "$(ls | wc -l)" = 6
+          cd files; sha256sum * > SHA256SUMS.txt; cat SHA256SUMS.txt; n=$(ls | wc -l); [ -f Kite-Android.apk ] && n=$((n - 1)); test $n = 6
           PRE=; case "$TAG" in *-*) PRE=--prerelease ;; esac
           gh release create "$TAG" * --title "Kite and Splatter ${TAG#v}" --notes-file ../docs/release-notes.md --verify-tag $PRE
