@@ -303,7 +303,6 @@ struct FlightMenu: View {
         let s = model.session!, t = s.telemetry, now = Page.entries[page]
         NavigationStack {
             Form {
-                Picker("Page", selection: $page) { ForEach(Page.entries.indices, id: \.self) { Text(Page.entries[$0].title).tag($0) } }.pickerStyle(.segmented)
                 if let m = s.message, Clock.now() - s.messageAt < 6000 { Text(m).bold().foregroundStyle(Color.sun) }
                 if now == .safety { Section("Airspace here") { if let p = t.position { AirNotes(route: [p], height: s.limits.maxHeight) } else { Text("Waiting for GPS.") }; Toggle("Show airspace on the map", isOn: $air) }; LimitSettings(); Button("Set home to where the drone is") { s.link.setHomeHere(done: Reply { s.say(text: $0.map { "Setting home failed: \($0)" } ?? "Home is now where the drone is.") }) }.disabled(!t.gpsGood) }
                 if now == .control { FnSettings(); Button("Camera down or level") { s.link.setGimbal(pitch: t.gimbalPitch < -45 ? 0 : -90, seconds: 1) } }
@@ -315,7 +314,11 @@ struct FlightMenu: View {
                     LabeledContent("Battery", value: "\(t.battery)%, \(String(format: "%.1f", t.volts)) V, \(Int(t.batteryTemp.rounded())) °C")
                     Text("Use DJI Fly to update firmware or activate a new drone. DJI does not let other apps do it.").foregroundStyle(.secondary)
                 }
-            }.navigationTitle("Flight settings").navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: close) } }
+            }.navigationTitle("Flight settings").navigationBarTitleDisplayMode(.inline).toolbar {
+                // In the title bar, so changing pages never needs scrolling back up.
+                ToolbarItem(placement: .principal) { Picker("Page", selection: $page) { ForEach(Page.entries.indices, id: \.self) { Text(Page.entries[$0].title).tag($0) } }.pickerStyle(.segmented).frame(minWidth: 480) }
+                ToolbarItem(placement: .confirmationAction) { Button("Done", action: close) }
+            }
         }
         .onAppear { s.link.readOptions() }
         .onChange(of: keepLive) { if keepLive { Task { if await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .denied { s.say(text: "Let Kite add to Photos in the iPhone's Settings to use this.") } } } }

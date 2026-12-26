@@ -106,7 +106,7 @@ fun AlbumScreen(back: () -> Unit) {
                         Checkbox(f in picked, { if (it) picked += f else picked -= f }, Modifier.align(Alignment.TopEnd).semantics { contentDescription = "Select ${f.name}" }) } } }
             } else {
                 if (saved.isEmpty()) Text("Photos and videos you save from the drone appear here and in the phone's gallery.", Modifier.padding(20.dp))
-                LazyVerticalGrid(GridCells.Adaptive(110.dp), Modifier.weight(1f)) { items(saved) { f ->
+                LazyVerticalGrid(GridCells.Adaptive(110.dp), Modifier.weight(1f)) { items(saved, { it.uri.toString() }) { f ->
                     var b by remember(f) { mutableStateOf<ImageBitmap?>(null) }; LaunchedEffect(f) { b = withContext(Dispatchers.IO) { Phone.picture(c, f)?.asImageBitmap() } }
                     Box(Modifier.padding(2.dp).aspectRatio(1f).background(Color(0xFF243442)).clickable(onClickLabel = "Open") { if (f.video) watch = f else try { c.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(f.uri, if (f.video) "video/*" else "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) } catch (e: Exception) { note = "No app on this phone can open it." } }.semantics { contentDescription = f.name }) {
                         b?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }; if (f.video) Text("▶", Modifier.align(Alignment.Center), color = Color.White, fontSize = 28.sp) } } }

@@ -97,6 +97,7 @@ class FlightUiTest {
         tap("Video"); tap("Panorama"); starts("Start wide", 5).click(); find("STOP", 15); gone("STOP", 180)
         tap("Land"); d.findObjects(By.text("Land")).last().click(); find("Take off", 60)
         tap("Album"); find("Your last panorama, 9 photos", 20); shot("35-album-panorama"); tap("Join into one picture"); starts("Your panorama is saved", 180); Thread.sleep(2500); shot("36-panorama-joined")
+        refresh() // the new panorama has just moved the video along
         look(By.descStartsWith("LIVE_"), "live copy", 10).click(); find("Save as a new video"); Thread.sleep(2500); shot("37-video"); tap("Play"); Thread.sleep(1500)
         val r = desc("Part to keep").visibleBounds; d.swipe(r.left + 30, r.centerY(), r.centerX(), r.centerY(), 40); Thread.sleep(800); shot("38-video-trimmed"); tap("Save as a new video"); starts("Your new video is saved", 30); look(By.descStartsWith("EDIT_"), "trimmed video", 10); shot("39-phone-album")
     }

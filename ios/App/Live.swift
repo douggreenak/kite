@@ -134,20 +134,27 @@ enum Phone {
         stop(); state = "Connecting"
         work = Task {
             let c = RTMPConnection(), s = RTMPStream(connection: c)
+            // Silence goes with the picture: the drone has no microphone, and most services want sound.
+            let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!, quiet = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1024)!; quiet.frameLength = 1024
+            // The library tells the service what is in the stream as it starts, so it must have seen a picture and sound by then.
+            var last: CVPixelBuffer?
+            for _ in 0..<50 where last == nil && !Task.isCancelled { last = await LiveFrame.now(640); if last == nil { try? await Task.sleep(for: .milliseconds(200)) } }
+            if Task.isCancelled { return }
+            guard let first = last.flatMap(Self.sample) else { state = nil; work = nil; say("There is no camera picture to stream yet."); return }
             do {
                 try await s.setVideoSettings(VideoCodecSettings(videoSize: CGSize(width: 1280, height: 720), bitRate: 3_000_000, profileLevel: kVTProfileLevel_H264_Main_AutoLevel as String, scalingMode: .letterbox, maxKeyFrameIntervalDuration: 2))
+                await s.append(first); await s.append(quiet, when: AVAudioTime(hostTime: mach_absolute_time()))
                 _ = try await c.connect(server); _ = try await s.publish(key)
             } catch { try? await c.close(); if !Task.isCancelled { state = nil; work = nil; say("The live stream could not start. Check the address and the internet connection.") }; return }
             if Task.isCancelled { try? await c.close(); return }
-            state = "Live"
-            // The drone has no microphone, and most services want sound, so silence goes with the picture.
-            let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!, quiet = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1024)!; quiet.frameLength = 1024
-            let began = mach_absolute_time(); var sent = 0, last: CVPixelBuffer?
+            // Services drop a stream that starts with sound alone, so sound waits until a picture has really gone out.
+            let began = mach_absolute_time(), before = await s.info.byteCount; var sent = 0, showing = false
             while !Task.isCancelled {
                 guard await c.connected else { state = nil; work = nil; say("The live stream stopped. The connection was lost."); break }
                 if let b = await LiveFrame.now(640) { last = b }
                 if let last, let x = Self.sample(last) { await s.append(x) }
-                while Double(sent * 1024) / 44_100 < AVAudioTime.seconds(forHostTime: mach_absolute_time() - began) { await s.append(quiet, when: AVAudioTime(hostTime: began + AVAudioTime.hostTime(forSeconds: Double(sent * 1024) / 44_100))); sent += 1 }
+                if !showing, await s.info.byteCount > before + 2000 { showing = true; state = "Live" }
+                while showing, Double(sent * 1024) / 44_100 < AVAudioTime.seconds(forHostTime: mach_absolute_time() - began) { await s.append(quiet, when: AVAudioTime(hostTime: began + AVAudioTime.hostTime(forSeconds: Double(sent * 1024) / 44_100))); sent += 1 }
                 try? await Task.sleep(for: .milliseconds(30))
             }
             _ = try? await s.close(); try? await c.close()

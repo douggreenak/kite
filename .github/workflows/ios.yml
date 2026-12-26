@@ -36,8 +36,11 @@ jobs:
         run: |
           D=$(xcrun simctl list devices available -j | jq -r '[.devices|to_entries[]|select(.key|contains("iOS"))|.value[]|select(.name|startswith("iPhone"))][-1].udid')
           cd ios && set -o pipefail && xcodebuild test -project Kite.xcodeproj -scheme KiteDemo -destination "id=$D" -retry-tests-on-failure -test-iterations 2 -resultBundlePath ../r.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E 'error:|warning: .*ios/|Test Case|\*\* |failed' 
+      - name: What the streaming server saw
+        if: always()
+        run: tail -40 stream/server.log
       - name: Check that the server received pictures and sound
-        run: cat stream/server.log | tail -20; ls -lR stream/got; grep -q "H264" stream/server.log && [ $(find stream/got -name '*.mp4' -size +100k | wc -l) -gt 0 ]
+        run: ls -lR stream/got; grep -q "H264" stream/server.log && [ $(find stream/got -name '*.mp4' -size +100k | wc -l) -gt 0 ]
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: iphone-stream, path: stream/got, if-no-files-found: ignore }
