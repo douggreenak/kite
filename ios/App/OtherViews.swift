@@ -3,15 +3,17 @@ import SwiftUI
 
 struct FlightsView: View {
     @EnvironmentObject var model: Model
+    var back: (() -> Void)?
     @State private var remove: URL?
     static func date(_ u: URL) -> String { Double(u.lastPathComponent.filter(\.isNumber)).map { Date(timeIntervalSince1970: $0 / 1000).formatted(date: .abbreviated, time: .standard) } ?? u.lastPathComponent }
     var body: some View {
         NavigationStack {
             List {
                 if model.logs.isEmpty { Text("Each flight is saved here after landing. Nothing is uploaded.").foregroundStyle(.secondary) }
+                if !model.logs.isEmpty { Text(model.totals).foregroundStyle(.secondary) }
                 ForEach(model.logs, id: \.self) { u in NavigationLink(Self.date(u), value: u).swipeActions { Button("Delete") { remove = u }.tint(.red) } }
-            }.navigationTitle("Flights").navigationDestination(for: URL.self) { FlightView(url: $0) }
-        }.alert("Delete this flight?", isPresented: Binding(get: { remove != nil }, set: { if !$0 { remove = nil } })) { Button("Delete", role: .destructive) { if let r = remove { model.delete(log: r) } }; Button("Cancel", role: .cancel) {} } message: { Text("This cannot be undone.") }
+            }.navigationTitle(back == nil ? "Flights" : "Flight records").toolbar { if let back { ToolbarItem(placement: .cancellationAction) { Button("Back", action: back) } } }.navigationDestination(for: URL.self) { FlightView(url: $0) }
+        }.onAppear { model.addUp() }.alert("Delete this flight?", isPresented: Binding(get: { remove != nil }, set: { if !$0 { remove = nil } })) { Button("Delete", role: .destructive) { if let r = remove { model.delete(log: r) } }; Button("Cancel", role: .cancel) {} } message: { Text("This cannot be undone.") }
     }
 }
 
@@ -42,27 +44,43 @@ struct FlightView: View {
 
 struct SettingsView: View {
     @EnvironmentObject var model: Model
+    var back: (() -> Void)?
     @EnvironmentObject var drone: Drone
     var body: some View {
-        let l = model.session.limits
         NavigationStack {
             Form {
                 Section("Drone") {
                     Text(drone.status)
                     if Drone.isReal { Toggle("Use the simulator instead of a real drone", isOn: Binding(get: { model.simulated }, set: { model.use(simulator: $0) })).disabled(model.inAir) }
                 }
+                LimitSettings()
+                FnSettings()
+                Section { Toggle("Metric units", isOn: $model.metric) } footer: { Text("Kite \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""). Not affiliated with DJI. Ground height comes from USGS and maps from Apple, which see the area you look at.") }
+            }.navigationTitle("Settings").toolbar { if let back { ToolbarItem(placement: .cancellationAction) { Button("Back", action: back) } } }
+        }
+    }
+}
+
+/// Shared by both ways of flying.
+struct LimitSettings: View {
+    @EnvironmentObject var model: Model
+    var body: some View {
+        let l = model.session.limits
                 Section { 
-                    Slide("Maximum height", l.maxHeight, 20...120, 5, model.height) { model.setLimits(height: $0) }
-                    Slide("Maximum distance", l.maxDistance, 50...2000, 50, model.far) { model.setLimits(distance: $0) }
-                    Slide("Return home height", l.returnHeight, 20...120, 5, model.height) { model.setLimits(back: $0) }
+                    Slide("Maximum height", l.maxHeight, 20...500, 5, model.height) { model.setLimits(height: $0) }
+                    Slide("Maximum distance", l.maxDistance, 50...8000, 50, model.far) { model.setLimits(distance: $0) }
+                    Slide("Return home height", l.returnHeight, 20...300, 5, model.height) { model.setLimits(back: $0) }
                     Slide("Missions turn back at", Double(l.missionReserve), 20...60, 5, { "\(Int($0))% battery" }) { model.setLimits(reserve: $0) }
                     Picker("If the signal is lost", selection: Binding(get: { l.linkLoss }, set: { model.setLimits(loss: $0) })) { ForEach(LinkLossAction.entries, id: \.self) { Text($0 == .hover ? "Hover" : $0 == .land ? "Land" : "Return home").tag($0) } }
-                } header: { Text("Flight limits") } footer: { Text("Set the return height above every tree and building nearby. The Mini 2 cannot see obstacles.") }
+                } header: { Text("Flight limits") } footer: { Text("Set the return height above every tree and building nearby. The Mini 2 cannot see obstacles." + (l.maxHeight > 121 ? " Most countries, including the United States, only allow 400 ft (120 m) above the ground without permission. Missions stay below that." : "")) }
+    }
+}
+
+struct FnSettings: View {
+    @EnvironmentObject var model: Model
+    var body: some View {
                 Section {
                     Picker("When flying by hand", selection: $model.fnAction) { ForEach(FnAction.entries, id: \.self) { Text($0 == .cameraTilt ? "Camera down or level" : $0 == .photo ? "Take a photo" : $0 == .video ? "Start or stop video" : "Nothing").tag($0) } }
                 } header: { Text("Fn button on the controller") } footer: { Text("Fn always stops the drone during a mission, takeoff, landing or return home. One press is enough.") }
-                Section { Toggle("Metric units", isOn: $model.metric) } footer: { Text("Kite \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""). Not affiliated with DJI. Ground height comes from USGS and maps from Apple, which see the area you look at.") }
-            }.navigationTitle("Settings")
-        }
     }
 }

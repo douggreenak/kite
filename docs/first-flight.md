@@ -24,6 +24,16 @@ Use a large open field in calm weather, with propeller guards if you have them. 
 - [ ] Repeat with the sticks after each stop. They must fly the drone as normal
 - [ ] Land with Kite
 
+## Normal flying
+
+- [ ] In **Normal flying**, every page of the settings opens and the values look right
+- [ ] Changing ISO, shutter speed and video size changes them on the drone
+- [ ] Tap the picture. The brightness changes to suit that spot
+- [ ] After landing, the album lists the card's photos. Save one photo and one video, and check that both open
+- [ ] The camera picture comes back after closing the album
+- [ ] At 15 m or higher with clear space all round, run a **Dronie** at the shortest distance. **Press Fn halfway.** The drone stops and filming ends
+- [ ] Let one Dronie finish, then one wide panorama. Count the photos
+
 ## Taking over (most important)
 
 Plan a route with two points about 30 m apart, 15 m high, at the slowest speed.

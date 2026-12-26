@@ -13,6 +13,9 @@ object Drone {
     fun permissions(): Array<String> = emptyArray()
     fun start(context: Context) = Unit
     fun real(): DroneLink? = null
+    val streaming: String? get() = null
+    fun stream(url: String, say: (String) -> Unit) = say("The demo has no real camera to stream.")
+    fun stopStream() = Unit
     val status: String get() = "Demo build: simulated drone only."
 }
 

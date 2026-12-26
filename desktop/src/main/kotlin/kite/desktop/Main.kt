@@ -29,11 +29,11 @@ object App {
     private var metricNow by mutableStateOf(prefs.getBoolean("metric", false))
     var metric: Boolean get() = metricNow; set(v) { metricNow = v; prefs.putBoolean("metric", v) }
     private var addressNow by mutableStateOf(prefs.get("node", ""))
-    /** Another computer's NodeODM, or blank to use Docker here. */
+    /** Another computer's NodeODM, or blank to use the engine inside this app. */
     var address: String get() = addressNow; set(v) { addressNow = v; prefs.put("node", v) }
     val builds = mutableStateMapOf<File, Build>()
 
-    fun node(j: Job? = null) = Node(j?.node ?: address.ifBlank { Docker.ADDRESS })
+    fun node(j: Job) = Node(j.node)
     /** Reads, changes and saves together so two tasks cannot undo each other's changes. */
     @Synchronized fun change(dir: File, f: (Project) -> Project) { val p = library.load(dir) ?: return; library.save(dir, f(p)); changed++ }
     fun save(m: Mission) { library.save(m); changed++ }
@@ -57,16 +57,29 @@ class Build(val dir: File) {
         running = false; if (error == null) App.builds.remove(dir)
     }
     fun start(q: Quality, photos: List<File>) = work {
-        if (App.address.isBlank()) Docker.start { step = it }
-        val at = App.address.ifBlank { Docker.ADDRESS }
+        if (App.address.isBlank()) { val names = photos.map { it.name }; App.change(dir) { it.copy(job = Job(Here.NODE, "", q, names)) }; here(q, names); return@work }
+        val at = App.address
         step = "Sending photos…"; part = 0f
         val id = Node(at).start(dir.name, photos, q, { part = it.toFloat() / photos.size; step = "Sending photos: $it of ${photos.size}" }) { stop }
         val j = Job(at, id, q); App.change(dir) { it.copy(job = j) }; watch(j)
     }
     fun follow(j: Job) = work {
-        // After a restart the engine may be asleep. Its data survives.
-        if (j.node == Docker.ADDRESS) Docker.start { step = it }
-        watch(j)
+        if (j.node == Here.NODE) here(j.quality, j.photos) else watch(j)
+    }
+    /** True while this app does the work itself, so it must stay open. */
+    var local by mutableStateOf(false); private set
+
+    /** Builds the map and model inside this app. */
+    private fun here(q: Quality, names: List<String>) { local = true; val work = File(dir, "model-work")
+        val (find, detail) = when (q) { Quality.PREVIEW -> "low" to "low"; Quality.TERRAIN -> "medium" to "medium"; Quality.HIGH -> "high" to "high" }
+        try {
+            val out = engine(work, names, true, find, detail) { f, t -> part = f; step = "Building: $t" }
+            step = "Saving the results…"; part = null; Results.keep(out, File(dir, "results")); App.change(dir) { it.copy(built = true) }; Here.wipe(work)
+        } finally { App.change(dir) { it.copy(job = null) }; if (stop) Here.wipe(work) }
+    }
+    private fun engine(work: File, names: List<String>, model: Boolean, find: String, detail: String, say: (Float, String) -> Unit): File {
+        val p = App.library.load(dir) ?: throw EngineError("The project could not be read."); val use = p.photos.filter { it.name in names }.ifEmpty { names.map { Photo(it) } }; val t0 = System.nanoTime()
+        return Here.run(work, use, File(dir, "photos"), p.mode, model, find, detail, { stop }) { f, t, l -> log = l; val min = ((System.nanoTime() - t0) / 60e9).toInt(); say(f, t + if (min > 0) " ($min min so far)" else "") }
     }
     private fun watch(j: Job) = watch(j, { App.change(dir) { it.copy(job = null) } }) { n ->
         step = "Saving the results…"; part = null; n.fetch(j.id, File(dir, "results")); App.change(dir) { it.copy(job = null, built = true) }
@@ -106,16 +119,18 @@ class Build(val dir: File) {
         val same = s.photos.sorted().joinToString("\n") + (if (q == SplatQuality.PREVIEW) "\nquick" else "\nfull")
         if (!(found.exists() && key.exists() && key.readText() == same)) {
             var j = s.job
-            val here = App.address.ifBlank { Docker.ADDRESS }
-            if ((j?.node ?: here) == Docker.ADDRESS) Docker.start { step = it }
-            if (j == null) {
+            val here = App.address
+            if (j == null && here.isBlank()) { key.delete(); val area = File(work, "engine")
+                val out = engine(area, s.photos, false, if (q == SplatQuality.PREVIEW) "low" else "medium", if (q == SplatQuality.PREVIEW) "low" else "medium") { f, t -> part = f; step = "Step 1 of 3: $t" }
+                keepCameras(out, found, cloud); Here.wipe(area); key.writeText(same)
+            } else { if (j == null) {
                 step = "Sending photos…"; part = 0f
                 val id = Node(here).startCameras(dir.name, s.photos.map { File(dir, "photos/$it") }, q, { part = it.toFloat() / s.photos.size; step = "Sending photos: $it of ${s.photos.size}" }) { stop }
                 j = Job(here, id, Quality.PREVIEW); App.change(dir) { it.copy(splat = s.copy(job = j)) }
             }
             key.delete()
             if (!watch(j, { App.change(dir) { it.copy(splat = s.copy(job = null)) } }) { n -> n.cameras(j.id, found, cloud) }) return
-            key.writeText(same); App.change(dir) { it.copy(splat = s.copy(job = null)) }
+            key.writeText(same); App.change(dir) { it.copy(splat = s.copy(job = null)) } }
         }
         step = "Step 2 of 3: preparing the photos"; part = 0f
         val c = Cameras(found.readText(), cloud); val data = File(work, "data")
@@ -143,7 +158,7 @@ class Build(val dir: File) {
             val t = log.joinToString("\n").lowercase()
             return when {
                 "not enough overlap" in t || "could not process this dataset" in t || "reconstruction" in t && "no " in t -> "The photos could not be matched. This usually means too little overlap, blur, or snow and water with nothing to match."
-                "out of memory" in t || "strange values" in t || "137" in (s.error ?: "") || "killed" in t -> "The computer ran out of memory. Try Quick preview, or give Docker more memory."
+                "out of memory" in t || "strange values" in t || "137" in (s.error ?: "") || "killed" in t -> "The computer ran out of memory. Try Quick preview."
                 else -> "Processing failed. ${s.error ?: ""} Open the details for the engine's log."
             }
         }

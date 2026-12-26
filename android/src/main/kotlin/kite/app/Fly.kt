@@ -39,7 +39,7 @@ fun FlyScreen(wide: Boolean, launch: Mission?, onLaunchDone: () -> Unit) {
 
         Column(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(8.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             StatusBar(s, t)
-            val warn = when { !t.connected -> null; s.stale -> "Signal lost. These numbers are old."; t.warnings.isNotEmpty() -> t.warnings[0]; t.windWarning -> "Strong wind."; t.battery in 1..20 -> "Battery low. Land now."; else -> null }
+            val warn = warning(s, t)
             if (warn != null) Note(warn, MaterialTheme.colorScheme.error, Color.Black)
             s.message?.takeIf { Clock.now() - s.messageAt < 8000 }?.let { Note(it, Panel, Color.White) }
         }
@@ -48,13 +48,15 @@ fun FlyScreen(wide: Boolean, launch: Mission?, onLaunchDone: () -> Unit) {
     }
 
     if (launch != null && !s.missionActive) LaunchSheet(s, launch, onLaunchDone)
-    ask?.let { a -> AlertDialog(onDismissRequest = { ask = null }, title = { Text(a.title) }, text = { Text(a.text) },
-        confirmButton = { Button({ a.go(); ask = null }) { Text(a.button) } }, dismissButton = { TextButton({ ask = null }) { Text("Cancel") } }) }
+    ask?.let { a -> AskBox(a) { ask = null } }
 }
 
-private class Ask(val title: String, val text: String, val button: String, val go: () -> Unit)
+@Composable internal fun AskBox(a: Ask, close: () -> Unit) = AlertDialog(onDismissRequest = close, title = { Text(a.title) }, text = { Text(a.text, Modifier.verticalScroll(rememberScrollState())) },
+    confirmButton = { Button({ a.go(); close() }) { Text(a.button) } }, dismissButton = { TextButton(close) { Text("Cancel") } })
 
-@Composable private fun Note(text: String, back: Color, front: Color) = Text(text, Modifier.background(back, RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = front, fontWeight = FontWeight.Medium)
+internal class Ask(val title: String, val text: String, val button: String, val go: () -> Unit)
+
+@Composable internal fun Note(text: String, back: Color, front: Color) = Text(text, Modifier.background(back, RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = front, fontWeight = FontWeight.Medium)
 
 @Composable
 private fun StatusBar(s: KiteSession, t: Telemetry) {
@@ -71,14 +73,14 @@ private fun StatusBar(s: KiteSession, t: Telemetry) {
     Text("$n ", color = Color(0xFFB5C4D0), fontSize = 13.sp); Text(v, color = if (bad) MaterialTheme.colorScheme.error else Color.White, fontWeight = FontWeight.Bold) }
 
 @Composable
-private fun Camera(modifier: Modifier, t: Telemetry) {
+internal fun Camera(modifier: Modifier, t: Telemetry, grid: Boolean = true) {
     if (!Model.simulated && t.connected) { RealVideo(modifier); return }
     // A plain horizon stands in for video, tilting with the pretend gimbal.
     Canvas(modifier.background(Color(0xFF17303F))) {
         val y = size.height * (0.5f + (t.gimbalPitch / 90 * 0.9).toFloat())
         drawRect(Brush.verticalGradient(listOf(Color(0xFF2F6D92), Color(0xFF9CCBE0)), endY = y.coerceAtLeast(1f)), size = androidx.compose.ui.geometry.Size(size.width, y.coerceAtLeast(0f)))
         drawRect(Brush.verticalGradient(listOf(Color(0xFF5E7F56), Color(0xFF2C4630)), startY = y), topLeft = androidx.compose.ui.geometry.Offset(0f, y.coerceAtLeast(0f)))
-        for (i in 1..2) { drawLine(Color.White.copy(.25f), androidx.compose.ui.geometry.Offset(size.width * i / 3, 0f), androidx.compose.ui.geometry.Offset(size.width * i / 3, size.height)); drawLine(Color.White.copy(.25f), androidx.compose.ui.geometry.Offset(0f, size.height * i / 3), androidx.compose.ui.geometry.Offset(size.width, size.height * i / 3)) }
+        if (grid) for (i in 1..2) { drawLine(Color.White.copy(.25f), androidx.compose.ui.geometry.Offset(size.width * i / 3, 0f), androidx.compose.ui.geometry.Offset(size.width * i / 3, size.height)); drawLine(Color.White.copy(.25f), androidx.compose.ui.geometry.Offset(0f, size.height * i / 3), androidx.compose.ui.geometry.Offset(size.width, size.height * i / 3)) }
     }
 }
 

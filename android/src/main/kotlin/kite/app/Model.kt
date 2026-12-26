@@ -44,12 +44,13 @@ object Model : SessionStore {
 
     fun init(a: Application) {
         app = a
-        metric = prefs.getBoolean("metric", false)
+        metric = prefs.getBoolean("metric", false); grid = prefs.getBoolean("grid", true); centre = prefs.getBoolean("centre", false)
+        lastSeen = prefs.getString("seen", null)?.split(';')?.let { x -> try { GeoPoint(x[0].toDouble(), x[1].toDouble()) to x[2].toLong() } catch (e: Exception) { null } }
         fnAction = FnAction.entries.getOrElse(prefs.getInt("fn", 0)) { FnAction.CAMERA_TILT }
         dir("missions").listFiles()?.sortedByDescending { it.lastModified() }?.forEach { f -> try { missions += Mission.fromJson(f.readText()) } catch (e: Exception) { } }
         refreshLogs()
         use(!Drone.REAL || prefs.getBoolean("simulated", false))
-        main.post(object : Runnable { override fun run() { session?.tick(Clock.now()); frame++; main.postDelayed(this, 100) } })
+        main.post(object : Runnable { override fun run() { session?.tick(Clock.now()); remember(); frame++; main.postDelayed(this, 100) } })
     }
 
     private fun dir(n: String) = File(app.filesDir, n).apply { mkdirs() }
@@ -63,9 +64,29 @@ object Model : SessionStore {
         session = KiteSession(if (simulated) sim else Drone.real()!!, this, simulated).also { it.applyLimits(savedLimits()); it.fnAction = fnAction }
     }
 
+    var grid by mutableStateOf(true); private set
+    var centre by mutableStateOf(false); private set
+    fun showGrid(on: Boolean) { grid = on; prefs.edit().putBoolean("grid", on).apply() }
+    fun showCentre(on: Boolean) { centre = on; prefs.edit().putBoolean("centre", on).apply() }
+
+    /** Where the drone was last heard from, and when. Saved every few seconds so it survives the phone dying. */
+    var lastSeen by mutableStateOf<Pair<GeoPoint, Long>?>(null); private set
+    private var savedAt = 0L
+    private fun remember() {
+        val t = session?.telemetry ?: return; val p = t.position ?: return; val now = Clock.now()
+        if (!t.connected || !t.gpsGood || now - savedAt < 3000 || now - t.updatedAt > 2000) return
+        savedAt = now; lastSeen = p to System.currentTimeMillis(); prefs.edit().putString("seen", "${p.lat};${p.lon};${System.currentTimeMillis()}").apply()
+    }
+
+    /** All flights together. Worked out in the background, because each one has to be read. */
+    var totals by mutableStateOf(""); private set
+    private fun addUp() { val l = logs.toList(); thread { val f = l.mapNotNull { try { FlightLog.fromJson(it.readText()) } catch (e: Exception) { null } }.filter { !it.simulated || simulated }
+        val sec = f.sumOf { it.seconds }; val m = f.sumOf { it.metres }; main.post { totals = "${f.size} flights, ${sec / 3600} h ${sec / 60 % 60} min, ${Fmt.far(m)}" } } }
+
     var fnAction by mutableStateOf(FnAction.CAMERA_TILT); private set
     fun chooseFn(a: FnAction) { fnAction = a; prefs.edit().putInt("fn", a.ordinal).apply(); session?.fnAction = a }
     /** The simulated controller has no buttons, so the screen stands in for them. */
+    fun climb(metres: Double) { if (simulated) sim.nudge(metres) }
     fun pressFn() { if (simulated) sim.buttons?.pressed(RcButton.FUNCTION) }
 
     private fun savedLimits() = Limits(prefs.getInt("maxHeight", 120).toDouble(), prefs.getInt("maxDistance", 500).toDouble(), prefs.getInt("returnHeight", 40).toDouble(),
@@ -94,7 +115,7 @@ object Model : SessionStore {
     }
 
     override fun saveLog(log: FlightLog) { val f = File(dir("flights"), "${log.id}.json"); thread { f.writeText(log.toJson()); main.post { refreshLogs() } } }
-    private fun refreshLogs() { logs.clear(); logs += dir("flights").listFiles()?.sortedByDescending { it.name } ?: emptyList() }
+    private fun refreshLogs() { logs.clear(); logs += dir("flights").listFiles()?.sortedByDescending { it.name } ?: emptyList(); addUp() }
     fun deleteLog(f: File) { f.delete(); refreshLogs() }
 
     fun share(c: Context, name: String, text: String, type: String) {

@@ -1,0 +1,10 @@
+Splatter includes these free programs, unchanged. It runs each one as a separate program.
+
+OpenMVS 2.4.0         AGPL-3.0       https://github.com/cdcseacave/openMVS (full source: tag v2.4.0)
+COLMAP 3.12.5         BSD-3-Clause   https://github.com/colmap/colmap
+Brush 0.3.0           Apache-2.0     https://github.com/ArthurBrussee/brush
+Python 3.12           PSF-2.0        https://www.python.org, built by https://github.com/astral-sh/python-build-standalone
+NumPy                 BSD-3-Clause   https://numpy.org
+Pillow                MIT-CMU        https://python-pillow.org
+
+The full licence texts are in the licenses folder and beside each Python package.

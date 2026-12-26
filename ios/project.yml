@@ -33,6 +33,7 @@ targetTemplates:
         NSLocationWhenInUseUsageDescription: Kite shows where you are relative to the drone.
         DJISDKAppKey: $(DJI_APP_KEY)
         UISupportedExternalAccessoryProtocols: [com.dji.video, com.dji.protocol, com.dji.common]
+        NSPhotoLibraryAddUsageDescription: Kite saves the photos and videos you choose from the drone.
         NSBluetoothAlwaysUsageDescription: DJI's software looks for controllers over Bluetooth.
         NSLocalNetworkUsageDescription: DJI's software looks for drones on the local network.
 targets:

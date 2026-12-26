@@ -83,7 +83,15 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
     val stale: Boolean get() = telemetry.connected && now - telemetry.updatedAt > 2000
     /** Something other than the pilot is flying, or was a moment ago. */
     val automated: Boolean get() = missionActive || halting || telemetry.automatic || now - lastAutomatic < 2000
-    val missionActive: Boolean get() = launching || engine?.state == EngineState.FLYING
+    val missionActive: Boolean get() = launching || engine?.state == EngineState.FLYING || shot?.running == true
+    /** The QuickShot or panorama being flown, or the last one. */
+    var shot: ShotEngine? = null; private set
+    var capture = Capture.PHOTO; private set
+    /** Seconds to wait after the shutter is pressed. */
+    var delay = 0
+    private var shootAt = 0L
+    /** Seconds left before the photo, or 0. */
+    val countdown: Int get() = if (shootAt == 0L) 0 else ((shootAt - now + 999) / 1000).toInt().coerceAtLeast(0)
     val missionPaused: Boolean get() = engine?.state == EngineState.PAUSED
     val track: List<LogSample> get() = samples
 
@@ -106,6 +114,12 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
         if (telemetry.flying) return
         val p = problemsBeforeTakeoff().filter { !it.contains("memory card") }
         if (p.isNotEmpty()) say(p[0]) else { automatic(); link.takeOff(report("Takeoff")) }
+    }
+    /** For indoors or under trees. The Mini 2 then holds still by looking at the ground, and cannot return home. */
+    fun takeOffWithoutGps() {
+        if (telemetry.flying) return
+        if (!telemetry.connected || stale) { say("The aircraft is not connected."); return }
+        automatic(); link.takeOff(report("Takeoff"))
     }
     fun land() { stopMission("Landing."); automatic(); link.land(report("Landing")) }
     fun goHome() { stopMission("Returning home."); automatic(); link.goHome(report("Return home")) }
@@ -142,8 +156,9 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
 
     /** Stops everything automatic and leaves the aircraft hovering under the pilot's sticks. */
     fun stopNow() {
-        launching = false
+        launching = false; shootAt = 0
         engine?.pause("Stopped.")
+        endShot("Stopped.")
         release()
         if (telemetry.automatic || now - lastAutomatic < 2000) cancelUntil = now + 2000
         if (telemetry.automatic) cancel()
@@ -171,7 +186,7 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
         val photos = m.kind == MissionKind.MAPPING || m.waypoints.any { WaypointAction.TAKE_PHOTO in it.actions }
         if (photos && !t.cardReady) return "There is no usable memory card."
         if (!t.flying) { val p = problemsBeforeTakeoff(); if (p.isNotEmpty()) return p[0] }
-        engine = MissionEngine(m, limits, resume ?: MissionProgress())
+        engine = MissionEngine(m, limits, resume ?: MissionProgress()); shot = null
         photoFailures = 0; launching = true; requested = false; stableSince = 0; cancelUntil = 0
         if (photos) link.setVideoMode(false, report("Photo mode"))
         if (!t.flying) link.takeOff { e -> if (e != null) { launching = false; engine = null; say("Takeoff failed: $e") } }
@@ -179,7 +194,68 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
         return null
     }
 
+    /** Null when it is starting, otherwise what is wrong. */
+    fun startShot(p: ShotPlan): String? {
+        val t = telemetry
+        p.problem?.let { return it }
+        if (missionActive) return "The drone is already flying by itself."
+        if (!t.connected || stale) return "The aircraft is not connected."
+        if (!t.flying) return "Take off first."
+        if (t.automatic) return "Wait for the aircraft to finish what it is doing."
+        if (t.sticksMoved) return "Let go of the sticks first."
+        if (!t.gpsGood) return "Waiting for GPS (${t.satellites} satellites)."
+        if (t.battery <= 30) return "Battery is only ${t.battery}%."
+        if (!t.cardReady) return "There is no usable memory card."
+        if (t.recording || t.shooting) return "Stop recording first."
+        val from = p.subject?.let { LocalFrame(it).toLocal(t.position!!) } ?: return "Waiting for GPS."
+        if ((from - p.start).length > 3 && p.panorama == null) return "The drone has moved. Set it up again."
+        if (engine?.state == EngineState.PAUSED) saveProgress()
+        engine = null; shot = ShotEngine(p, limits); launching = true; requested = false; stableSince = 0; cancelUntil = 0; shootAt = 0
+        if (p.panorama != null) link.setPhotoMode(PhotoMode.SINGLE, report("Photo mode"))
+        say("Starting ${p.title}. Press Fn or STOP to stop.")
+        return null
+    }
+
+    private fun endShot(why: String) { shot?.let { x -> if (x.stage == ShotEngine.Stage.READY || x.running) x.stop(why).forEach { if (it == Effect.StopVideo) perform(it) } } }
+
+    /** Chooses what the shutter button does, and puts the camera in the right mode. */
+    fun choose(c: Capture) {
+        val t = telemetry
+        if (missionActive) return
+        if (t.recording || t.shooting) { say("Stop recording first."); return }
+        capture = c; shootAt = 0
+        val r = report("Camera mode")
+        when (c) {
+            Capture.VIDEO -> link.setVideoMode(true, r)
+            Capture.BRACKET -> link.setPhotoMode(PhotoMode.BRACKET, r)
+            Capture.TIMED -> link.setPhotoMode(PhotoMode.TIMED, r)
+            Capture.PHOTO, Capture.PANORAMA -> link.setPhotoMode(PhotoMode.SINGLE, r)
+            Capture.QUICKSHOT -> Unit
+        }
+    }
+
+    /** The round button. QuickShots and panoramas start from their own panel, after a look at the space they need. */
+    fun shutter() {
+        val t = telemetry
+        if (!t.connected || stale || missionActive) return
+        when {
+            t.recording -> link.stopVideo(report("Stop recording"))
+            t.shooting -> link.stopPhotos(report("Stop"))
+            shootAt != 0L -> { shootAt = 0; say("Timer cancelled.") }
+            capture == Capture.VIDEO -> link.startVideo(report("Recording"))
+            delay > 0 -> shootAt = now + delay * 1000L
+            else -> shoot()
+        }
+    }
+    private fun shoot() = link.takePhoto { e -> say(if (e != null) "Photo failed: $e" else if (capture == Capture.TIMED) "Taking photos. Press again to stop." else if (capture == Capture.BRACKET) "Three photos taken." else "Photo taken.") }
+
+    fun change(s: Setting, value: String) {
+        if (s.onGround && telemetry.motorsOn) { say("Land before changing this."); return }
+        link.change(s, value) { e -> if (e != null) say("${s.title} failed: $e") else if (s.kind == OptionKind.ACTION) say("${s.title}: started.") }
+    }
+
     fun pauseMission() {
+        if (shot?.running == true) { stopNow(); return }
         if (launching) { stopNow(); return }
         engine?.pause("Paused."); release(); saveProgress(); say("Paused. You have control.")
     }
@@ -194,8 +270,8 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
     }
 
     private fun stopMission(why: String) {
-        launching = false
-        val e = engine ?: return
+        launching = false; endShot(why)
+        val e = engine ?: run { release(); return }
         if (e.state == EngineState.FLYING || e.state == EngineState.PAUSED) { e.end(why); saveProgress() }
         release()
     }
@@ -240,7 +316,15 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
         // A stop pressed just as takeoff, landing or return home began may have come too early for the aircraft.
         if (now < cancelUntil && t.automatic && now - cancelAt >= 500) cancel()
         record(t)
+        if (shootAt != 0L && now >= shootAt) { shootAt = 0; if (t.connected && !stale) shoot() }
         if (launching) launch(t)
+        val x = shot
+        if (x != null && x.running && controlling) {
+            val r = x.tick(now, t)
+            r.command?.let(link::send)
+            r.effects.forEach(::perform)
+            if (!x.running) { release(); x.reason?.let(::say) }
+        }
         val e = engine
         if (e != null && controlling) {
             val r = e.tick(now, t)
@@ -252,7 +336,7 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
 
     private fun launch(t: Telemetry) {
         if (requested || halting) return
-        if (t.sticksMoved && t.flying) { launching = false; engine?.pause("You took control."); say("You took control."); return }
+        if (t.sticksMoved && t.flying) { launching = false; endShot("You took control."); engine?.pause("You took control."); say("You took control."); return }
         val steady = t.connected && !stale && t.flying && !t.automatic && t.height > 0.8
         if (!steady) { stableSince = 0; return }
         if (stableSince == 0L) stableSince = now
@@ -263,8 +347,8 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
             // The pilot may have pressed stop while this was in flight.
             if (mine != request || !launching) { if (err == null) { halting = true; brake(); handBack() }; return@setControl }
             launching = false
-            if (err != null) { requested = false; engine?.end(err); say("Could not take control: $err") }
-            else { controlling = true; engine?.start(now, telemetry) }
+            if (err != null) { requested = false; engine?.end(err); endShot(err); say("Could not take control: $err") }
+            else { controlling = true; shot?.start(now, telemetry) ?: engine?.start(now, telemetry) }
         }
     }
 

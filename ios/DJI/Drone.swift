@@ -47,6 +47,8 @@ final class DjiLink: NSObject, DroneLink {
     var buttons: ButtonListener?
     private var fnWas = false, pauseWas = false
     private var s = State()
+    private let settings = DjiOptions()
+    private(set) lazy var gallery: Gallery = DjiGallery { [weak self] in self?.craft?.camera }
     /// Plain Swift copy of the readings; Kotlin's version is immutable and has no defaults in Swift.
     fileprivate struct State {
         var connected = false, at: Int64 = 0, model = "", position: GeoPoint?, home: GeoPoint?
@@ -55,6 +57,7 @@ final class DjiLink: NSObject, DroneLink {
         var battery: Int32 = 0, temp = 0.0, signal: Int32 = 0, sticks = false
         var recording = false, seconds: Int32 = 0, video = false, left: Int32 = 0, card = false, warnings: [String] = []
         var flightMode = DJIFlightMode.unknown
+        var shooting = false, videoLeft: Int32 = 0, flightLeft: Int32 = 0, uplink: Int32 = 0, volts = 0.0
     }
 
     var telemetry: Telemetry {
@@ -62,15 +65,18 @@ final class DjiLink: NSObject, DroneLink {
                   north: s.north, east: s.east, up: s.up, heading: s.heading, gimbalPitch: s.gimbal, satellites: s.sats, gpsGood: s.gps,
                   motorsOn: s.motors, flying: s.flying, automatic: s.auto, landingNeedsConfirm: s.confirm, mode: s.mode, windWarning: s.wind,
                   battery: s.battery, batteryTemp: s.temp, signal: s.signal, sticksMoved: s.sticks, recording: s.recording,
-                  recordSeconds: s.seconds, videoMode: s.video, photosLeft: s.left, cardReady: s.card, warnings: s.warnings)
+                  recordSeconds: s.seconds, videoMode: s.video, photosLeft: s.left, cardReady: s.card, warnings: s.warnings,
+                  shooting: s.shooting, videoLeft: s.videoLeft, flightLeft: s.flightLeft, uplink: s.uplink, volts: s.volts)
     }
 
     func attach(_ a: DJIAircraft) {
         craft = a
         a.delegate = self; a.flightController?.delegate = self; a.battery?.delegate = self; a.gimbal?.delegate = self
         a.camera?.delegate = self; a.airLink?.delegate = self; a.remoteController?.delegate = self
+        // The parts of the aircraft wake up at different times, so ask more than once.
+        for wait in [0.5, 4, 10] { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self, weak a] in if let self, let a, self.craft === a { self.settings.read(a) } } }
     }
-    func detach() { craft = nil; s = State() }
+    func detach() { craft = nil; s = State(); settings.clear() }
 
     fileprivate func update(_ change: @escaping (inout State) -> Void) {
         DispatchQueue.main.async { if self.craft != nil { change(&self.s) } }
@@ -146,6 +152,24 @@ final class DjiLink: NSObject, DroneLink {
     }
     func stopVideo(done: Done) { camera(done) { $0.stopRecordVideo(completion: finish(done)) } }
     func lockExposure(locked: Bool, done: Done) { camera(done) { $0.setAELock(locked, withCompletion: finish(done)) } }
+
+    var options: [Setting: SettingState] { settings.values }
+    var info: [Info] { settings.info }
+    func readOptions() { if let a = craft { settings.read(a) } }
+    func change(setting: Setting, value: String, done: Done) { if let a = craft { settings.change(a, setting, value, done) } else { done.done(error: "Not connected.") } }
+    func setPhotoMode(mode: PhotoMode, done: Done) {
+        camera(done) { c in
+            if c.isFlatCameraModeSupported() { c.setFlatMode(mode == .bracket ? .photoAEB : mode == .timed ? .photoInterval : .photoSingle, withCompletion: finish(done)); return }
+            let end = finish(done)
+            c.setMode(.shootPhoto) { e in if e != nil { end(e) } else { c.setShootPhotoMode(mode == .bracket ? .AEB : mode == .timed ? .interval : .single, withCompletion: end) } }
+        }
+    }
+    func stopPhotos(done: Done) { camera(done) { $0.stopShootPhoto(completion: finish(done)) } }
+    /// The camera measures light on a grid 12 wide and 8 high.
+    func meterAt(x: Double, y: Double, done: Done) {
+        camera(done) { c in let end = finish(done)
+            c.setMeteringMode(.spot) { e in if e != nil { end(e) } else { c.setSpotMeteringTargetRowIndex(UInt8(min(7, max(0, y * 8))), columnIndex: UInt8(min(11, max(0, x * 12))), withCompletion: end) } } }
+    }
 }
 
 extension DjiLink: DJIBaseProductDelegate, DJIFlightControllerDelegate, DJIBatteryDelegate, DJIGimbalDelegate, DJICameraDelegate, DJIAirLinkDelegate, DJIRemoteControllerDelegate {
@@ -165,10 +189,12 @@ extension DjiLink: DJIBaseProductDelegate, DJIFlightControllerDelegate, DJIBatte
             $0.heading = st.attitude.yaw; $0.sats = Int32(st.satelliteCount); $0.gps = good; $0.motors = st.areMotorsOn; $0.flying = st.isFlying
             $0.flightMode = st.flightMode; $0.auto = auto.contains(st.flightMode); $0.confirm = st.isLandingConfirmationNeeded
             $0.mode = st.flightModeString; $0.wind = st.windWarning == .level2
+            let left = Int(st.goHomeAssessment.remainingFlightTime); $0.flightLeft = (1...7200).contains(left) ? Int32(left) : 0
         }
     }
-    func battery(_ battery: DJIBattery, didUpdate st: DJIBatteryState) { update { $0.battery = Int32(st.chargeRemainingInPercent); $0.temp = st.temperature } }
+    func battery(_ battery: DJIBattery, didUpdate st: DJIBatteryState) { update { $0.battery = Int32(st.chargeRemainingInPercent); $0.temp = st.temperature; $0.volts = Double(st.voltage) / 1000 } }
     func gimbal(_ gimbal: DJIGimbal, didUpdate st: DJIGimbalState) { update { $0.gimbal = Double(st.attitudeInDegrees.pitch) } }
+    func airLink(_ airLink: DJIAirLink, didUpdateUplinkSignalQuality quality: UInt) { update { $0.uplink = Int32(quality) } }
     func airLink(_ airLink: DJIAirLink, didUpdateDownlinkSignalQuality quality: UInt) { update { $0.signal = Int32(quality) } }
     func remoteController(_ rc: DJIRemoteController, didUpdate st: DJIRCHardwareState) {
         // Full travel is 660. Ignore the small offset of a stick at rest.
@@ -186,10 +212,10 @@ extension DjiLink: DJIBaseProductDelegate, DJIFlightControllerDelegate, DJIBatte
         update { $0.sticks = moved }
     }
     func camera(_ camera: DJICamera, didUpdate st: DJICameraSystemState) {
-        update { $0.recording = st.isRecording; $0.seconds = Int32(st.currentVideoRecordingTimeInSeconds); $0.video = st.mode == .recordVideo || st.flatCameraMode == .videoNormal }
+        update { $0.recording = st.isRecording; $0.shooting = st.isShootingIntervalPhoto; $0.seconds = Int32(st.currentVideoRecordingTimeInSeconds); $0.video = st.mode == .recordVideo || st.flatCameraMode == .videoNormal }
     }
     func camera(_ camera: DJICamera, didUpdate st: DJICameraStorageState) {
-        update { $0.card = st.isInserted && !st.isFull && !st.hasError && !st.isReadOnly && !st.isInvalidFormat; $0.left = Int32(clamping: st.availableCaptureCount) }
+        update { $0.card = st.isInserted && !st.isFull && !st.hasError && !st.isReadOnly && !st.isInvalidFormat; $0.left = Int32(clamping: st.availableCaptureCount); $0.videoLeft = Int32(clamping: st.availableRecordingTimeInSeconds) }
     }
     func product(_ product: DJIBaseProduct, didUpdateDiagnosticsInformation info: [Any]) {
         let w = info.compactMap { ($0 as? DJIDiagnostics)?.reason }

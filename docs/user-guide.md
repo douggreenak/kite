@@ -1,6 +1,7 @@
 # User guide
 
 - [From flight to 3D model](#from-flight-to-3d-model)
+- [Normal flying](#normal-flying)
 - [Map an area](#map-an-area)
 - [Fly a waypoint route](#fly-a-waypoint-route)
 - [During a flight](#during-a-flight)
@@ -24,11 +25,60 @@ New here? Try everything with the simulated drone in Kite Demo first. Before fly
 4. Fix any gaps with another short flight.
 5. Build the model.
 
+## Normal flying
+
+<img src="images/android-home.jpg" width="220" align="right" alt="Kite's first screen">
+
+Kite opens with two choices. **Normal flying** is for flying and filming by hand, as you would with DJI Fly. **Mapping and missions** has the maps and routes described below.
+
+![The flying screen during a QuickShot](images/android-normal.jpg)
+
+**On the screen**
+
+| To do this | Do this |
+|---|---|
+| Set brightness for one spot | Tap the picture |
+| Tilt the camera | Drag up or down on the picture |
+| Swap the picture and the map | Tap the small map |
+| Change what the shutter does | Tap the mode name above the shutter |
+| Set ISO, shutter speed and white balance | Tap **AUTO** to change it to **PRO** |
+| Open every other setting | Tap the three dots |
+
+**Camera modes:** single photo, bracketed photos, timed photos, video, QuickShots and panoramas. Single and bracketed photos can use a 3, 5 or 10 second timer.
+
+![Choosing a QuickShot](images/android-quickshots.jpg)
+
+**QuickShots and panoramas** are flown by Kite, so the stop rules for missions apply: press Fn, move a stick or tap **STOP**. For a QuickShot, tilt the camera down until your subject is in the middle of the picture. Kite uses that spot on the ground, and does not follow a subject that moves. It tells you how much space the shot needs. The drone cannot see obstacles.
+
+In the demo, use **Up** and **Down** on the screen to climb first. The simulator has no sticks.
+
+Panorama photos are saved separately. Join them on a computer.
+
+**Settings**
+
+| Page | What is there |
+|---|---|
+| Safety | Height, distance and return limits, beginner mode, low battery warning, lights, compass and motion sensor calibration |
+| Control | Fn button, stick mode, camera tilt speed and range, camera calibration, pairing the controller |
+| Camera | Video size, photo format and shape, subtitles, anti-flicker, grid, formatting the card |
+| Signal | Radio band and channel. Live streaming on Android |
+| About | Firmware version, serial numbers, and battery charge, voltage and temperature |
+
+Kite only shows the settings your drone reports. You can raise the height limit above 400 ft (120 m) for normal flying where the law allows it. Missions always stay below that.
+
+**Album:** land first, then open it to see the photos and videos on the drone. Save them to the phone or delete them. To play a video, save it first.
+
+**Find my drone:** shows where Kite last had contact, even after you close the app. If the drone is still connected, you can turn on its lights.
+
+**Live streaming (Android):** in **Signal**, enter the address and stream key from your streaming service. Kite does not save the key.
+
+Use DJI Fly for firmware updates and to activate a new drone. DJI does not let other apps do either.
+
 ## Map an area
 
 <img src="images/android-map-area.jpg" width="260" align="right" alt="A square area with its flight path">
 
-1. Open **Plan** and choose **Map an area**.
+1. Open **Mapping and missions**, then **Plan**, and choose **Map an area**.
 2. Drag across the map to draw a square. Drag a corner to adjust it. For other shapes choose **Trace a shape** and tap each corner.
 3. Choose a goal:
 
@@ -53,7 +103,7 @@ New here? Try everything with the simulated drone in Kite Demo first. Before fly
 
 <img src="images/android-waypoints.jpg" width="260" align="right" alt="A route with numbered points">
 
-1. Open **Plan** and choose **Waypoint route**.
+1. Open **Mapping and missions**, then **Plan**, and choose **Waypoint route**.
 2. Tap the map to place points in order.
 3. Tap a point to set its height, speed, camera tilt, direction and actions, such as taking a photo.
 4. **Undo** takes back your last change.
@@ -126,7 +176,7 @@ If the photos do not suit the mode, Splatter says so. **Switch to** at the top c
 
 ## Build a 3D model
 
-Set up [the processing engine](install.md#set-up-3d-model-building) first. Then open **2. Build**, choose **Map and 3D model**, and pick a quality:
+Open **2. Build**, choose **Map and 3D model**, and pick a quality:
 
 | Quality | Use it for |
 |---|---|
@@ -136,7 +186,7 @@ Set up [the processing engine](install.md#set-up-3d-model-building) first. Then 
 
 In our test, a quick preview of 19 photos took four to six minutes. Hundreds of photos can take hours.
 
-You can close Splatter once the photos are sent. It picks the job up again when you reopen it.
+Keep Splatter open until it finishes. If you close it, it carries on from the last finished step when you reopen it.
 
 ## Make a Gaussian splat
 
@@ -152,10 +202,10 @@ A splat is a 3D picture made of soft coloured dots. It looks far more real than 
 | Quality | On built-in Intel graphics from 2015 |
 |---|---|
 | Quick look | About 10 minutes for 19 photos |
-| Standard | Probably an hour or more |
+| Standard | About an hour for 19 photos |
 | High detail | Many hours. Better with a modern graphics card |
 
-Splats use the processing engine to find where each photo was taken, then this computer's graphics to make the splat. The first time, Splatter downloads a free tool called Brush (40 to 160 MB). Keep Splatter open until it finishes. If you close it, the last step starts again next time.
+Splatter first finds where each photo was taken, then uses this computer's graphics card to make the splat. Keep it open until it finishes. If you close it, it carries on from the last finished step.
 
 **Photos that work well**
 
@@ -181,15 +231,13 @@ You can save copies for other software:
 |---|---|
 | 3D model (GLB) | Blender, Windows 3D Viewer |
 | Aerial map and heights (GeoTIFF) | QGIS, ArcGIS |
-| Point cloud (LAZ) | CloudCompare, QGIS |
+| Point cloud (LAS) | CloudCompare, QGIS |
 
 ## Problems and answers
 
-**"The computer ran out of memory."** Use Quick preview, or give Docker more memory in its settings.
+**"The computer ran out of memory."** Use Quick preview, or close other programs.
 
 **"The photos could not be matched."** There was too little overlap, blur, or ground with nothing to match, such as water or fresh snow. Fly again with more overlap.
-
-**Splatter says Docker is not running.** Open Docker Desktop and wait until it says it is running.
 
 **The satellite map is blurry when zoomed out over Alaska.** The US Geological Survey has no sharper pictures at those levels. Zoom in, or choose **Map**.
 

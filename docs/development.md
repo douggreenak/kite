@@ -60,17 +60,27 @@ export KITE_DESKTOP_ONLY=1
 | Variable | Adds |
 |---|---|
 | `KITE_LIVE=1` | A check against the real USGS height service |
-| `KITE_NODE`, `KITE_PHOTOS`, `KITE_OUT` | A real model, built from your photos |
-| `KITE_NODE`, `KITE_SPLAT_PHOTOS`, `KITE_SPLAT_OUT` | A real splat. `KITE_SPLAT_MODE` is `DJI` or `OTHER`, `KITE_SPLAT_QUALITY` is `PREVIEW`, `STANDARD` or `HIGH` |
+| `SPLATTER_ENGINE`, `KITE_HERE_PHOTOS`, `KITE_HERE_OUT` | A real map and model from your photos, with the built-in engine |
+| `KITE_NODE`, `KITE_PHOTOS`, `KITE_OUT` | The same on another computer that runs NodeODM |
+| `SPLATTER_ENGINE` or `KITE_NODE`, `KITE_SPLAT_PHOTOS`, `KITE_SPLAT_OUT` | A real splat. `KITE_SPLAT_MODE` is `DJI` or `OTHER`, `KITE_SPLAT_QUALITY` is `PREVIEW`, `STANDARD` or `HIGH` |
 | `KITE_SHOTS`, `KITE_OUT` | A picture of every desktop screen |
 
 GitHub also drives the Android and iPhone screens in emulators.
 
 ## Splats
 
-`Splat.kt` holds the whole process. NodeODM runs only its photo-matching step. Splatter straightens and shrinks the photos, writes a COLMAP dataset, and runs [Brush](https://github.com/ArthurBrussee/brush) as a separate program. Splatter downloads Brush once and refuses it if its checksum changes.
+`Splat.kt` straightens and shrinks the photos, writes a COLMAP dataset, and runs [Brush](https://github.com/ArthurBrussee/brush) as a separate program.
 
-Brush has no build for Intel Macs, so pushing a tag like `brush-0.3.0` makes one here. After changing version, update the checksums in `Splat.kt`.
+## The engine inside Splatter
+
+`desktop/engine/engine.py` finds the camera positions with [COLMAP](https://github.com/colmap/colmap), then runs [OpenMVS](https://github.com/cdcseacave/openMVS) for the points and surface. `surface.py` makes the maps. They write the same files as OpenDroneMap, so the app reads both alike.
+
+```
+bash desktop/get-engine.sh                                             # gathers it for this kind of computer
+export SPLATTER_ENGINE=$PWD/desktop/build/engine/common/engine         # use it with :desktop:run and the tests
+```
+
+Installers include that folder. Every download has a fixed checksum in `get-engine.sh` and `requirements.txt`. OpenMVS and Brush have no builds for Intel Macs, so pushing a tag like `openmvs-2.4.0` or `brush-0.3.0` makes one here.
 
 ## Making a release
 

@@ -186,7 +186,7 @@ class Cameras(text: String, cloud: File? = null) {
     }
 }
 
-/** Brush, a free program that trains splats on almost any graphics card. Splatter downloads it once and runs it beside itself. */
+/** Brush, a free program that trains splats on almost any graphics card. It comes with Splatter. A copy without it downloads it once. */
 object Brush {
     private const val VERSION = "0.3.0"; private const val FROM = "https://github.com/ArthurBrussee/brush/releases/download/v$VERSION"
     private val os = System.getProperty("os.name").lowercase(); private val arm = System.getProperty("os.arch") in setOf("aarch64", "arm64")
@@ -200,7 +200,7 @@ object Brush {
         else -> null
     }
     private val home get() = File(App.library.root, ".tools/brush-$VERSION")
-    private fun program() = home.walkTopDown().firstOrNull { it.isFile && it.name in setOf("brush_app", "brush_app.exe") }
+    private fun program() = Here.folder?.let { File(it, "brush") }?.listFiles()?.firstOrNull { it.name in setOf("brush_app", "brush_app.exe") } ?: home.walkTopDown().firstOrNull { it.isFile && it.name in setOf("brush_app", "brush_app.exe") }
     val installed get() = program() != null
 
     @Synchronized fun ready(say: (String) -> Unit): File {
@@ -227,7 +227,7 @@ object Brush {
         val every = q.steps / 50
         // It reports nothing when run by another program, so its regular saves show how far it is.
         val p = ProcessBuilder(exe.path, data.path, "--total-steps", "${q.steps}", "--max-resolution", "${q.pixels}", "--export-every", "$every", "--eval-every", "10000000", "--export-path", out.path, "--export-name", "{iter}.ply")
-            .directory(home) // it keeps speed settings for this graphics card where it runs
+            .directory(home.apply { mkdirs() }) // it keeps speed settings for this graphics card where it runs
            .redirectErrorStream(true).redirectOutput(said).start()
         val end = Thread { closing = true; p.destroyForcibly() }; Runtime.getRuntime().addShutdownHook(end); val t0 = System.nanoTime(); var last = 0
         fun saves() = (out.listFiles() ?: emptyArray()).mapNotNull { f -> f.nameWithoutExtension.toIntOrNull()?.let { it to f } }.sortedBy { it.first }

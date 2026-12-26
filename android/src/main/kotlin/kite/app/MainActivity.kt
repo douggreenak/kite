@@ -33,27 +33,47 @@ val Colors = darkColorScheme(primary = Color(0xFF5BC8FF), onPrimary = Color(0xFF
     surfaceContainer = Color(0xFF1B2834), surfaceVariant = Color(0xFF243442), surfaceContainerLow = Color(0xFF1B2834), surfaceContainerHigh = Color(0xFF213040), surfaceContainerHighest = Color(0xFF233443),
     primaryContainer = Color(0xFF0E5A8A), onPrimaryContainer = Color.White, secondaryContainer = Color(0xFF24506B), onSecondaryContainer = Color.White, outline = Color(0xFF7D919F), outlineVariant = Color(0xFF3A4D5B), onSurface = Color(0xFFE8F0F6), onBackground = Color(0xFFE8F0F6), onSurfaceVariant = Color(0xFFB5C4D0), error = Color(0xFFFF7A70))
 
-private val tabs = listOf("Fly" to Icons.Default.PlayArrow, "Plan" to Icons.Default.Edit, "Flights" to Icons.Default.Menu, "Settings" to Icons.Default.Settings)
+private val tabs = listOf("Home" to Icons.Default.Home, "Fly" to Icons.Default.PlayArrow, "Plan" to Icons.Default.Edit, "Flights" to Icons.Default.Menu, "Settings" to Icons.Default.Settings)
+
+/** HOME is the start. NORMAL is flying by hand. MAPPING has its own tabs. */
+enum class Place { HOME, NORMAL, MAPPING, ALBUM, FIND, FLIGHTS, SETTINGS }
 
 @Composable
 fun App() {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var place by rememberSaveable { mutableStateOf(Place.HOME) }; var from by rememberSaveable { mutableStateOf(Place.HOME) }
+    val go = { p: Place -> from = place; place = p }; val home = { place = Place.HOME }
+    Surface(Modifier.fillMaxSize()) { when (place) {
+        Place.HOME -> HomeScreen(go)
+        Place.NORMAL -> NormalScreen(home) { go(Place.ALBUM) }
+        Place.MAPPING -> { androidx.activity.compose.BackHandler { home() }; MappingApp(home) }
+        Place.ALBUM -> AlbumScreen { place = if (from == Place.NORMAL) from else Place.HOME }
+        Place.FIND -> FindScreen(home)
+        Place.FLIGHTS -> FlightsScreen(home)
+        Place.SETTINGS -> SettingsScreen(home)
+    } }
+}
+
+/** Waypoints and mapping: planning, watching the mission, records and settings. */
+@Composable
+private fun MappingApp(home: () -> Unit) {
+    var tab by rememberSaveable { mutableIntStateOf(1) }
+    val pick = { i: Int -> if (i == 0) home() else tab = i }
     var launch by remember { mutableStateOf<Mission?>(null) }
     var editing by remember { mutableStateOf<Mission?>(null) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth > maxHeight
         val screen: @Composable (Modifier) -> Unit = { m -> Surface(m) { when (tab) {
-            0 -> FlyScreen(wide, launch) { launch = null }
-            1 -> PlanScreen(wide, editing, { editing = it }) { launch = it; tab = 0 }
-            2 -> FlightsScreen()
+            1 -> FlyScreen(wide, launch) { launch = null }
+            2 -> PlanScreen(wide, editing, { editing = it }) { launch = it; tab = 1 }
+            3 -> FlightsScreen()
             else -> SettingsScreen()
         } } }
         if (wide) Row {
-            NavigationRail(containerColor = MaterialTheme.colorScheme.surface) { Spacer(Modifier.weight(1f)); tabs.forEachIndexed { i, (n, ic) -> NavigationRailItem(tab == i, { tab = i }, { Icon(ic, null) }, label = { Text(n) }) }; Spacer(Modifier.weight(1f)) }
+            NavigationRail(containerColor = MaterialTheme.colorScheme.surface) { Spacer(Modifier.weight(1f)); tabs.forEachIndexed { i, (n, ic) -> NavigationRailItem(tab == i, { pick(i) }, { Icon(ic, null) }, label = { Text(n) }) }; Spacer(Modifier.weight(1f)) }
             screen(Modifier.weight(1f).fillMaxHeight())
         } else Column {
             screen(Modifier.weight(1f).fillMaxWidth())
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) { tabs.forEachIndexed { i, (n, ic) -> NavigationBarItem(tab == i, { tab = i }, { Icon(ic, null) }, label = { Text(n) }) } }
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) { tabs.forEachIndexed { i, (n, ic) -> NavigationBarItem(tab == i, { pick(i) }, { Icon(ic, null) }, label = { Text(n) }) } }
         }
     }
 }

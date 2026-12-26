@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/images/kite-icon.png" width="110" alt="Kite app icon"> &nbsp; <img src="desktop/icons/splatter.png" width="110" alt="Splatter app icon"></p>
 <h1 align="center">Kite and Splatter</h1>
-<p align="center"><b>Kite</b> flies the DJI Mini 2 from your phone, with waypoints and mapping.<br><b>Splatter</b> turns the photos into a Gaussian splat, 3D model and map on your computer. It works with any other photos too.</p>
+<p align="center"><b>Kite</b> flies the DJI Mini 2 from your phone. Fly normally, as in DJI Fly, or use waypoints and mapping.<br><b>Splatter</b> turns the photos into a Gaussian splat, 3D model and map on your computer. It works with any other photos too.</p>
 <p align="center"><b><a href="../../releases">Download</a></b> · <a href="docs/install.md">Install</a> · <a href="docs/user-guide.md">User guide</a> · <a href="docs/first-flight.md">First flight</a> · <a href="ROADMAP.md">Roadmap</a></p>
 
 > [!WARNING]
@@ -13,8 +13,8 @@
 | Device | File | Notes |
 |---|---|---|
 | Windows 10 or 11 | `Splatter-Windows.msi` | |
-| Mac with an Apple chip | `Splatter-Mac-Apple-Silicon.dmg` | M1 or newer |
-| Mac with an Intel chip | `Splatter-Mac-Intel.dmg` | |
+| Mac with an Apple chip | `Splatter-Mac-Apple-Silicon.dmg` | M1 or newer, macOS 15 or newer |
+| Mac with an Intel chip | `Splatter-Mac-Intel.dmg` | macOS 13 or newer |
 | Linux | `Splatter-Linux.deb` | Debian and Ubuntu |
 | Android 8 or newer | `Kite-Demo-Android.apk` | Simulated drone only |
 | iPhone | None yet | [Build it with Xcode](docs/development.md#iphone) |
@@ -22,6 +22,8 @@
 All files are on the [Releases page](../../releases). The [install guide](docs/install.md) covers the security warnings you will see. To fly a real drone, [build the app with your own free DJI key](docs/development.md#flying-a-real-drone).
 
 ## On your phone
+
+![Normal flying: the camera view during a Rocket QuickShot, with STOP on the left](docs/images/android-normal.jpg)
 
 | Map an area | Check before flying | Place waypoints | Fly |
 |---|---|---|---|
@@ -35,7 +37,7 @@ The iPhone app has the same features:
 
 - **Map:** drag a square or trace a shape, and Kite works out the flight path. It can follow hills and split big areas across batteries
 - **Waypoints:** set height, speed, camera angle, direction and actions for each point
-- **Fly by hand:** takeoff, landing, return home, photo, video and camera tilt
+- **Normal flying:** a full-screen camera view laid out like DJI Fly, with photo and video modes, manual exposure, zoom, QuickShots, panoramas, the album, calibration, beginner mode and find my drone
 - **Safety:** checks before launch, one-tap STOP, the controller's Fn button stops the drone and holds position, and automatic stops for lost contact, weak GPS, low battery or strong wind
 
 ## On your computer
@@ -47,7 +49,7 @@ The iPhone app has the same features:
 - **Plan** on a big screen and send the plan to your phone
 - **Import** photos from the memory card. Every copy is checked and the card is left unchanged
 - **Find problems** such as blurry photos and missed ground, and plan a flight to fill the gaps
-- **Build** a 3D model, aerial map, height maps and point cloud with [OpenDroneMap](https://opendronemap.org)
+- **Build** a 3D model, aerial map, height maps and point cloud on your own computer
 - **Measure** distances, heights and areas on the model
 - **Make Gaussian splats**, lifelike 3D scenes, from any DJI drone photos, including mapping flights
 
@@ -57,11 +59,16 @@ The iPhone app has the same features:
 |---|---|
 | ![DJI mode and Other photos mode](docs/images/desktop-modes.jpg) | ![A Gaussian splat in the viewer](docs/images/desktop-splat.jpg) |
 
-Building models and splats needs [Docker Desktop](https://www.docker.com/products/docker-desktop/), or another computer running NodeODM.
+**Everything is inside the app.** There is nothing else to install, no account, and photos never leave your computer. The background maps need the internet; building does not.
 
 ## Not built yet
 
-Media gallery, manual exposure, calibration, QuickShots, panoramas and firmware updates. Keep DJI Fly for those. See the [roadmap](ROADMAP.md) and [issues](../../issues).
+- **Joining panoramas.** The photos are taken and saved separately
+- **A map of airspace.** The drone still obeys DJI's own no-fly zones, but Kite does not show them
+- **Video editing**, and playing videos before you copy them to the phone
+- **Live streaming on iPhone.** DJI's iPhone toolkit does not include it. Android has it
+
+**Keep DJI Fly for firmware updates and activating a new drone.** DJI does not let other apps do either. See the [roadmap](ROADMAP.md) and [issues](../../issues).
 
 ## More
 

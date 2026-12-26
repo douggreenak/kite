@@ -12,15 +12,17 @@ struct FlyView: View {
         let s = model.session!
         FlyLive(ticker: model.fast, launch: launch, ask: $ask)
         .sheet(item: $launch) { LaunchSheet(ticker: model.slow, mission: $0) { launch = nil } }
-        .alert(item: $ask) { a in
-            switch a {
-            case .takeOff: Alert(title: Text("Take off?"), message: Text((s.problemsBeforeTakeoff() + ["The drone will rise about 4 feet and hover. Keep people and objects well clear."]).joined(separator: "\n\n")), primaryButton: .default(Text("Take off now")) { s.takeOff() }, secondaryButton: .cancel())
-            case .land: Alert(title: Text("Land here?"), message: Text("The drone will come straight down."), primaryButton: .default(Text("Land now")) { s.land() }, secondaryButton: .cancel())
-            case .home: Alert(title: Text("Return home?"), message: Text("The drone will climb to \(model.height(s.limits.returnHeight)) if it is lower, fly straight back and land. It cannot avoid obstacles."), primaryButton: .default(Text("Return now")) { s.goHome() }, secondaryButton: .cancel())
-            }
-        }
+        .alert(item: $ask) { FlyView.question($0, model) }
     }
 
+    static func question(_ a: Ask, _ model: Model) -> Alert {
+        let s = model.session!
+        switch a {
+            case .takeOff: return Alert(title: Text("Take off?"), message: Text((s.problemsBeforeTakeoff() + ["The drone will rise about 4 feet and hover. Keep people and objects well clear."]).joined(separator: "\n\n")), primaryButton: .default(Text("Take off now")) { s.takeOff() }, secondaryButton: .cancel())
+            case .land: return Alert(title: Text("Land here?"), message: Text("The drone will come straight down."), primaryButton: .default(Text("Land now")) { s.land() }, secondaryButton: .cancel())
+            case .home: return Alert(title: Text("Return home?"), message: Text("The drone will climb to \(model.height(s.limits.returnHeight)) if it is lower, fly straight back and land. It cannot avoid obstacles."), primaryButton: .default(Text("Return now")) { s.goHome() }, secondaryButton: .cancel())
+            }
+    }
 }
 
 /// The route, the track flown so far and the drone.
@@ -52,7 +54,7 @@ struct FlyLive: View {
             Group { if mapBig { FlyMap(ticker: model.slow, launch: launch) } else { CameraPicture(t: t) } }.ignoresSafeArea(edges: [.top, .horizontal])
             VStack(spacing: 8) {
                 status(s, t)
-                if let w = warning(s, t) { note(w, .stop) }
+                if let w = Self.warning(s, t) { note(w, .stop) }
                 if let m = s.message, Clock.now() - s.messageAt < 8000 { note(m, .night.opacity(0.85)) }
                 Spacer()
                 HStack { Spacer(); VStack(spacing: 12) { cameraControls(s, t) } }
@@ -68,12 +70,14 @@ struct FlyLive: View {
         }
     }
 
-    private func warning(_ s: KiteSession, _ t: Telemetry) -> String? {
+    static func warning(_ s: KiteSession, _ t: Telemetry) -> String? {
         if !t.connected { return nil }
         if s.stale { return "Signal lost. These numbers are old." }
         if let w = t.warnings.first { return w }
         if t.windWarning { return "Strong wind." }
-        return (1...20).contains(t.battery) ? "Battery low. Land now." : nil
+        if (1...20).contains(t.battery) { return "Battery low. Land now." }
+        if t.flying, s.limits.maxHeight - t.height < 3 { return "At your height limit." }
+        return t.flying && (t.distanceHome?.doubleValue ?? 0) > s.limits.maxDistance - 15 ? "At your distance limit." : nil
     }
     private func note(_ s: String, _ back: Color) -> some View { Text(s).fontWeight(.medium).foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 8).background(back, in: RoundedRectangle(cornerRadius: 8)) }
 
