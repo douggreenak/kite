@@ -174,6 +174,9 @@ object Here {
 
     @Volatile var closing = false; private set
 
+    /** Deletes a work folder. On Windows a file can stay locked for a moment, such as by a virus scanner. */
+    fun wipe(f: File): Boolean { repeat(20) { f.deleteRecursively(); if (!f.exists()) return true; Thread.sleep(250) }; return false }
+
     /**
      * Works in [work], which keeps finished steps, so the same job carries on after Splatter was closed.
      * [say] gets how far it is (0 to 1), what it is doing and the last lines of the log. Returns the folder of results.
@@ -190,7 +193,7 @@ object Here {
             if (to.length() != f.length()) { to.delete(); try { Files.createLink(to.toPath(), f.toPath()) } catch (e: Exception) { f.copyTo(to, true) } } }
         note.writeText(job); File(work, "out").deleteRecursively()
         val p = command(d, File(d, "engine.py").path, at = work).start(); val log = ArrayDeque<String>(); var part = 0f; var what = "getting ready"; var wrong: String? = null
-        fun end() { p.descendants().forEach { it.destroyForcibly() }; p.destroyForcibly() }
+        fun end(): List<ProcessHandle> { val tools = p.descendants().toList(); p.destroyForcibly(); tools.forEach { it.destroyForcibly() }; return tools }
         val bye = Thread { closing = true; end() }; Runtime.getRuntime().addShutdownHook(bye)
         val reader = Thread { File(work, "log.txt").bufferedWriter().use { w -> try { p.inputStream.bufferedReader().forEachLine { l ->
             w.appendLine(l); w.flush()
@@ -203,6 +206,9 @@ object Here {
             reader.join(5000); say(part, what, synchronized(log) { log.toList() })
             if (p.exitValue() != 0) throw EngineError(wrong ?: if (p.exitValue() in setOf(137, 9, -9)) "The computer ran out of memory. Try a lower quality." else "The engine stopped unexpectedly. The details are in ${File(work, "log.txt").path}")
             return File(work, "out")
-        } finally { end(); p.waitFor(10, TimeUnit.SECONDS); try { Runtime.getRuntime().removeShutdownHook(bye) } catch (e: IllegalStateException) { } }
+        } finally {
+            // Wait for the tools and the log too. Windows cannot delete the work files while any of them is open.
+            val tools = end(); p.waitFor(10, TimeUnit.SECONDS); tools.forEach { try { it.onExit().get(10, TimeUnit.SECONDS) } catch (e: java.util.concurrent.TimeoutException) { } }; reader.join(5000)
+            try { Runtime.getRuntime().removeShutdownHook(bye) } catch (e: IllegalStateException) { } }
     }
 }
