@@ -4,6 +4,7 @@
 
 **New in Kite, on Android and iPhone**
 
+- **Map or 3D model:** choose which one you want. A map flight takes about a third of the time, because Kite flies it higher and faster, with fewer lines and the quickest direction
 - **Airspace:** FAA zones and height limits on the map, and a plain warning before you fly. United States only
 - **Panoramas:** the album joins the photos into one wide or 360° picture
 - **Videos:** play them from the drone, then trim and join them on your phone
@@ -12,13 +13,14 @@
 
 **New in Splatter**
 
+- **Make just a map:** a sharp aerial map and height maps without waiting for a 3D model. Brightness is evened out between photos
 - **Join panoramas** from Kite or DJI Fly
 - Airspace on the planning map
 
 **What Kite and Splatter do**
 
 - Fly normally, with QuickShots, panoramas and every setting the Mini 2 reports
-- Draw a square to map it, or place waypoints. Fn, a stick or STOP ends any automatic flight at once
+- Draw a square for a map or 3D model, or place waypoints. Fn, a stick or STOP ends any automatic flight at once
 - Turn photos from a DJI drone, a phone or any camera into maps, 3D models you can measure and Gaussian splats, all on your own computer
 
 **Keep DJI Fly for firmware updates and activating a new drone.**

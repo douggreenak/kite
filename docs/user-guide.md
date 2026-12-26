@@ -4,13 +4,13 @@
 - [Normal flying](#normal-flying)
 - [Airspace](#airspace)
 - [Album, panoramas and videos](#album-panoramas-and-videos)
-- [Map an area](#map-an-area)
+- [Make a map or a 3D model](#make-a-map-or-a-3d-model)
 - [Fly a waypoint route](#fly-a-waypoint-route)
 - [During a flight](#during-a-flight)
 - [When a mission stops](#when-a-mission-stops)
 - [Import and check photos](#import-and-check-photos)
 - [DJI mode and Other photos mode](#dji-mode-and-other-photos-mode)
-- [Build a 3D model](#build-a-3d-model)
+- [Build a map or 3D model](#build-a-map-or-3d-model)
 - [Make a Gaussian splat](#make-a-gaussian-splat)
 - [Join a panorama](#join-a-panorama)
 - [View and measure](#view-and-measure)
@@ -107,26 +107,28 @@ Land first, then open **Album** to see what is on the drone. You can play a vide
 
 Trimming keeps full quality and never changes the original. On Android a clip can start up to a second or so early. Videos can be joined only if they were filmed at the same size.
 
-## Map an area
+## Make a map or a 3D model
 
 <img src="images/android-map-area.jpg" width="260" align="right" alt="A square area with its flight path">
 
-1. Open **Mapping and missions** and choose **Map an area**.
+1. Open **Mapping and missions** and choose **Make a map** or **Make a 3D model**. You can still switch between them after drawing the area.
 2. Drag across the map to draw a square. Drag a corner to adjust it. For other shapes choose **Trace a shape** and tap each corner.
-3. Choose a goal:
+3. Check what it will make:
 
-   | Goal | Best for | Flight |
+   | | Best for | Flight |
    |---|---|---|
-   | Quick map | Flat aerial maps | One straight-down grid |
-   | 3D terrain | Hills and ground shape | Straight-down grid plus an angled crossing grid |
-   | 3D structures | Buildings and cliffs | Straight-down grid plus two steeper angled grids |
+   | Map | A flat picture from straight above that you can measure on | One pass, camera straight down |
+   | 3D model, 3D terrain | Hills and ground shape | Straight-down grid plus an angled crossing grid |
+   | 3D model, 3D structures | Buildings and cliffs | Straight-down grid plus two steeper angled grids |
 
 4. Read the photo count, time and batteries, then change the height if you need to. Lower gives finer detail but takes longer.
 5. Choose **Fly**.
 
 **Hills:** turn on **Follow the ground up and down hills** to keep the same height above the slope. Take off from where you will really stand, because heights are measured from there. Kite downloads ground heights by itself when you draw an area or a route, so plan where you have internet. They cover the United States only, and do not include trees or buildings.
 
-**Overlap** is under **Advanced settings**. The usual 80% front and 70% side suits most places. Raise both for forest, snow or other ground that looks alike.
+**Why a map is quicker:** a map flight goes higher and faster with fewer lines, and Kite picks the direction and starting corner that take the least time. A 12.85 acre example takes about 7 minutes and 90 photos as a map, and 26 minutes and 471 photos as a 3D model. Kite shows both times for your area. A map flight does not photograph walls well, so choose a 3D model if you may want one later.
+
+**Overlap** is under **Advanced settings**. The usual settings suit most places: 75% front and 65% side for a map, 80% and 70% for a 3D model. Raise both for forest, snow or other ground that looks alike.
 
 **On a computer:** choose **Save for phone**, send the file to your phone, then use **Import** on the phone's Plan screen. You can also import a KML outline.
 
@@ -205,14 +207,14 @@ Every project is in one mode. A coloured label shows which, in the project list,
 |---|---|---|
 | Photos from | Any DJI drone | A phone or any camera |
 | Map and coverage check | Yes | No |
-| 3D model, aerial map and heights | Yes | No |
+| Aerial map and heights, with or without a 3D model | Yes | No |
 | Gaussian splat | Yes | Yes |
 
 If the photos do not suit the mode, Splatter says so. **Switch to** at the top changes it at any time and keeps your photos and results.
 
-## Build a 3D model
+## Build a map or 3D model
 
-In **2. Build**, choose what to make. **Everything** makes the map and 3D model, then the splat. Then choose how much detail. For the map and 3D model on their own, the choices are:
+In **2. Build**, choose what to make. **Map** makes only the aerial map and height maps, which is much quicker. Splatter picks it for you when the photos all look straight down. You can add a 3D model or splat later. **Everything** makes the map and 3D model, then the splat. Then choose how much detail. For the map and 3D model together, the choices are:
 
 | Detail | Use it for |
 |---|---|

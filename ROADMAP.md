@@ -31,7 +31,7 @@ These are recommendations until the decision issues in M0 are closed.
 
 ## How "draw a square" will work
 
-1. Drag a square on the map and choose a preset: Quick map, Terrain 3D or Structures 3D.
+1. Drag a square on the map and choose a map or a 3D model of terrain or structures.
 2. The planner looks up ground elevation and picks height, speed, overlap and line direction.
 3. For Terrain 3D it plans a straight-down grid, a crossing grid and angled passes. The angles reduce the dome-shaped warping that straight-down photos can cause, and they capture slopes.
 4. It shows the route, photo count, flight time and number of batteries, and checks clearance.

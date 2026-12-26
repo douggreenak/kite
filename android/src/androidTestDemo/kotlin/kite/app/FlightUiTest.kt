@@ -51,9 +51,9 @@ class FlightUiTest {
     }
 
     @Test fun b_mapAnArea() {
-        tap("Plan"); shot("5-plan"); tap("Map an area"); find("Drag to draw a square"); Thread.sleep(6000)
+        tap("Plan"); shot("5-plan"); tap("Make a map"); find("Drag to draw a square"); Thread.sleep(6000)
         val w = d.displayWidth; val h = d.displayHeight
-        d.swipe(w * 35 / 100, h * 18 / 100, w * 60 / 100, h * 30 / 100, 30); starts("About", 5); shot("6-area-drawn")
+        d.swipe(w * 35 / 100, h * 18 / 100, w * 60 / 100, h * 30 / 100, 30); starts("About", 5); starts("A 3D model of this area", 5); shot("6-map-drawn"); tap("3D model"); find("3D structures"); shot("6-area-drawn")
         d.findObjects(By.text("Fly")).minBy { it.visibleCenter.y }.click(); starts("Take off and start", 8); d.wait(Until.gone(By.text("Checking ground heights…")), 40_000) /* USGS can be slow, and flying does not depend on it */; shot("7-launch")
         tap("Take off and start"); starts("Mission", 25); Thread.sleep(25_000); shot("8-mission")
         assertNotNull("progress shown", d.findObject(By.textContains("% done"))); tap("STOP"); find("Carry on"); shot("9-stopped")

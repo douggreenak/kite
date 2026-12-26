@@ -5,9 +5,26 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 enum class MappingPreset(val title: String, val summary: String) {
-    QUICK_MAP("Quick map", "For a flat map. One straight-down grid, the fastest."),
+    QUICK_MAP("Map", "A flat picture of the area from straight above, that you can measure on. One quick pass with the camera straight down."),
     TERRAIN_3D("3D terrain", "For hills and the shape of the ground. A straight-down grid, then an angled grid across it."),
-    STRUCTURES_3D("3D structures", "For buildings and cliffs. A straight-down grid, then two steeper angled grids."),
+    STRUCTURES_3D("3D structures", "For buildings and cliffs. A straight-down grid, then two steeper angled grids.");
+
+    /** For a flat map, not a 3D model. */
+    val flat get() = this == QUICK_MAP
+}
+
+/** What suits each goal. A map needs less overlap and less height detail than a 3D model, so it can be flown higher, faster and with fewer lines. */
+private class Usual(val height: Double, val front: Double, val side: Double, val speed: Double)
+private fun usual(p: MappingPreset) = if (p.flat) Usual(80.0, 0.75, 0.65, 10.0) else Usual(60.0, 0.8, 0.7, 6.0)
+
+/** Settings that suit [goal]. */
+fun mappingFor(goal: MappingPreset, area: List<GeoPoint> = emptyList()) = usual(goal).let { MappingSettings(area, goal, it.height, it.front, it.side, it.speed) }
+
+/** Changes the goal. Height, overlap and speed change with it, except those the pilot has set. */
+fun MappingSettings.withGoal(goal: MappingPreset): MappingSettings {
+    val a = usual(preset); val b = usual(goal)
+    return copy(preset = goal, heightAboveGround = if (heightAboveGround == a.height) b.height else heightAboveGround, frontOverlap = if (frontOverlap == a.front) b.front else frontOverlap,
+        sideOverlap = if (sideOverlap == a.side) b.side else sideOverlap, maxSpeed = if (maxSpeed == a.speed) b.speed else maxSpeed)
 }
 
 /** Mini 2 camera in 4:3 photo mode, from published specs: 1/2.3" sensor, 24 mm equivalent, 4000 x 3000. */
@@ -53,27 +70,31 @@ object MappingPlanner {
         val frame = LocalFrame(s.area[0])
         val poly = s.area.map(frame::toLocal)
         val h = s.heightAboveGround
-        val bearing = s.lineBearing ?: bestBearing(poly, h * Mini2Camera.WIDTH_PER_M * (1 - s.sideOverlap))
+        val spacing = h * Mini2Camera.DEPTH_PER_M * (1 - s.frontOverlap)
+        // Slow down so the camera keeps up. Blur at 1/500 s stays well under one pixel at these speeds.
+        val speed = min(s.maxSpeed, spacing / Mini2Camera.MIN_PHOTO_INTERVAL_S)
+        val side = h * Mini2Camera.WIDTH_PER_M * (1 - s.sideOverlap)
+        val home = frame.toLocal(base)
+        // A map's outer lines can sit a little inside the edge, where two lines still see it. That often saves a line.
+        val inset = if (s.preset.flat) ((h * Mini2Camera.WIDTH_PER_M / 2 - side) / 2).coerceIn(0.0, side / 4) else null
+        fun grid(brg: Double, lead: Double) = if (inset != null) lines(poly, brg, side, side / 2, spacing, inset)
+            // Angled cameras look ahead of the aircraft, so those lines must run further past the edge.
+            else lines(poly, brg, side, side / 2 + spacing, lead + spacing)
+        val bearing = s.lineBearing ?: bestBearing(poly, speed, home) { grid(it, 0.0) }
         val passes = when (s.preset) {
             MappingPreset.QUICK_MAP -> listOf(bearing to -90.0)
             MappingPreset.TERRAIN_3D -> listOf(bearing to -90.0, bearing + 90 to -65.0)
             MappingPreset.STRUCTURES_3D -> listOf(bearing to -90.0, bearing + 90 to -50.0, bearing to -50.0)
         }
-        val spacing = h * Mini2Camera.DEPTH_PER_M * (1 - s.frontOverlap)
-        // Slow down so the camera keeps up. Blur at 1/500 s stays well under one pixel at these speeds.
-        val speed = min(s.maxSpeed, spacing / Mini2Camera.MIN_PHOTO_INTERVAL_S)
-        val side = h * Mini2Camera.WIDTH_PER_M * (1 - s.sideOverlap)
 
         val out = ArrayList<Waypoint>()
         var photos = 0
-        var last = frame.toLocal(base)
+        var last = home
         for ((brg, pitch) in passes) {
-            // Angled cameras look ahead of the aircraft, so those lines must run further past the edge.
             val lead = h * tan((90 + pitch) * PI / 180)
-            var runs = lines(poly, brg, side, margin = side / 2 + spacing, overrun = lead + spacing) ?: return fail("The area is too large for this height. Fly higher or split it up.")
-            if (runs.isEmpty()) return fail("The area is too small to map.")
-            val reversed = runs.asReversed().map { Run(it.b, it.a) }
-            if ((reversed[0].a - last).length < (runs[0].a - last).length) runs = reversed
+            val found = grid(brg, lead) ?: return fail("The area is too large for this height. Fly higher or split it up.")
+            if (found.isEmpty()) return fail("The area is too small to map.")
+            val runs = ways(found).minBy { way -> (way[0].a - last).length + if (pitch == passes.last().second) (way.last().b - home).length else 0.0 }
             for (r in runs) {
                 val dir = r.b - r.a
                 val hdg = if (pitch > -89) dir.bearing() else wrapDeg(brg)
@@ -92,17 +113,20 @@ object MappingPlanner {
     }
 
     /** Back-and-forth lines covering the polygon. Null when there would be absurdly many. */
-    private fun lines(poly: List<Vec2>, bearingDeg: Double, side: Double, margin: Double, overrun: Double): List<Run>? {
+    private fun lines(poly: List<Vec2>, bearingDeg: Double, side: Double, margin: Double, overrun: Double, inset: Double? = null): List<Run>? {
         val b = bearingDeg * PI / 180
         val along = Vec2(sin(b), cos(b)); val across = Vec2(cos(b), -sin(b))
         val q = poly.map { Vec2(it dot along, it dot across) }
         val lo = q.minOf { it.n }; val hi = q.maxOf { it.n }
-        val count = max(1, ceil((hi - lo) / side).toInt() + 1)
+        // With an inset, the lines spread out evenly to fit, and there are always two so every spot is seen from two sides.
+        val span = if (inset == null) 0.0 else max(0.0, hi - lo - 2 * inset)
+        val count = if (inset == null) max(1, ceil((hi - lo) / side).toInt() + 1) else max(2, ceil(span / side - 1e-6).toInt() + 1)
+        val step = if (inset == null) side else max(span / (count - 1), side / 2)
         if (count > MAX_LINES) return null
-        val start = (lo + hi) / 2 - (count - 1) * side / 2
+        val start = (lo + hi) / 2 - (count - 1) * step / 2
         val runs = ArrayList<Run>()
         for (k in 0 until count) {
-            val y = start + k * side
+            val y = start + k * step
             // Everything within half a line spacing must be covered by this line, so take the widest extent there.
             var a = Double.POSITIVE_INFINITY; var z = Double.NEGATIVE_INFINITY
             val y0 = y - side / 2 - 0.01; val y1 = y + side / 2 + 0.01
@@ -121,13 +145,22 @@ object MappingPlanner {
         return runs
     }
 
-    /** The quickest direction is always along, or square to, one of the edges. */
-    private fun bestBearing(poly: List<Vec2>, side: Double): Double {
+    /** The same lines can be flown from any of their four corners. */
+    private fun ways(r: List<Run>): List<List<Run>> { val back = r.asReversed().map { Run(it.b, it.a) }; return listOf(r, back, r.map { Run(it.b, it.a) }, back.map { Run(it.b, it.a) }) }
+
+    /** The quickest direction is always along, or square to, one of the edges. Compares the time each would take, with the turns and the trips out and back. */
+    private fun bestBearing(poly: List<Vec2>, speed: Double, home: Vec2, grid: (Double) -> List<Run>?): Double {
         val edges = poly.indices.map { (poly[(it + 1) % poly.size] - poly[it]).bearing() }
-        // Turning costs time, so each line counts as extra distance.
-        return edges.flatMap { listOf(it, it + 90) }.map { (it % 180 + 180) % 180 }
-            .minBy { b -> lines(poly, b, side, side / 2, side / 2)?.sumOf { (it.b - it.a).length + 40 } ?: 1e12 }
+        return edges.flatMap { listOf(it, it + 90) }.map { (it % 180 + 180) % 180 }.minBy { b ->
+            val r = grid(b)?.takeIf { it.isNotEmpty() } ?: return@minBy 1e12
+            r.sumOf { Estimator.flySeconds((it.b - it.a).length, speed) + 1 } + r.zipWithNext { p, q -> Estimator.flySeconds((q.a - p.b).length, speed) + 1 }.sum() +
+                ways(r).minOf { (it[0].a - home).length + (it.last().b - home).length } / Estimator.TRAVEL_SPEED
+        }
     }
+
+    /** How long the 3D model flight over the same area would take, to show what a map saves. */
+    fun secondsFor3D(s: MappingSettings, takeoff: GeoPoint?, terrain: TerrainGrid?): Double? =
+        if (!s.preset.flat) null else plan("", "", mappingFor(MappingPreset.TERRAIN_3D, s.area).copy(followTerrain = s.followTerrain), takeoff, terrain).let { p -> p.estimate.seconds.takeIf { p.mission != null } }
 
     /** Splits a run wherever the ground bends, keeping height above ground steady to about 2 m. */
     private fun heights(r: Run, f: LocalFrame, agl: Double, t: TerrainGrid?, ground0: Double): List<Pair<Vec2, Double>>? {

@@ -2,8 +2,9 @@ package kite.core
 
 /* Swift cannot use Kotlin's default arguments or copy(), so these give it short, named edits. */
 
-fun blankMission(id: String, name: String, mapping: Boolean) = Mission(id = id, name = name, kind = if (mapping) MissionKind.MAPPING else MissionKind.WAYPOINTS,
-    waypoints = emptyList(), mapping = if (mapping) MappingSettings(emptyList()) else null)
+/** A map or 3D model when there is a [goal], otherwise a waypoint route. */
+fun blankMission(id: String, name: String, goal: MappingPreset?) = Mission(id = id, name = name, kind = if (goal != null) MissionKind.MAPPING else MissionKind.WAYPOINTS,
+    waypoints = emptyList(), mapping = goal?.let { mappingFor(it) })
 
 fun Mission.renamed(to: String) = copy(name = to)
 fun Mission.finishing(home: Boolean) = copy(finish = if (home) FinishAction.RETURN_HOME else FinishAction.HOVER)
@@ -19,7 +20,6 @@ fun Waypoint.tilted(pitch: Double) = copy(gimbalPitch = pitch)
 fun Waypoint.toggling(action: WaypointAction) = copy(actions = if (action in actions) actions - action else (actions + action).sorted())
 
 fun MappingSettings.withArea(points: List<GeoPoint>) = copy(area = points)
-fun MappingSettings.withPreset(p: MappingPreset) = copy(preset = p)
 fun MappingSettings.withHeight(m: Double) = copy(heightAboveGround = m)
 fun MappingSettings.withFront(v: Double) = copy(frontOverlap = v)
 fun MappingSettings.withSide(v: Double) = copy(sideOverlap = v)

@@ -15,10 +15,10 @@ final class FlightUITests: XCTestCase {
         app.tabBars.buttons["Flights"].tap(); XCTAssert(text("photos, simulator").waitForExistence(timeout: 10), "no details for the flight"); shot("3-flights"); app.tabBars.buttons["Settings"].tap(); sleep(1); shot("4-settings")
     }
     func test2MapAnArea() {
-        app.tabBars.buttons["Plan"].tap(); tap("Map an area"); XCTAssert(text("Drag to draw").waitForExistence(timeout: 10)); sleep(5)
+        app.tabBars.buttons["Plan"].tap(); tap("Make a map"); XCTAssert(text("Drag to draw").waitForExistence(timeout: 10)); sleep(5)
         let w = app.windows.firstMatch
         w.coordinate(withNormalizedOffset: .init(dx: 0.3, dy: 0.15)).press(forDuration: 0.1, thenDragTo: w.coordinate(withNormalizedOffset: .init(dx: 0.65, dy: 0.32)))
-        XCTAssert(text("photos").waitForExistence(timeout: 8)); shot("5-area")
+        XCTAssert(text("photos").waitForExistence(timeout: 8)); XCTAssert(text("A 3D model of this area").waitForExistence(timeout: 5)); shot("5-map"); tap("3D model"); XCTAssert(text("3D terrain").waitForExistence(timeout: 5)); shot("5-area")
         tap("fly-mission"); XCTAssert(app.buttons["Take off and start"].waitForExistence(timeout: 8)); shot("6-launch")
         tap("Take off and start"); XCTAssert(text("% done").waitForExistence(timeout: 25)); sleep(25); shot("7-mission")
         tap("Fn"); XCTAssert(app.buttons["Carry on"].waitForExistence(timeout: 5)); shot("8-stopped-by-fn")

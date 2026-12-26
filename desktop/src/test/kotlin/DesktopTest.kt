@@ -161,6 +161,22 @@ class DesktopTest {
         assertFalse(c.running); assertNull(c.error); assertNull(lib.load(d)!!.job); assertFalse(File(d, "model-work").exists()); assertNotNull(Results(File(d, "results")).model)
     }
 
+    @Test fun aNewMapKeepsTheOldModel() {
+        val t = kotlin.io.path.createTempDirectory().toFile(); fun put(p: String, s: String) = File(t, p).apply { parentFile.mkdirs() }.writeText(s)
+        put("results/odm_texturing/odm_textured_model_geo.glb", "model"); put("results/odm_orthophoto/odm_orthophoto.tif", "old"); put("new/odm_orthophoto/odm_orthophoto.tif", "newer"); Results.keep(File(t, "new"), File(t, "results"))
+        val r = Results(File(t, "results")); assertEquals("model", r.model!!.readText()); assertEquals("newer", r.ortho!!.readText()); assertTrue(File(t, "results (previous)").exists())
+        assertTrue("skip-3dmodel" in options(Quality.TERRAIN, true)); assertFalse("skip-3dmodel" in options(Quality.TERRAIN, false)); t.deleteRecursively()
+        val down = (1..20).map { Photo("$it.jpg", pitch = -90.0) }; assertTrue(forMap(down)); assertFalse(forMap(down + down.map { it.copy(pitch = -65.0) })); assertFalse(forMap(listOf(Photo("a.jpg"))))
+    }
+
+    /** Makes only a map, with the engine inside the app. */
+    @Test fun buildsAMapAlone() {
+        val from = File(System.getenv("KITE_MAP_PHOTOS") ?: return); val lib = Library(File(System.getenv("KITE_MAP_OUT"))); App.library = lib; App.address = ""
+        val d = lib.create("Map test"); PhotoImport.copy(PhotoImport.find(from), File(d, "photos")) {}; val p = fromTheDrone(PhotoImport.readAll(PhotoImport.find(File(d, "photos")), emptyMap()) {}, Mode.DJI); App.change(d) { it.copy(photos = p) }; val t0 = System.nanoTime()
+        val b = Build(d); b.start(Quality.valueOf(System.getenv("KITE_QUALITY") ?: "TERRAIN"), p.map { File(d, "photos/${it.name}") }, true); var last = ""; while (b.running) { if (b.step != last) { last = b.step; println(last) }; Thread.sleep(200) }
+        assertNull(b.error); val r = Results(File(d, "results")); println("${(System.nanoTime() - t0) / 1_000_000_000} s, " + r.exports.map { "${it.first} ${it.second.length() / 1000}kB" }); for (x in listOf(r.ortho, r.picture, r.surface, r.ground, r.points)) assertNotNull(x); assertNull(r.model); assertTrue(lib.load(d)!!.built)
+    }
+
     /** Builds a real model from real drone photos on a computer that runs NodeODM. */
     @Test fun buildsARealModel() {
         val from = System.getenv("KITE_PHOTOS") ?: return; val dir = File(System.getenv("KITE_OUT")); val into = File(dir, "photos"); val files = PhotoImport.find(File(from))

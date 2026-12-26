@@ -61,6 +61,7 @@ export KITE_DESKTOP_ONLY=1
 |---|---|
 | `KITE_LIVE=1` | A check against the real USGS height service |
 | `SPLATTER_ENGINE`, `KITE_HERE_PHOTOS`, `KITE_HERE_OUT` | A real map and model from your photos, with the built-in engine |
+| `SPLATTER_ENGINE`, `KITE_MAP_PHOTOS`, `KITE_MAP_OUT` | A real map alone |
 | `KITE_NODE`, `KITE_PHOTOS`, `KITE_OUT` | The same on another computer that runs NodeODM |
 | `SPLATTER_ENGINE` or `KITE_NODE`, `KITE_SPLAT_PHOTOS`, `KITE_SPLAT_OUT` | A real splat. `KITE_SPLAT_MODE` is `DJI` or `OTHER`, `KITE_SPLAT_QUALITY` is `PREVIEW`, `STANDARD` or `HIGH` |
 | `KITE_SHOTS`, `KITE_OUT` | A picture of every desktop screen |
@@ -73,7 +74,7 @@ GitHub also drives the Android and iPhone screens in emulators.
 
 ## The engine inside Splatter
 
-`desktop/engine/engine.py` finds the camera positions with [COLMAP](https://github.com/colmap/colmap), then runs [OpenMVS](https://github.com/cdcseacave/openMVS) for the points and surface. `surface.py` makes the maps. They write the same files as OpenDroneMap, so the app reads both alike.
+`desktop/engine/engine.py` finds the camera positions with [COLMAP](https://github.com/colmap/colmap), then runs [OpenMVS](https://github.com/cdcseacave/openMVS) for the points and surface. `surface.py` makes the 3D model and cuts the maps from it. `flat.py` makes a map alone, from the points and the photos. They write the same files as OpenDroneMap, so the app reads both alike.
 
 ```
 bash desktop/get-engine.sh                                             # gathers it for this kind of computer

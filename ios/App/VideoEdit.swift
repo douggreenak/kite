@@ -12,7 +12,14 @@ struct Movie: Transferable {
     }
 }
 
-struct Clip: Identifiable { let id = UUID(), url: URL, length: Double; var from = 0.0, to: Double }
+/// One property to a line: the compiler on GitHub's Macs cannot start a struct whose properties share one.
+struct Clip: Identifiable {
+    let id = UUID()
+    let url: URL
+    let length: Double
+    var from = 0.0
+    var to: Double
+}
 
 /// Trims videos and puts them together. The originals are never changed.
 struct VideoEdit: View {

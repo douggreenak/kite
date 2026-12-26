@@ -25,17 +25,17 @@ All files are on the [Releases page](../../releases). The [install guide](docs/i
 
 ![Normal flying: the camera view during a Rocket QuickShot, with STOP on the left](docs/images/android-normal.jpg)
 
-| Map an area | Check before flying | Place waypoints | Fly |
+| Plan a map or 3D model | Check before flying | Place waypoints | Fly |
 |---|---|---|---|
 | ![Drawing a square to map](docs/images/android-map-area.jpg) | ![Checks before launch](docs/images/android-checks.jpg) | ![Numbered waypoints](docs/images/android-waypoints.jpg) | ![Flight screen](docs/images/android-fly.jpg) |
 
 The iPhone app has the same features:
 
-| Map an area | Fly | Stopped with the Fn button |
+| Plan a map or 3D model | Fly | Stopped with the Fn button |
 |---|---|---|
 | ![iPhone map planning](docs/images/iphone-map-area.jpg) | ![iPhone flight screen](docs/images/iphone-fly.jpg) | ![iPhone after stopping a mission](docs/images/iphone-stopped.jpg) |
 
-- **Map:** drag a square or trace a shape, and Kite works out the flight path. It can follow hills and split big areas across batteries
+- **Map or 3D model:** drag a square or trace a shape, and Kite works out the flight path. A map is one quick straight-down pass, about a third of the flying of a 3D model. Either can follow hills and split big areas across batteries
 - **Waypoints:** set height, speed, camera angle, direction and actions for each point
 - **Normal flying:** a full-screen camera view laid out like DJI Fly, with photo and video modes, manual exposure, zoom, QuickShots, panoramas, a histogram, calibration, beginner mode, live streaming and find my drone
 - **Airspace:** FAA zones and height limits on the map, with a plain warning before you fly. United States only
@@ -51,6 +51,7 @@ The iPhone app has the same features:
 - **Plan** on a big screen and send the plan to your phone
 - **Import** photos from the memory card. Every copy is checked and the card is left unchanged
 - **Find problems** such as blurry photos and missed ground, and plan a flight to fill the gaps
+- **Make just a map**, quickly, or add the 3D model
 - **Build** a 3D model, aerial map, height maps and point cloud on your own computer
 - **Measure** distances, heights and areas on the model
 - **Join panoramas** from Kite or DJI Fly into one wide or 360° picture
