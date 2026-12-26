@@ -126,15 +126,13 @@ private fun Thumb(f: File, w: Int, m: Modifier) {
 @Composable
 private fun BuildTab(dir: File, p: Project, r: Review, results: () -> Unit) = Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
     val b = App.builds[dir]; var q by remember { mutableStateOf(Quality.TERRAIN) }; var skip by remember { mutableStateOf(false) }; var log by remember { mutableStateOf(false) }
-    var docker by remember { mutableStateOf<Docker.State?>(null) }; var gb by remember { mutableStateOf<Double?>(null) }
-    LaunchedEffect(App.address) { while (App.address.isBlank() && docker != Docker.State.READY) { withContext(Dispatchers.IO) { docker = Docker.state(); if (docker == Docker.State.READY) gb = Docker.memory() }; delay(4000) } }
     // Drone photos can make either. Other photos have no map to make, so only the splat is offered.
     var wantSplat by remember { mutableStateOf(p.mode == Mode.OTHER || b?.splat == true) }; val splat = p.mode == Mode.OTHER || wantSplat; var sq by remember { mutableStateOf(SplatQuality.STANDARD) }
     if (p.mode == Mode.DJI && b?.running != true) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { FilterChip(!wantSplat, { wantSplat = false }, { Text("Map and 3D model") }); FilterChip(wantSplat, { wantSplat = true }, { Text("Gaussian splat") }) }
     if (b?.running != true) Quiet(if (splat) "A splat looks like the real place from every side." + (if (p.mode == Mode.DJI) " Use the 3D model to measure. Photos from mapping flights work, but slanted photos from the 3D patterns show walls and sides better." else "") else "An aerial map, height maps and a 3D model you can measure.")
     if (b != null && b.running) {
         Text(b.step, style = MaterialTheme.typography.titleMedium); val f = b.part; if (f == null) LinearProgressIndicator(Modifier.fillMaxWidth()) else LinearProgressIndicator({ f }, Modifier.fillMaxWidth())
-        Quiet(if (b.splat) "Keep Splatter open and the computer awake. If you close it, this step starts again next time." else "You can close Splatter. The engine keeps working once the photos are sent, and Splatter picks it up again when reopened.")
+        Quiet(if (b.splat || b.local) "Keep Splatter open and the computer awake. If you close it, it carries on from the last finished step next time." else "You can close Splatter. The engine keeps working once the photos are sent, and Splatter picks it up again when reopened.")
         if (b.slow) Text("This computer's graphics are slow for this. Cancel and choose a lower quality, or let it run overnight.", color = MaterialTheme.colorScheme.secondary)
         OutlinedButton({ b.cancel() }) { Text("Cancel") }
     } else {
@@ -142,15 +140,15 @@ private fun BuildTab(dir: File, p: Project, r: Review, results: () -> Unit) = Co
         if (splat) for (o in SplatQuality.entries) Row(Modifier.fillMaxWidth().clickable { sq = o }, verticalAlignment = Alignment.CenterVertically) { RadioButton(sq == o, { sq = o }); Column { Text(o.title, fontWeight = FontWeight.Bold); Quiet(o.about) } }
         else for (o in Quality.entries) Row(Modifier.fillMaxWidth().clickable { q = o }, verticalAlignment = Alignment.CenterVertically) { RadioButton(q == o, { q = o }); Column { Text(o.title, fontWeight = FontWeight.Bold); Quiet(o.about) } }
         if (r.blurry.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(skip, { skip = it }); Text("Leave out the ${r.blurry.size} photos that may be blurry") }
-        val use = p.photos.filter { !skip || it.name !in r.blurry }; val need = if (splat) 2 + use.size * 0.02 else memoryNeeded(use.size, q)
+        val drone = fromTheDrone(p.photos, p.mode); val use = drone.filter { !skip || it.name !in r.blurry }; val odd = p.photos.size - drone.size; val need = if (splat) 2 + use.size * 0.02 else memoryNeeded(use.size, q)
+        if (odd > 0) Quiet(if (odd == 1) "1 picture is not from the drone, so it is left out." else "$odd pictures are not from the drone, so they are left out.")
         if (use.size in 1..19) Text("A good ${if (splat) "splat" else "model"} usually needs at least ${if (splat) "40" else "20"} photos.", color = MaterialTheme.colorScheme.secondary)
-        if (App.address.isBlank()) { when (docker) {
-            Docker.State.MISSING -> { Text("This needs Docker on this computer, which is a free download for personal use.", color = MaterialTheme.colorScheme.secondary); OutlinedButton({ openOutside("https://www.docker.com/products/docker-desktop/") }) { Text("Get Docker Desktop") }; Quiet("Or use another computer that runs NodeODM. Set it up in Settings.") }
-            Docker.State.STOPPED -> Text("Docker is installed but not running. Open Docker Desktop and wait for it to start.", color = MaterialTheme.colorScheme.secondary)
-            else -> gb?.let { g -> if (need > g) Text("This may need about ${need.roundToInt()} GB of memory. Docker has ${g.roundToInt()} GB, so it may fail.", color = MaterialTheme.colorScheme.secondary) }
-        } } else Quiet("Photos will be sent to ${App.address}.")
+        if (App.address.isBlank()) {
+            if (!Here.installed) Text("The engine is missing from this copy of Splatter. Install it again.", color = MaterialTheme.colorScheme.error)
+            else if (need > Here.memory) Text("This may need about ${need.roundToInt()} GB of memory. This computer has ${Here.memory.roundToInt()} GB, so it may fail.", color = MaterialTheme.colorScheme.secondary)
+        } else Quiet("Photos will be sent to ${App.address}.")
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button({ if (splat) Build(dir).startSplat(sq, use.map { it.name }) else Build(dir).start(q, use.map { File(dir, "photos/${it.name}") }) }, enabled = use.size >= 3 && (App.address.isNotBlank() || docker == Docker.State.READY)) { Text(if (splat) "Make the splat" else "Build the map and 3D model") }
+            Button({ if (splat) Build(dir).startSplat(sq, use.map { it.name }) else Build(dir).start(q, use.map { File(dir, "photos/${it.name}") }) }, enabled = use.size >= 3 && (App.address.isNotBlank() || Here.installed)) { Text(if (splat) "Make the splat" else "Build the map and 3D model") }
             if (if (splat) SplatResult(File(dir, "splat")).exists else p.built) TextButton(results) { Text("See the current results") }
         }
         if (if (splat) SplatResult(File(dir, "splat")).exists else p.built) Quiet("Building again keeps the current results as a backup.")
@@ -235,10 +233,9 @@ private fun terrain(area: List<GeoPoint>): TerrainGrid? {
 fun SettingsScreen() = Column(Modifier.padding(28.dp).widthIn(max = 640.dp), Arrangement.spacedBy(14.dp)) {
     var a by remember { mutableStateOf(App.address) }; var said by remember { mutableStateOf<String?>(null) }
     Title("Settings"); Row(verticalAlignment = Alignment.CenterVertically) { Switch(App.metric, { App.metric = it }); Spacer(Modifier.width(12.dp)); Text("Use metric units") }
-    Text("Where models are built", style = MaterialTheme.typography.titleMedium); Quiet("Leave this blank to use Docker on this computer. To use a faster computer, run NodeODM there and enter its address.")
+    Text("Where models are built", style = MaterialTheme.typography.titleMedium); Quiet("Splatter builds everything on this computer. Leave this blank unless you want a faster computer to do it. That computer needs NodeODM.")
     OutlinedTextField(a, { a = it }, Modifier.fillMaxWidth(), label = { Text("NodeODM address, such as 192.168.1.20:3000") }, singleLine = true)
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Button({ val t = a.trim(); App.address = t; said = if (t.isBlank()) "Using this computer." else "Checking…"; if (t.isNotBlank()) thread(isDaemon = true) { said = try { Node(t).info(); "Connected." } catch (e: Exception) { "Saved, but it is not answering." } } }) { Text("Save") }
-        OutlinedButton({ said = "Stopping…"; thread(isDaemon = true) { Docker.stop(); said = "The engine on this computer is stopped. It starts again when needed." } }, enabled = App.builds.values.none { it.running }) { Text("Stop the engine here") } }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Button({ val t = a.trim(); App.address = t; said = if (t.isBlank()) "Using this computer." else "Checking…"; if (t.isNotBlank()) thread(isDaemon = true) { said = try { Node(t).info(); "Connected." } catch (e: Exception) { "Saved, but it is not answering." } } }) { Text("Save") } }
     said?.let { Text(it) }
     Text("Files", style = MaterialTheme.typography.titleMedium); Quiet("Everything is kept in ${App.library.root.path}"); OutlinedButton({ openOutside(App.library.root.path) }) { Text("Open folder") }
 }

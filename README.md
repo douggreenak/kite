@@ -47,7 +47,7 @@ The iPhone app has the same features:
 - **Plan** on a big screen and send the plan to your phone
 - **Import** photos from the memory card. Every copy is checked and the card is left unchanged
 - **Find problems** such as blurry photos and missed ground, and plan a flight to fill the gaps
-- **Build** a 3D model, aerial map, height maps and point cloud with [OpenDroneMap](https://opendronemap.org)
+- **Build** a 3D model, aerial map, height maps and point cloud on your own computer
 - **Measure** distances, heights and areas on the model
 - **Make Gaussian splats**, lifelike 3D scenes, from any DJI drone photos, including mapping flights
 
@@ -57,7 +57,7 @@ The iPhone app has the same features:
 |---|---|
 | ![DJI mode and Other photos mode](docs/images/desktop-modes.jpg) | ![A Gaussian splat in the viewer](docs/images/desktop-splat.jpg) |
 
-Building models and splats needs [Docker Desktop](https://www.docker.com/products/docker-desktop/), or another computer running NodeODM.
+**Everything is inside the app.** There is nothing else to install, no account, and photos never leave your computer. The background maps need the internet; building does not.
 
 ## Not built yet
 

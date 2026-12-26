@@ -22,7 +22,7 @@ fun selfCheck(args: List<String>): Boolean {
     args.getOrNull(1)?.let { f -> part("model viewer") { val u = Viewer.address(File(f)); check("Measure" in URI(u).toURL().readText()); val n = URI(u.replace("index.html?model=", "model/")).toURL().readBytes().size; check(n.toLong() == File(f).length()); "$n bytes" } }
     part("splat viewer") { listOf("splat.html", "spark.module.min.js", "Pass.js").sumOf { Viewer::class.java.getResourceAsStream("/viewer/$it")!!.use { s -> s.readBytes().size } } }
     part("splat tool") { if (Brush.installed || System.getenv("KITE_CHECK_SPLAT") != null) { val f = Brush.ready {}; val p = ProcessBuilder(f.path, "--version").redirectErrorStream(true).start(); val t = p.inputStream.bufferedReader().readText().trim(); check(p.waitFor() == 0) { t }; t } else "not downloaded yet" }
-    part("engine on this computer") { Docker.state() }
+    part("built-in engine") { if (Here.installed || System.getenv("KITE_CHECK_ENGINE") != null) Here.check() else "not in this copy" }
     val at = App.address.ifBlank { System.getenv("KITE_NODE") ?: "" }
     if (at.isNotBlank()) part("engine at $at") { Node(at).info()["version"] }
     File(App.library.root, "check.txt").writeText(out.toString()); return ok

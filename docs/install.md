@@ -41,23 +41,19 @@ To fly a real Mini 2, [build the full version with your own DJI key](development
 
 There is no download. Apple only allows installs through the App Store, TestFlight or Xcode. With a Mac you can [build it yourself](development.md#iphone).
 
-## Set up 3D model building
+## Building models and splats
 
-Planning, importing and checking photos work straight away. Building models and splats needs one of these:
+Everything is inside Splatter. There is nothing else to install, and building works without the internet.
 
-**On the same computer.** Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and open it. Splatter downloads the processing engine, about 800 MB, the first time you build.
+As a rough guide, allow 16 GB of memory for 250 photos at the Terrain setting. **Splats** also use the graphics card. Built-in graphics work, slowly. Update your graphics driver first. On Linux your account must be allowed to use the graphics card (`sudo usermod -aG render $USER`, then sign in again), or it will be extremely slow.
 
-**On another computer.** Run this there, then enter its address, such as `192.168.1.20:3000`, in Splatter's Settings:
+**Using a faster computer (optional).** Another computer can do the photo matching and 3D models. Run this there with Docker, then enter its address, such as `192.168.1.20:3000`, in Splatter's Settings:
 
 ```
 docker run -d -p 3000:3000 --name nodeodm opendronemap/nodeodm:3.6.2
 ```
 
-Anyone on your network can use that engine, so only do this on a network you trust.
-
-As a rough guide, allow 16 GB of memory for 250 photos at the Terrain setting. On Mac and Windows, set how much Docker may use in Docker Desktop's settings.
-
-**Splats** also use the graphics on the computer running Splatter. Built-in graphics work, slowly. Update your graphics driver first. On Linux your account must be allowed to use the graphics card (`sudo usermod -aG render $USER`, then sign in again), or it will be extremely slow.
+Anyone on your network can use it, so only do this on a network you trust.
 
 ## Check a download
 

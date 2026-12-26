@@ -126,7 +126,7 @@ If the photos do not suit the mode, Splatter says so. **Switch to** at the top c
 
 ## Build a 3D model
 
-Set up [the processing engine](install.md#set-up-3d-model-building) first. Then open **2. Build**, choose **Map and 3D model**, and pick a quality:
+Open **2. Build**, choose **Map and 3D model**, and pick a quality:
 
 | Quality | Use it for |
 |---|---|
@@ -136,7 +136,7 @@ Set up [the processing engine](install.md#set-up-3d-model-building) first. Then 
 
 In our test, a quick preview of 19 photos took four to six minutes. Hundreds of photos can take hours.
 
-You can close Splatter once the photos are sent. It picks the job up again when you reopen it.
+Keep Splatter open until it finishes. If you close it, it carries on from the last finished step when you reopen it.
 
 ## Make a Gaussian splat
 
@@ -152,10 +152,10 @@ A splat is a 3D picture made of soft coloured dots. It looks far more real than 
 | Quality | On built-in Intel graphics from 2015 |
 |---|---|
 | Quick look | About 10 minutes for 19 photos |
-| Standard | Probably an hour or more |
+| Standard | About an hour for 19 photos |
 | High detail | Many hours. Better with a modern graphics card |
 
-Splats use the processing engine to find where each photo was taken, then this computer's graphics to make the splat. The first time, Splatter downloads a free tool called Brush (40 to 160 MB). Keep Splatter open until it finishes. If you close it, the last step starts again next time.
+Splatter first finds where each photo was taken, then uses this computer's graphics card to make the splat. Keep it open until it finishes. If you close it, it carries on from the last finished step.
 
 **Photos that work well**
 
@@ -181,15 +181,13 @@ You can save copies for other software:
 |---|---|
 | 3D model (GLB) | Blender, Windows 3D Viewer |
 | Aerial map and heights (GeoTIFF) | QGIS, ArcGIS |
-| Point cloud (LAZ) | CloudCompare, QGIS |
+| Point cloud (LAS) | CloudCompare, QGIS |
 
 ## Problems and answers
 
-**"The computer ran out of memory."** Use Quick preview, or give Docker more memory in its settings.
+**"The computer ran out of memory."** Use Quick preview, or close other programs.
 
 **"The photos could not be matched."** There was too little overlap, blur, or ground with nothing to match, such as water or fresh snow. Fly again with more overlap.
-
-**Splatter says Docker is not running.** Open Docker Desktop and wait until it says it is running.
 
 **The satellite map is blurry when zoomed out over Alaska.** The US Geological Survey has no sharper pictures at those levels. Zoom in, or choose **Map**.
 

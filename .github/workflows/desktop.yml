@@ -17,13 +17,20 @@ jobs:
           - { os: ubuntu-latest, task: packageDeb, file: "deb/*.deb", name: Splatter-Linux }
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     env: { KITE_DESKTOP_ONLY: "1" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew :desktop:test :desktop:${{ matrix.task }} --console=plain
+      - run: bash desktop/get-engine.sh
+        shell: bash
+      # A real map and model from real drone photos, using nothing but what goes in the installer.
+      - run: |
+          git clone -q --depth 1 https://github.com/pierotofy/drone_dataset_brighton_beach "$RUNNER_TEMP/photos"
+          W() { command -v cygpath >/dev/null && cygpath -m "$1" || echo "$1"; }
+          SPLATTER_ENGINE=$(W "$PWD/desktop/build/engine/common/engine") KITE_HERE_PHOTOS=$(W "$RUNNER_TEMP/photos") KITE_HERE_OUT=$(W "$RUNNER_TEMP/José's maps") ./gradlew :desktop:test :desktop:${{ matrix.task }} --console=plain
         shell: bash
       - uses: actions/upload-artifact@v4
         with: { name: "${{ matrix.name }}", path: "desktop/build/compose/binaries/main/${{ matrix.file }}" }

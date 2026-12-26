@@ -97,9 +97,7 @@ class Node(address: String, private val token: String = "") {
             if (a.statusCode() != 200) throw EngineError("The camera positions could not be downloaded (${a.statusCode()}).")
             tmp.deleteRecursively(); unzip(zip, tmp); val f = File(tmp, CAMERAS)
             if (!f.exists()) throw EngineError("The photos could not be matched. This usually means too little overlap or blur.")
-            // They only belong together: another run puts the cameras in slightly different places.
-            cloud.delete(); File(tmp, CLOUD).takeIf { it.exists() }?.let { Files.move(it.toPath(), cloud.toPath()) }
-            Files.move(f.toPath(), into.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            keepCameras(tmp, into, cloud)
         } catch (e: java.io.IOException) { throw EngineError("The camera positions could not be saved: ${e.message}") } finally { zip.delete(); tmp.deleteRecursively() }
     }
 
@@ -109,12 +107,7 @@ class Node(address: String, private val token: String = "") {
         try {
             val a = http.send(HttpRequest.newBuilder(uri("/task/$id/download/all.zip")).timeout(Duration.ofHours(2)).build(), HttpResponse.BodyHandlers.ofFile(zip.toPath()))
             if (a.statusCode() != 200) throw EngineError("The results could not be downloaded (${a.statusCode()}).")
-            tmp.deleteRecursively(); unzip(zip, tmp)
-            if (Results(tmp).isEmpty) throw EngineError("Processing finished but produced nothing usable.")
-            // Keep one older version rather than throwing work away.
-            val old = File(into.parentFile, "results (previous)")
-            if (into.exists()) { old.deleteRecursively(); Files.move(into.toPath(), old.toPath()) }
-            Files.move(tmp.toPath(), into.toPath())
+            tmp.deleteRecursively(); unzip(zip, tmp); Results.keep(tmp, into)
         } catch (e: java.io.IOException) { throw EngineError("The results could not be saved: ${e.message}") } finally { zip.delete(); tmp.deleteRecursively() }
     }
     companion object {
@@ -129,7 +122,22 @@ class Node(address: String, private val token: String = "") {
     }
 }
 
+/** They only belong together: another run puts the cameras in slightly different places. */
+fun keepCameras(from: File, into: File, cloud: File) {
+    cloud.delete(); File(from, CLOUD).takeIf { it.exists() }?.let { Files.move(it.toPath(), cloud.toPath()) }
+    Files.move(File(from, CAMERAS).toPath(), into.toPath(), StandardCopyOption.REPLACE_EXISTING)
+}
+
 class Results(val dir: File) {
+    companion object {
+        /** Swaps finished results in, keeping one older version rather than throwing work away. */
+        fun keep(new: File, into: File) {
+            if (Results(new).isEmpty) throw EngineError("Processing finished but produced nothing usable.")
+            val old = File(into.parentFile, "results (previous)")
+            if (into.exists()) { old.deleteRecursively(); Files.move(into.toPath(), old.toPath()) }
+            Files.move(new.toPath(), into.toPath())
+        }
+    }
     private fun f(vararg p: String) = p.map { File(dir, it) }.firstOrNull { it.length() > 0 }
     val model = f("odm_texturing/odm_textured_model_geo.glb")
     val obj = f("odm_texturing/odm_textured_model_geo.obj")
@@ -140,43 +148,61 @@ class Results(val dir: File) {
     val points = f("odm_georeferencing/odm_georeferenced_model.laz", "odm_georeferencing/odm_georeferenced_model.las")
     val report = f("odm_report/report.pdf")
     val isEmpty get() = listOfNotNull(model, obj, ortho, points).isEmpty()
-    val exports get() = listOf("3D model (GLB)" to model, "Aerial map (GeoTIFF)" to ortho, "Aerial map (PNG)" to picture, "Surface heights (GeoTIFF)" to surface, "Bare ground heights (GeoTIFF)" to ground, "Point cloud (LAZ)" to points, "Quality report (PDF)" to report).mapNotNull { (n, f) -> f?.let { n to it } }
+    val exports get() = listOf("3D model (GLB)" to model, "Aerial map (GeoTIFF)" to ortho, "Aerial map (PNG)" to picture, "Surface heights (GeoTIFF)" to surface, "Bare ground heights (GeoTIFF)" to ground, "Point cloud (${points?.extension?.uppercase()})" to points, "Quality report (PDF)" to report).mapNotNull { (n, f) -> f?.let { n to it } }
 }
 
-/** Runs the engine on this computer inside Docker. */
-object Docker {
-    const val IMAGE = "opendronemap/nodeodm:3.6.2"; const val NAME = "kite-engine"; const val PORT = 3737
-    const val ADDRESS = "http://127.0.0.1:$PORT"
+/**
+ * The engine inside Splatter. It needs nothing else installed and no internet.
+ * COLMAP finds where the photos were taken and OpenMVS makes the points, 3D model and maps, both run by `engine.py`.
+ */
+object Here {
+    /** The address of jobs done by this app itself. */
+    const val NODE = "here"
+    private val windows = "win" in System.getProperty("os.name").lowercase()
+    /** Installers put everything here. While developing, set SPLATTER_ENGINE to a folder made by get-engine.sh. */
+    val folder: File? by lazy { (System.getenv("SPLATTER_ENGINE")?.let(::File) ?: System.getProperty("compose.application.resources.dir")?.let { File(it, "engine") })?.absoluteFile?.takeIf { File(it, "engine.py").exists() } }
+    val installed get() = folder != null
+    private fun python(d: File) = if (windows) File(d, "python/python.exe") else File(d, "python/bin/python3")
+    /** The computer's memory in GB. */
+    val memory: Double by lazy { (java.lang.management.ManagementFactory.getOperatingSystemMXBean() as com.sun.management.OperatingSystemMXBean).totalMemorySize / 1073741824.0 }
 
-    // Apps opened from the Mac dock do not get the terminal's search path.
-    private val exe: String? by lazy {
-        val dirs = (System.getenv("PATH") ?: "").split(File.pathSeparator) + listOf("/usr/local/bin", "/opt/homebrew/bin", "/Applications/Docker.app/Contents/Resources/bin", "C:\\Program Files\\Docker\\Docker\\resources\\bin", System.getProperty("user.home") + "/.docker/bin")
-        dirs.flatMap { listOf(File(it, "docker"), File(it, "docker.exe")) }.firstOrNull { it.isFile && it.canExecute() }?.path
-    }
-    private fun run(vararg a: String, seconds: Long = 20, line: ((String) -> Unit)? = null): Pair<Int, String> {
-        val p = ProcessBuilder(listOf(exe ?: return 127 to "") + a).redirectErrorStream(true).start(); val out = StringBuilder()
-        val t = Thread { p.inputStream.bufferedReader().forEachLine { out.appendLine(it); line?.invoke(it) } }.apply { isDaemon = true; start() }
-        if (!p.waitFor(seconds, TimeUnit.SECONDS)) { p.destroyForcibly(); return 124 to "Timed out." }
-        t.join(2000); return p.exitValue() to out.toString().trim()
-    }
-    enum class State { MISSING, STOPPED, READY }
-    fun state() = if (exe == null) State.MISSING else if (run("version", "--format", "{{.Server.Version}}").first == 0) State.READY else State.STOPPED
-    /** Memory Docker may use, in GB. On Mac and Windows this is less than the computer has. */
-    fun memory(): Double? = run("info", "--format", "{{.MemTotal}}").second.lines().last().toLongOrNull()?.let { it / 1073741824.0 }
+    private fun command(d: File, vararg a: String, at: File) = ProcessBuilder(listOf(python(d).path, "-I", "-B") + a).directory(at).redirectErrorStream(true).apply {
+        environment().keys.filter { it.startsWith("PYTHON") }.forEach { environment().remove(it) }; environment()["SPLATTER_TOOLS"] = File(d, "tools").path; environment()["PYTHONIOENCODING"] = "utf-8" }
 
-    fun start(say: (String) -> Unit) {
-        if (run("image", "inspect", IMAGE).first != 0) {
-            say("Downloading the processing engine (about 800 MB, once only)…")
-            val r = run("pull", IMAGE, seconds = 3600) { l -> if (l.contains("Pull complete") || l.startsWith("Status")) say("Downloading the processing engine… ${l.take(60)}") }
-            if (r.first != 0) throw EngineError("The engine could not be downloaded. ${r.second.lines().last()}")
-        }
-        say("Starting the processing engine…")
-        val made = run("container", "inspect", NAME).first == 0
-        // Only this computer can reach it.
-        val r = if (made) run("start", NAME) else run("run", "-d", "--name", NAME, "-p", "127.0.0.1:$PORT:3000", "-v", "kite-engine-data:/var/www/data", IMAGE, seconds = 60)
-        if (r.first != 0) throw EngineError("The engine did not start. ${r.second.lines().last()}")
-        repeat(60) { try { Node(ADDRESS).info(); return } catch (e: EngineError) { Thread.sleep(1000) } }
-        throw EngineError("The engine started but is not answering.")
+    /** Runs each part once, to show that they start on this computer. */
+    fun check(): String { val d = folder ?: throw EngineError("The engine is missing from this copy of Splatter."); val p = command(d, File(d, "engine.py").path, "--check", at = d).start(); val t = p.inputStream.bufferedReader().readText().trim(); if (p.waitFor() != 0) throw EngineError(t.takeLast(600)); return t.lines().last() }
+
+    @Volatile var closing = false; private set
+
+    /**
+     * Works in [work], which keeps finished steps, so the same job carries on after Splatter was closed.
+     * [say] gets how far it is (0 to 1), what it is doing and the last lines of the log. Returns the folder of results.
+     */
+    fun run(work: File, photos: List<Photo>, from: File, mode: Mode, model: Boolean, quality: String, detail: String, stopped: () -> Boolean, say: (Float, String, List<String>) -> Unit): File {
+        val d = folder ?: throw EngineError("The engine is missing from this copy of Splatter. Install it again.")
+        val job = buildJsonObject {
+            put("mode", mode.name); put("task", if (model) "model" else "splat"); put("quality", quality); put("detail", detail)
+            // Plain numbered copies, because the tools cannot open every kind of file name.
+            putJsonArray("photos") { photos.forEachIndexed { i, p -> addJsonObject { put("name", "%05d.jpg".format(i + 1)); put("real", p.name); put("size", File(from, p.name).length()); if (p.lat != null && p.lon != null) { put("lat", p.lat); put("lon", p.lon); p.height?.let { put("alt", it) } } } } }
+        }.toString()
+        val note = File(work, "job.json"); if (!(note.exists() && note.readText() == job)) { work.deleteRecursively(); File(work, "images").mkdirs() }
+        photos.forEachIndexed { i, p -> if (stopped()) throw EngineError("Cancelled."); val to = File(work, "images/%05d.jpg".format(i + 1)); val f = File(from, p.name)
+            if (to.length() != f.length()) { to.delete(); try { Files.createLink(to.toPath(), f.toPath()) } catch (e: Exception) { f.copyTo(to, true) } } }
+        note.writeText(job); File(work, "out").deleteRecursively()
+        val p = command(d, File(d, "engine.py").path, at = work).start(); val log = ArrayDeque<String>(); var part = 0f; var what = "getting ready"; var wrong: String? = null
+        fun end() { p.descendants().forEach { it.destroyForcibly() }; p.destroyForcibly() }
+        val bye = Thread { closing = true; end() }; Runtime.getRuntime().addShutdownHook(bye)
+        val reader = Thread { File(work, "log.txt").bufferedWriter().use { w -> try { p.inputStream.bufferedReader().forEachLine { l ->
+            w.appendLine(l); w.flush()
+            if (l.startsWith("@")) { part = l.drop(1).substringBefore(' ').toFloatOrNull() ?: part; what = l.substringAfter(' ') } else if (l.startsWith("!")) wrong = l.drop(1)
+            if (l.isNotBlank()) synchronized(log) { log += l.take(300); while (log.size > 200) log.removeFirst() }
+        } } catch (e: java.io.IOException) { } } }.apply { isDaemon = true; start() }
+        try {
+            while (!p.waitFor(500, TimeUnit.MILLISECONDS)) { if (stopped()) throw EngineError("Cancelled."); say(part, what, synchronized(log) { log.toList() }) }
+            if (closing) Thread.sleep(60_000) // leave the project as it is, so this carries on next time
+            reader.join(5000); say(part, what, synchronized(log) { log.toList() })
+            if (p.exitValue() != 0) throw EngineError(wrong ?: if (p.exitValue() in setOf(137, 9, -9)) "The computer ran out of memory. Try a lower quality." else "The engine stopped unexpectedly. The details are in ${File(work, "log.txt").path}")
+            return File(work, "out")
+        } finally { end(); p.waitFor(10, TimeUnit.SECONDS); try { Runtime.getRuntime().removeShutdownHook(bye) } catch (e: IllegalStateException) { } }
     }
-    fun stop() { run("stop", NAME, seconds = 40) }
 }

@@ -32,7 +32,8 @@ data class Photo(
 ) { val fromDji: Boolean get() = dji || camera?.matches(Regex("FC\\d+.*")) == true
     val point: GeoPoint? get() = if (lat != null && lon != null) GeoPoint(lat, lon) else null }
 
-@Serializable data class Job(val node: String, val id: String, val quality: Quality)
+/** [photos] is only kept for jobs this app does itself. */
+@Serializable data class Job(val node: String, val id: String, val quality: Quality, val photos: List<String> = emptyList())
 
 /** A splat being made. [job] is set while the engine finds the camera positions. */
 @Serializable data class SplatJob(val quality: SplatQuality, val photos: List<String>, val job: Job? = null)
@@ -41,6 +42,9 @@ data class Photo(
 data class Project(val name: String, val created: Long, val area: List<GeoPoint> = emptyList(), val photos: List<Photo> = emptyList(), val job: Job? = null, val built: Boolean = false,
     /** Projects from before there were modes were all made from drone photos. */
     val mode: Mode = Mode.DJI, val splat: SplatJob? = null)
+
+/** In DJI mode, leaves out the odd picture that is not from the drone, such as a saved map. It would leave marks in the result. */
+fun fromTheDrone(p: List<Photo>, mode: Mode): List<Photo> { val d = p.filter { it.fromDji }; return if (mode == Mode.DJI && d.size >= 3 && d.size >= p.size * 0.8) d else p }
 
 /** Projects live in the Splatter folder. People who used the app when it was called Kite keep their old folder, so nothing goes missing. */
 fun homeFolder(user: File) = File(user, "Kite").takeIf { File(it, "Projects").isDirectory && !File(user, "Splatter").exists() } ?: File(user, "Splatter")
