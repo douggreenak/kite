@@ -246,9 +246,12 @@ struct ModePanel: View {
                     }
                 }.padding(20)
             }
-            // Outside the scrolling part, so it is always in view on a sideways phone.
-            .safeAreaInset(edge: .bottom) { if s.capture == .quickshot || s.capture == .panorama { let plan = shot(s, t).2
-                Button { error = s.startShot(p: plan); if error == nil { close() } } label: { Text("Start \(plan.title.lowercased())").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).controlSize(.large).foregroundStyle(.black).disabled(!t.flying || plan.problem != nil || s.missionActive).padding(.horizontal, 20).padding(.vertical, 8).background(.bar) } }
+            // Outside the scrolling part, so the warning and the button are always in view on a sideways phone.
+            .safeAreaInset(edge: .bottom) { if s.capture == .quickshot || s.capture == .panorama { let plan = shot(s, t).2, no = t.flying ? plan.problem : "Take off first."
+                VStack(alignment: .leading, spacing: 8) {
+                Text(error ?? no ?? plan.space + " The drone cannot see obstacles.").bold().foregroundStyle(error != nil ? Color.stop : no != nil ? Color.sun : .primary)
+                Button { error = s.startShot(p: plan); if error == nil { close() } } label: { Text("Start \(plan.title.lowercased())").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).controlSize(.large).foregroundStyle(.black).disabled(no != nil || s.missionActive)
+                }.padding(.horizontal, 20).padding(.vertical, 8).background(.bar) } }
             .navigationTitle("Camera mode").navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: close) } }
         }
     }
@@ -265,13 +268,11 @@ struct ModePanel: View {
             Text(q.note + ".")
         } else { Chips(Panorama.entries, p, \.title) { pano = Int($0.ordinal); error = nil } }
         let no = t.flying ? plan.problem : "Take off first."
-        if let no { Text(no).foregroundStyle(Color.sun) } else {
+        if no == nil {
             if isQuick, q != .rocket, let a = plan.subject, let b = t.position { Text("Your subject is the spot in the middle of the picture, \(model.far(GeoKt.distance(a: a, b: b))) away.") }
-            Text(plan.space + " The drone cannot see obstacles.").bold()
         }
         if !isQuick { Text("The photos are saved separately. Kite does not join them yet.").foregroundStyle(.secondary) }
         Text("Press Fn, move a stick or tap STOP to stop at once.")
-        if let error { Text(error).bold().foregroundStyle(Color.stop) }
     }
 }
 

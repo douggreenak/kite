@@ -204,17 +204,14 @@ private fun ModePanel(s: KiteSession, close: () -> Unit) {
                         if (quick != QuickShot.CIRCLE) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Text("Distance"); listOf(20.0, 40.0, 60.0, 80.0).forEach { d -> FilterChip(size == d, { size = d }, { Text(Fmt.height(d)) }) } }
                         Text(quick.note + ".")
                     } else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Panorama.entries.forEach { p -> FilterChip(pano == p, { pano = p; error = null }, { Text(p.title) }) } }
-                    if (no != null) Text(no, color = MaterialTheme.colorScheme.secondary) else {
-                        plan.subject?.takeIf { isQuick && quick != QuickShot.ROCKET }?.let { p -> Text("Your subject is the spot in the middle of the picture, ${Fmt.far(distance(p, s.telemetry.position ?: p))} away.") }
-                        Text(plan.space + " The drone cannot see obstacles.", fontWeight = FontWeight.Bold)
-                    }
+                    if (no == null) plan.subject?.takeIf { isQuick && quick != QuickShot.ROCKET }?.let { p -> Text("Your subject is the spot in the middle of the picture, ${Fmt.far(distance(p, s.telemetry.position ?: p))} away.") }
                     if (!isQuick) Text("The photos are saved separately. Kite does not join them yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Press Fn, move a stick or tap STOP to stop at once.")
-                    error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold) }
                 }
             }
         }
-        // Outside the scrolling part, so it is always in view on a sideways phone.
+        // Outside the scrolling part, so the warning and the button are always in view on a sideways phone.
+        if (own) Text(error ?: no ?: "${plan.space} The drone cannot see obstacles.", Modifier.padding(horizontal = 20.dp).padding(top = 8.dp), color = if (error != null) MaterialTheme.colorScheme.error else if (no != null) MaterialTheme.colorScheme.secondary else Color.Unspecified, fontWeight = FontWeight.Bold)
         if (own) Button({ error = s.startShot(plan); if (error == null) close() }, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), enabled = no == null && !s.missionActive) { Text("Start ${plan.title.lowercase()}") }
     }
 }

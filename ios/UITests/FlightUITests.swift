@@ -38,7 +38,7 @@ final class FlightUITests: XCTestCase {
         tap("Photo"); shot("23-modes"); tap("Video"); tap("Done"); tap("Record video"); sleep(3); tap("Stop"); XCTAssert(app.buttons["Record video"].waitForExistence(timeout: 5))
         tap("Up"); sleep(5); tap("Video"); tap("Panorama"); XCTAssert(app.buttons["Start wide panorama"].waitForExistence(timeout: 5)); shot("24-panorama"); app.swipeUp(); tap("Start wide panorama")
         XCTAssert(app.buttons["STOP"].waitForExistence(timeout: 15)); XCTAssert(text(" of 9").waitForExistence(timeout: 10)); sleep(8); shot("25-panorama-flying"); tap("Fn"); XCTAssert(app.buttons["STOP"].waitForNonExistence(timeout: 8))
-        tap("Panorama"); tap("QuickShots"); XCTAssert(text("Your subject is the spot").waitForExistence(timeout: 5)); shot("26-quickshots"); tap("Done")
+        tap("Panorama"); tap("QuickShots"); XCTAssert(text("Needs clear air").waitForExistence(timeout: 5)); shot("26-quickshots"); tap("Done")
         tap("Flight settings"); XCTAssert(text("Maximum height").waitForExistence(timeout: 5)); shot("27-safety"); tap("Camera"); sleep(1); shot("28-camera"); tap("Control"); sleep(1); shot("29-control"); tap("About"); XCTAssert(text("Simulated Mini 2").waitForExistence(timeout: 5)); tap("Done")
         tap("Land"); tap("Land now"); XCTAssert(app.buttons["Take off"].waitForExistence(timeout: 40)); tap("Album"); XCTAssert(app.buttons["DJI_0001.JPG"].waitForExistence(timeout: 8)); shot("30-album")
         tap("Back"); tap("Back"); tap("Find my drone"); XCTAssert(text("Last seen").waitForExistence(timeout: 5)); sleep(3); shot("31-find")
