@@ -140,6 +140,8 @@ private fun LaunchSheet(s: KiteSession, m: Mission, close: () -> Unit) {
     var carryOn by remember(chosen) { mutableStateOf(saved != null) }
     val check = remember(chosen, from == null, Model.terrain, s.limits) { MissionChecks.check(chosen, from, Model.terrain, s.limits) }
     var error by remember(chosen) { mutableStateOf<String?>(null) }
+    // The plan may have been opened and flown before its ground heights arrived.
+    LaunchedEffect(m, from == null) { while (Model.terrainBusy) kotlinx.coroutines.delay(300); val need = m.waypoints.map { it.position } + listOfNotNull(from?.takeIf { distance(it, m.waypoints[0].position) < 5000 }); if (Model.terrain?.covers(need) != true) Model.fetchTerrain(need) { } }
     ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(true)) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(m.name, style = MaterialTheme.typography.titleLarge)
@@ -149,6 +151,7 @@ private fun LaunchSheet(s: KiteSession, m: Mission, close: () -> Unit) {
             Text(if (m.finish == FinishAction.RETURN_HOME) "It returns home when finished, at ${Fmt.height(s.limits.returnHeight)} or higher." else "It hovers when finished.")
             if (saved != null) Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(carryOn, { carryOn = it }); Text("Carry on from where it stopped") }
             check.errors.forEach { Text("✕ $it", color = MaterialTheme.colorScheme.error) }
+            if (Model.terrainBusy) Text("Checking ground heights…", color = MaterialTheme.colorScheme.onSurfaceVariant)
             check.warnings.forEach { Text("! $it", color = MaterialTheme.colorScheme.secondary) }
             Text("Keep the drone in sight and your hands on the controller. Press Fn, move a stick or tap STOP to take over.")
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold) }

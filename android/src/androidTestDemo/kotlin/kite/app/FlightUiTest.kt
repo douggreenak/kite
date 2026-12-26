@@ -54,7 +54,7 @@ class FlightUiTest {
         tap("Plan"); shot("5-plan"); tap("Map an area"); find("Drag to draw a square"); Thread.sleep(6000)
         val w = d.displayWidth; val h = d.displayHeight
         d.swipe(w * 35 / 100, h * 18 / 100, w * 60 / 100, h * 30 / 100, 30); starts("About", 5); shot("6-area-drawn")
-        d.findObjects(By.text("Fly")).minBy { it.visibleCenter.y }.click(); starts("Take off and start", 8); shot("7-launch")
+        d.findObjects(By.text("Fly")).minBy { it.visibleCenter.y }.click(); starts("Take off and start", 8); gone("Checking ground heights…", 40); shot("7-launch")
         tap("Take off and start"); starts("Mission", 25); Thread.sleep(25_000); shot("8-mission")
         assertNotNull("progress shown", d.findObject(By.textContains("% done"))); tap("STOP"); find("Carry on"); shot("9-stopped")
         tap("Carry on"); gone("Carry on", 8)
