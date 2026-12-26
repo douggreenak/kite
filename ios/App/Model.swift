@@ -54,9 +54,29 @@ final class Reply: NSObject, Done {
 
     private func tick() {
         session.tick(now: Clock.now()); ticks += 1
+        if ticks % 30 == 0 { remember() }
         if ticks % 2 == 0 { fast.n += 1 }
         if ticks % 5 == 0 { slow.n += 1 }
         if inAir != session.telemetry.motorsOn { inAir.toggle() }
+    }
+
+    /// Where the drone was last heard from. Saved every few seconds so it survives the phone dying.
+    private(set) var lastSeen: (point: GeoPoint, at: Date)? = UserDefaults.standard.array(forKey: "seen").flatMap { $0 as? [Double] }.flatMap { $0.count == 3 ? (GeoPoint(lat: $0[0], lon: $0[1]), Date(timeIntervalSince1970: $0[2])) : nil }
+    private func remember() {
+        let t = session.telemetry
+        guard t.connected, t.gpsGood, !session.stale, let p = t.position else { return }
+        lastSeen = (p, Date()); d.set([p.lat, p.lon, Date().timeIntervalSince1970], forKey: "seen")
+    }
+
+    /// All flights together. Worked out in the background, because each one has to be read.
+    @Published private(set) var totals = ""
+    func addUp() {
+        let l = logs, sim = simulated
+        Task.detached {
+            let f = l.compactMap { (try? String(contentsOf: $0, encoding: .utf8)).flatMap { FlightLog.companion.fromJson(s: $0) } }.filter { !$0.simulated || sim }
+            let sec = f.reduce(0) { $0 + Int($1.seconds) }, m = f.reduce(0) { $0 + $1.metres }, n = f.count
+            await MainActor.run { self.totals = "\(n) flights, \(sec / 3600) h \(sec / 60 % 60) min, \(self.far(m))" }
+        }
     }
 
     static func dir(_ n: String) -> URL {
