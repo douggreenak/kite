@@ -63,6 +63,9 @@ class Library(val root: File = System.getenv("KITE_HOME")?.let(::File) ?: homeFo
         while (d.exists()) d = File(projects, "$base ${n++}")
         File(d, "photos").mkdirs(); save(d, Project(d.name, System.currentTimeMillis(), mode = mode)); return d
     }
+    /** Gives a new project's folder the name it has just been given. Returns the old folder if it could not be moved. */
+    fun settle(dir: File): File { val name = load(dir)?.name ?: return dir; if (name == dir.name) return dir; var d = File(projects, name); var n = 2; while (d.exists()) d = File(projects, "$name ${n++}")
+        return try { Files.move(dir.toPath(), d.toPath()); d } catch (e: java.io.IOException) { dir } }
     /** Only the name shown. The folder keeps its name, so nothing that points to it breaks. */
     fun rename(dir: File, name: String) { val n = clean(name); if (n.isNotBlank()) load(dir)?.let { save(dir, it.copy(name = n)) } }
     /** Goes to the recycle bin where there is one. Returns false if it could not be moved. */
@@ -196,7 +199,7 @@ fun matchMission(photos: List<Photo>, missions: List<Mission>): Mission? = missi
 /** A name for a new project, so nobody has to think of one first. Camera folders such as DCIM or 100MEDIA say nothing useful. */
 fun suggestName(from: List<File>, photos: List<Photo>, mode: Mode): String {
     val f = from.singleOrNull()?.takeIf { it.isDirectory }?.name?.trim().orEmpty()
-    if (f.any(Char::isLetter) && !f.matches(Regex("(?i)dcim|\\d{3}[a-z_]{2,8}\\d*|photos?|pictures|images|downloads|desktop"))) return f
+    if (f.any(Char::isLetter) && Library.clean(f).isNotBlank() && !f.matches(Regex("(?i)dcim|\\d{3}[a-z_]{2,8}\\d*|photos?|pictures|images|downloads|desktop"))) return Library.clean(f)
     val day = photos.mapNotNull { it.time }.minOrNull() ?: System.currentTimeMillis()
     return (if (mode == Mode.DJI) "Flight " else "Photos ") + java.text.SimpleDateFormat("MMM d yyyy").format(java.util.Date(day))
 }

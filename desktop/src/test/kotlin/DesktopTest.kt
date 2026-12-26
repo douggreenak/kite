@@ -108,7 +108,7 @@ class DesktopTest {
     }
     @Test fun droppedPhotosBecomeAProject() {
         App.library = Library(File(tmp, "lib")); val from = File(tmp, "Garden"); for (i in 1..4) photo(File(from, "$i.jpg"), i)
-        App.open = null; App.screen = "Plan"; App.drop(listOf(from)); val d = App.open!!; val i = App.imports[d]!!; for (n in 1..200) if (i.running) Thread.sleep(50)
+        App.open = null; App.screen = "Plan"; App.drop(listOf(from)); val i = App.imports[App.open!!]!!; for (n in 1..200) if (i.running) Thread.sleep(50); val d = App.open!!; assertEquals("Garden", d.name); assertEquals(i, App.imports[d]); assertEquals(listOf(d), App.library.list())
         val p = App.library.load(d)!!; assertEquals("Garden", p.name); assertEquals(Mode.OTHER, p.mode); assertEquals(4, p.photos.size); assertEquals("Projects", App.screen); App.close(); assertTrue(d.exists())
         App.rename(d, "Back/garden"); assertEquals("Back_garden", App.library.load(d)!!.name)
         App.begin(emptyList(), Mode.DJI); val e = App.open!!; assertTrue(e.exists()); App.close(); assertFalse(e.exists(), "An empty new project was kept.")
@@ -117,7 +117,7 @@ class DesktopTest {
     /** The whole way through as a person would: drop a folder, then make everything. Set KITE_ALL_PHOTOS and KITE_ALL_OUT. Needs SPLATTER_ENGINE. */
     @Test fun dropPhotosAndMakeEverything() {
         val from = File(System.getenv("KITE_ALL_PHOTOS") ?: return); App.library = Library(File(System.getenv("KITE_ALL_OUT"))); App.address = ""; App.open = null; App.drop(listOf(from))
-        val d = App.open!!; val i = App.imports[d]!!; while (i.running) Thread.sleep(200); val p = App.library.load(d)!!; println("${p.name}, ${p.mode}, ${i.said}"); assertEquals(Mode.DJI, p.mode)
+        val i = App.imports[App.open!!]!!; while (i.running) Thread.sleep(200); val d = App.open!!; val p = App.library.load(d)!!; println("${p.name}, ${p.mode}, ${i.said}"); assertEquals(Mode.DJI, p.mode)
         val b = Build(d); b.startBoth(Quality.PREVIEW, SplatQuality.PREVIEW, fromTheDrone(p.photos, p.mode).map { File(d, "photos/${it.name}") }); assertTrue(b.both); var last = ""; val t = System.nanoTime()
         while (b.running) { val at = b.step.substringBefore(" ("); if (at != last && "left" !in at) { last = at; println("${(System.nanoTime() - t) / 1_000_000_000}s $at") }; Thread.sleep(300) }
         assertNull(b.error); val q = App.library.load(d)!!; assertTrue(q.built); assertNull(q.next); assertNull(q.splat); assertNull(q.job); assertNotNull(Results(File(d, "results")).model); assertTrue(SplatResult(File(d, "splat")).exists); println("Everything made: ${File(d, "splat/about.txt").readText()} photos")

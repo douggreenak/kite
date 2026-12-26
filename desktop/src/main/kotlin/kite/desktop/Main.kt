@@ -60,7 +60,8 @@ object App {
 }
 
 /** Photos being copied into a project. It keeps going if another screen is opened. */
-class Import(val dir: File, from: List<File>, private val decide: Boolean) {
+class Import(dir: File, from: List<File>, private val decide: Boolean) {
+    var dir = dir; private set
     var step by mutableStateOf("Looking for photos…"); private set
     var part by mutableStateOf<Float?>(null); private set
     var running by mutableStateOf(true); private set
@@ -78,6 +79,8 @@ class Import(val dir: File, from: List<File>, private val decide: Boolean) {
             val here = PhotoImport.find(into); val read = PhotoImport.readAll(here, (App.library.load(dir)?.photos ?: emptyList()).associateBy { it.name }) { part = it.toFloat() / here.size; step = "Reading $it of ${here.size}" }
             App.change(dir) { q -> val mode = if (decide) betterMode(read, q.mode) ?: q.mode else q.mode
                 q.copy(photos = read, mode = mode, name = if (q.photos.isEmpty() && q.name.startsWith("New ")) suggestName(from, read, mode) else q.name, area = q.area.ifEmpty { matchMission(read, App.library.missionFiles().map { it.second })?.mapping?.area ?: emptyList() }) }
+            if (App.library.load(dir)?.name?.startsWith("New ") == false && dir.name.startsWith("New ")) { tmp.deleteRecursively(); val to = App.library.settle(dir); if (to != dir) { val old = dir; dir = to
+                androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot { App.imports[to] = this; App.imports.remove(old); if (App.open == old) App.open = to; App.changed++ } } }
             return "${c.added} photos added." + (if (c.already > 0) " ${c.already} were already here." else "") + (if (c.failed.isNotEmpty()) " ${c.failed.size} could not be copied: ${c.failed.first()}" else " Your originals were not changed.") + sorry
         } finally { tmp.deleteRecursively() }
     }
