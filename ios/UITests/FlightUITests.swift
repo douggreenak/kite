@@ -3,7 +3,7 @@ import XCTest
 /// Drives the real screens in the simulator, flying the simulated drone.
 final class FlightUITests: XCTestCase {
     let app = XCUIApplication()
-    override func setUp() { continueAfterFailure = false; app.launch(); if !name.contains("test4") { tap("Mapping and missions") } }
+    override func setUp() { continueAfterFailure = false; app.launch(); if !name.contains("test4") && !name.contains("test5") { tap("Mapping and missions") } }
     private func shot(_ n: String) { let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = n; a.lifetime = .keepAlways; add(a) }
     private func tap(_ n: String, _ wait: Double = 10) { let b = app.buttons[n].firstMatch; XCTAssert(b.waitForExistence(timeout: wait), "no button \(n)"); b.tap() }
     private func text(_ part: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch }
@@ -15,10 +15,10 @@ final class FlightUITests: XCTestCase {
         app.tabBars.buttons["Flights"].tap(); XCTAssert(text("photos, simulator").waitForExistence(timeout: 10), "no details for the flight"); shot("3-flights"); app.tabBars.buttons["Settings"].tap(); sleep(1); shot("4-settings")
     }
     func test2MapAnArea() {
-        app.tabBars.buttons["Plan"].tap(); tap("Map an area"); XCTAssert(text("Drag to draw").waitForExistence(timeout: 10)); sleep(5)
+        app.tabBars.buttons["Plan"].tap(); tap("Make a map"); XCTAssert(text("Drag to draw").waitForExistence(timeout: 10)); sleep(5)
         let w = app.windows.firstMatch
         w.coordinate(withNormalizedOffset: .init(dx: 0.3, dy: 0.15)).press(forDuration: 0.1, thenDragTo: w.coordinate(withNormalizedOffset: .init(dx: 0.65, dy: 0.32)))
-        XCTAssert(text("photos").waitForExistence(timeout: 8)); shot("5-area")
+        XCTAssert(text("photos").waitForExistence(timeout: 8)); XCTAssert(text("As a 3D model").waitForExistence(timeout: 5)); shot("5-map"); tap("3D model"); XCTAssert(text("3D terrain").waitForExistence(timeout: 5)); shot("5-area")
         tap("fly-mission"); XCTAssert(app.buttons["Take off and start"].waitForExistence(timeout: 8)); shot("6-launch")
         tap("Take off and start"); XCTAssert(text("% done").waitForExistence(timeout: 25)); sleep(25); shot("7-mission")
         tap("Fn"); XCTAssert(app.buttons["Carry on"].waitForExistence(timeout: 5)); shot("8-stopped-by-fn")
@@ -39,8 +39,30 @@ final class FlightUITests: XCTestCase {
         tap("Up"); sleep(5); tap("Video"); tap("Panorama"); XCTAssert(app.buttons["Start wide panorama"].waitForExistence(timeout: 5)); shot("24-panorama"); app.swipeUp(); tap("Start wide panorama")
         XCTAssert(app.buttons["STOP"].waitForExistence(timeout: 15)); XCTAssert(text(" of 9").waitForExistence(timeout: 10)); sleep(8); shot("25-panorama-flying"); tap("Fn"); XCTAssert(app.buttons["STOP"].waitForNonExistence(timeout: 8))
         tap("Panorama"); tap("QuickShots"); XCTAssert(text("Needs clear air").waitForExistence(timeout: 5)); shot("26-quickshots"); tap("Done")
-        tap("Flight settings"); XCTAssert(text("Maximum height").waitForExistence(timeout: 5)); shot("27-safety"); tap("Camera"); sleep(1); shot("28-camera"); tap("Control"); sleep(1); shot("29-control"); tap("About"); XCTAssert(text("Simulated Mini 2").waitForExistence(timeout: 5)); tap("Done")
+        tap("Flight settings"); XCTAssert(text("Airspace here").waitForExistence(timeout: 5) || text("AIRSPACE HERE").exists); scrollTo(text("Maximum height")); shot("27-safety"); scrollBack(to: "Camera"); sleep(1); shot("28-camera"); scrollBack(to: "Control"); sleep(1); shot("29-control"); scrollBack(to: "About"); XCTAssert(text("Simulated Mini 2").waitForExistence(timeout: 5)); tap("Done")
         tap("Land"); tap("Land now"); XCTAssert(app.buttons["Take off"].waitForExistence(timeout: 40)); tap("Album"); XCTAssert(app.buttons["DJI_0001.JPG"].waitForExistence(timeout: 8)); sleep(1); let screen = app.windows.firstMatch.frame; XCTAssert(screen.height > screen.width, "still sideways"); shot("30-album")
         tap("Back"); tap("Back"); tap("Find my drone"); XCTAssert(text("Last seen").waitForExistence(timeout: 5)); sleep(3); shot("31-find")
+    }
+    /// iOS asks once before an app may add to Photos.
+    private func allowPhotos() { let b = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"].firstMatch; if b.waitForExistence(timeout: 6) { b.tap() } }
+    /// The list on screen. Swiping the whole app misses when the screen is sideways.
+    private var list: XCUIElement { let l = app.collectionViews.allElementsBoundByIndex.last { $0.isHittable }; return l ?? app }
+    private func scrollBack(to n: String) { let b = app.buttons[n].firstMatch; for _ in 0..<8 where !(b.exists && b.isHittable) { list.swipeDown(velocity: .slow) }; tap(n) }
+    private func scrollTo(_ e: XCUIElement) { for _ in 0..<8 where !(e.exists && e.isHittable) { list.swipeUp(velocity: .slow) }; XCTAssert(e.waitForExistence(timeout: 3), "not found: \(e)") }
+
+    /// A live stream, a saved copy of the live picture, a whole panorama joined into one, then trimming a video.
+    func test5PanoramaStreamAndVideo() {
+        tap("Normal flying"); XCTAssert(text("SIMULATOR").waitForExistence(timeout: 10)); tap("Flight settings"); XCTAssert(text("Airspace here").waitForExistence(timeout: 5) || text("AIRSPACE HERE").exists); XCTAssert(text("Controlled airspace at").waitForExistence(timeout: 30), "no airspace"); shot("32-airspace")
+        scrollBack(to: "Camera"); let bars = app.switches["Histogram"].firstMatch; scrollTo(bars); bars.switches.firstMatch.tap(); let keep = app.switches["Save the live picture while recording"].firstMatch; scrollTo(keep); keep.switches.firstMatch.tap(); allowPhotos(); sleep(1); shot("33-camera-options")
+        scrollBack(to: "Signal"); let live = app.buttons["Live stream…"].firstMatch; scrollTo(live); live.tap(); let a = app.secureTextFields.firstMatch; XCTAssert(a.waitForExistence(timeout: 5)); a.tap(); a.typeText("rtmp://127.0.0.1/live/test"); shot("34-live-question"); tap("Go live"); XCTAssert(app.buttons["Stop live stream"].waitForExistence(timeout: 10)); tap("Done")
+        XCTAssert(text("LIVE").waitForExistence(timeout: 20), "not streaming")
+        tap("Take off"); tap("Take off now"); XCTAssert(app.buttons["Land"].waitForExistence(timeout: 15)); XCTAssert(app.buttons["STOP"].waitForNonExistence(timeout: 12)); for _ in 0..<3 { tap("Up"); sleep(3) }; shot("35-live-histogram")
+        tap("Photo"); tap("Video"); tap("Done"); tap("Record video"); sleep(9); tap("Stop"); XCTAssert(app.buttons["Record video"].waitForExistence(timeout: 5)); XCTAssert(text("LIVE").exists, "the stream stopped")
+        tap("Flight settings"); tap("Signal"); let stop = app.buttons["Stop live stream"].firstMatch; scrollTo(stop); stop.tap(); tap("Done")
+        tap("Video"); tap("Panorama"); tap("Start wide panorama"); XCTAssert(app.buttons["STOP"].waitForExistence(timeout: 15)); XCTAssert(app.buttons["STOP"].waitForNonExistence(timeout: 180))
+        tap("Land"); tap("Land now"); XCTAssert(app.buttons["Take off"].waitForExistence(timeout: 60)); tap("Album"); XCTAssert(text("Your last panorama, 9 photos").waitForExistence(timeout: 15)); sleep(1); shot("36-album-panorama")
+        tap("Join into one picture"); XCTAssert(text("Your panorama is saved").waitForExistence(timeout: 180)); shot("37-panorama-joined")
+        tap("Edit videos"); tap("Choose videos"); let v = app.images.matching(NSPredicate(format: "label CONTAINS[c] 'video'")).firstMatch; XCTAssert(v.waitForExistence(timeout: 20)); sleep(2); shot("38-choose-video"); v.tap(); tap("Add")
+        let from = app.sliders["Start"]; XCTAssert(from.waitForExistence(timeout: 20)); sleep(2); from.adjust(toNormalizedSliderPosition: 0.4); sleep(1); shot("39-trim"); tap("Save"); XCTAssert(text("Your new video is in Photos").waitForExistence(timeout: 30)); shot("40-trimmed")
     }
 }

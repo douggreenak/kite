@@ -1,5 +1,6 @@
 import KiteCore
 import MapKit
+import Photos
 import SwiftUI
 
 extension Setting: @retroactive Identifiable {}
@@ -87,6 +88,9 @@ struct NormalLive: View {
     @Binding var noGps: Bool
     @AppStorage("grid") private var grid = true
     @AppStorage("centre") private var centre = false
+    @AppStorage("bars") private var bars = false
+    @AppStorage("glare") private var glare = false
+    @ObservedObject private var streamer = Streamer.shared
     @State private var pro = false
     @State private var mapBig = false
     @State private var spot: CGPoint?
@@ -102,6 +106,7 @@ struct NormalLive: View {
                 status(s, t)
                 if let w = FlyLive.warning(s, t) { note(w, .stop) }
                 if let m = s.message, Clock.now() - s.messageAt < 6000 { note(m, .night.opacity(0.85)) }
+                if bars, t.connected { HStack { Spacer(); Bars() }.padding(.trailing, 110) }
                 Spacer(minLength: 0)
             }
             if t.connected {
@@ -115,6 +120,7 @@ struct NormalLive: View {
         GeometryReader { g in
             ZStack {
                 CameraPicture(t: t)
+                if glare { Glare() }
                 if grid { Path { p in for i in 1...2 { let x = g.size.width * Double(i) / 3, y = g.size.height * Double(i) / 3; p.move(to: .init(x: x, y: 0)); p.addLine(to: .init(x: x, y: g.size.height)); p.move(to: .init(x: 0, y: y)); p.addLine(to: .init(x: g.size.width, y: y)) } }.stroke(.white.opacity(0.35)) }
                 if centre { Image(systemName: "plus").font(.title) }
                 if let spot { Rectangle().stroke(Color.sun, lineWidth: 2).frame(width: 54, height: 54).position(spot) }
@@ -147,6 +153,7 @@ struct NormalLive: View {
                     Text(s.launching ? "Starting" : s.shot?.running == true ? s.shot!.plan.title : t.mode).bold().foregroundStyle(Color.sky).lineLimit(1)
                 }
                 Spacer(minLength: 0)
+                if let l = streamer.state { Text(l.uppercased()).font(.caption.weight(.black)).foregroundStyle(Color.stop).fixedSize() }
                 read("Battery", "\(t.battery)%", t.battery <= 25); if t.flightLeft > 0 { read("Left", model.time(Double(t.flightLeft)), t.flightLeft < 180) }
                 read("Signal", "\(t.uplink > 0 ? min(t.signal, t.uplink) : t.signal)%", t.signal < 40); read("GPS", "\(t.satellites)", !t.gpsGood)
             }
@@ -271,7 +278,7 @@ struct ModePanel: View {
         if no == nil {
             if isQuick, q != .rocket, let a = plan.subject, let b = t.position { Text("Your subject is the spot in the middle of the picture, \(model.far(GeoKt.distance(a: a, b: b))) away.") }
         }
-        if !isQuick { Text("The photos are saved separately. Kite does not join them yet.").foregroundStyle(.secondary) }
+        if !isQuick { Text("After you land, open Album to join the photos into one picture.").foregroundStyle(.secondary) }
         Text("Press Fn, move a stick or tap STOP to stop at once.")
     }
 }
@@ -283,19 +290,26 @@ struct FlightMenu: View {
     let close: () -> Void
     @State private var page = 0
     @State private var ask: (Setting, String)?
+    @State private var live = false
+    @State private var address = ""
+    @ObservedObject private var streamer = Streamer.shared
     @AppStorage("grid") private var grid = true
     @AppStorage("centre") private var centre = false
+    @AppStorage("bars") private var bars = false
+    @AppStorage("glare") private var glare = false
+    @AppStorage("keepLive") private var keepLive = false
+    @AppStorage("air") private var air = true
     var body: some View {
         let s = model.session!, t = s.telemetry, now = Page.entries[page]
         NavigationStack {
             Form {
                 Picker("Page", selection: $page) { ForEach(Page.entries.indices, id: \.self) { Text(Page.entries[$0].title).tag($0) } }.pickerStyle(.segmented)
                 if let m = s.message, Clock.now() - s.messageAt < 6000 { Text(m).bold().foregroundStyle(Color.sun) }
-                if now == .safety { LimitSettings(); Button("Set home to where the drone is") { s.link.setHomeHere(done: Reply { s.say(text: $0.map { "Setting home failed: \($0)" } ?? "Home is now where the drone is.") }) }.disabled(!t.gpsGood) }
+                if now == .safety { Section("Airspace here") { if let p = t.position { AirNotes(route: [p], height: s.limits.maxHeight) } else { Text("Waiting for GPS.") }; Toggle("Show airspace on the map", isOn: $air) }; LimitSettings(); Button("Set home to where the drone is") { s.link.setHomeHere(done: Reply { s.say(text: $0.map { "Setting home failed: \($0)" } ?? "Home is now where the drone is.") }) }.disabled(!t.gpsGood) }
                 if now == .control { FnSettings(); Button("Camera down or level") { s.link.setGimbal(pitch: t.gimbalPitch < -45 ? 0 : -90, seconds: 1) } }
-                if now == .camera { Section { Toggle("Grid lines", isOn: $grid); Toggle("Centre mark", isOn: $centre) } }
+                if now == .camera { Section { Toggle("Grid lines", isOn: $grid); Toggle("Centre mark", isOn: $centre); Toggle("Histogram", isOn: $bars); Toggle("Overexposure warning", isOn: $glare); Toggle("Save the live picture while recording", isOn: $keepLive) } footer: { Text("Keeps a small copy of each video in Photos, ready to share before you copy the full one from the drone.") } }
                 ForEach(Setting.entries.filter { $0.page == now }) { k in if let v = s.link.options[k] { row(s, t, k, v) } }
-                if now == .transmission { Text("Picture signal \(t.signal)%" + (t.uplink > 0 ? ", control signal \(t.uplink)%" : "")); Text("Live streaming works in Kite for Android only. DJI's iPhone toolkit does not include it.").foregroundStyle(.secondary) }
+                if now == .transmission { Text("Picture signal \(t.signal)%" + (t.uplink > 0 ? ", control signal \(t.uplink)%" : "")); if streamer.state == nil { Button("Live stream…") { live = true }.disabled(!t.connected) } else { Button("Stop live stream", role: .destructive) { streamer.stop() } } }
                 if now == .about {
                     ForEach(s.link.info, id: \.name) { LabeledContent($0.name, value: $0.value) }
                     LabeledContent("Battery", value: "\(t.battery)%, \(String(format: "%.1f", t.volts)) V, \(Int(t.batteryTemp.rounded())) °C")
@@ -304,6 +318,8 @@ struct FlightMenu: View {
             }.navigationTitle("Flight settings").navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: close) } }
         }
         .onAppear { s.link.readOptions() }
+        .onChange(of: keepLive) { if keepLive { Task { if await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .denied { s.say(text: "Let Kite add to Photos in the iPhone's Settings to use this.") } } } }
+        .alert("Live stream", isPresented: $live) { SecureField("rtmp:// address", text: $address).textInputAutocapitalization(.never); Button("Go live") { streamer.start(address.trimmingCharacters(in: .whitespaces)); address = "" }.disabled(!address.trimmingCharacters(in: .whitespaces).hasPrefix("rtmp")); Button("Cancel", role: .cancel) {} } message: { Text("Paste the server address with your stream key on the end, from YouTube, Facebook or another service. Anyone with it can stream as you, so Kite does not keep it.") }
         .alert(ask.map { $0.0.title + "?" } ?? "", isPresented: Binding(get: { ask != nil }, set: { if !$0 { ask = nil } }), presenting: ask) { a in Button(a.0.kind == .action ? "Start" : "Change") { s.change(s: a.0, value: a.1) }; Button("Cancel", role: .cancel) {} } message: { Text($0.0.ask ?? "") }
     }
     private func row(_ s: KiteSession, _ t: Telemetry, _ k: Setting, _ v: SettingState) -> some View {

@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: building. Android and iPhone apps work with a simulated drone. Nothing has flown on a real Mini 2 yet, so every M0 hardware test is still open.
+Status: version 1.0. Everything below is built except what needs a real Mini 2 or what DJI does not let other apps do. Nothing has flown on a real drone yet, so every M0 hardware test and both field tests are still open.
 
 The goal is Kite, an app for Android and iPhone that replaces DJI Fly for the DJI Mini 2, adds waypoints and 3D terrain mapping, and hands photos to a desktop companion that builds the 3D model.
 
@@ -31,7 +31,7 @@ These are recommendations until the decision issues in M0 are closed.
 
 ## How "draw a square" will work
 
-1. Drag a square on the map and choose a preset: Quick map, Terrain 3D or Structures 3D.
+1. Drag a square on the map and choose a map or a 3D model of terrain or structures.
 2. The planner looks up ground elevation and picks height, speed, overlap and line direction.
 3. For Terrain 3D it plans a straight-down grid, a crossing grid and angled passes. The angles reduce the dome-shaped warping that straight-down photos can cause, and they capture slopes.
 4. It shows the route, photo count, flight time and number of batteries, and checks clearance.

@@ -99,8 +99,16 @@ class SimDrone(start: GeoPoint) : DroneLink {
     override fun takePhoto(done: Done) = ok(done, !recording, "Stop recording first.") {
         when (photoMode) { PhotoMode.SINGLE -> snap(); PhotoMode.BRACKET -> repeat(3) { snap() }; PhotoMode.TIMED -> { shooting = true; nextShot = now } }
     }
-    private fun snap() { photos += frame.toGeo(pos); add(false, 0) }
-    private fun add(video: Boolean, sec: Int) { val n = (card.size + 1).toString().padStart(4, '0'); card.add(0, CardFile(n, if (video) "DJI_$n.MP4" else "DJI_$n.JPG", "", if (video) sec * 12_000_000L else 5_400_000L, video, sec)) }
+    private class View(val at: Vec2, val height: Double, val heading: Double, val pitch: Double)
+    private val views = HashMap<String, View>()
+    /** The phone puts this here to turn a picture into a JPEG file. It returns what went wrong, or null. */
+    var writer: ((Pixels, Double, Double, String) -> String?)? = null
+    private fun snap() { photos += frame.toGeo(pos); add(false, 0); views[card[0].id] = View(pos, h, heading, gimbal) }
+    /** Draws the pretend landscape as this photo saw it. */
+    private fun draw(file: CardFile, path: String, width: Int, done: Done) { val v = views[file.id]; val w = writer
+        done.done(if (v == null || w == null) "The simulator has no real videos." else w(SimScene.photo(width, width * 3 / 4, v.heading, v.pitch, v.at, v.height), wrapDeg(v.heading), v.pitch, path)) }
+    private var made = 0
+    private fun add(video: Boolean, sec: Int) { val n = (++made).toString().padStart(4, '0'); card.add(0, CardFile(n, if (video) "DJI_$n.MP4" else "DJI_$n.JPG", "", if (video) sec * 12_000_000L else 5_400_000L, video, sec)) }
     override fun startVideo(done: Done) = ok(done, !recording, "Already recording.") { video = true; recording = true; recordStart = now }
     override fun stopVideo(done: Done) = ok(done, recording, "Not recording.") { recording = false; add(true, ((now - recordStart) / 1000).toInt()) }
     override fun lockExposure(locked: Boolean, done: Done) = ok(done, true, "") {}
@@ -139,10 +147,11 @@ class SimDrone(start: GeoPoint) : DroneLink {
     override fun meterAt(x: Double, y: Double, done: Done) = ok(done, true, "") {}
     override val gallery = object : Gallery {
         override fun open(reply: FilesReply) = reply.reply(card.toList(), if (linkDown) "Not connected." else null)
-        // There are no real pictures, so the screens draw a stand-in when no file appears.
-        override fun thumbnail(file: CardFile, path: String, done: Done) = done.done("The simulator has no real pictures.")
-        override fun preview(file: CardFile, path: String, done: Done) = done.done("The simulator has no real pictures.")
-        override fun download(file: CardFile, path: String, progress: PartDone, done: Done) = done.done("The simulator has no real pictures.")
+        override fun thumbnail(file: CardFile, path: String, done: Done) = draw(file, path, 160, done)
+        override fun preview(file: CardFile, path: String, done: Done) = draw(file, path, 800, done)
+        override fun download(file: CardFile, path: String, progress: PartDone, done: Done) = draw(file, path, 1200, done)
+        override fun play(file: CardFile, done: Done) = done.done("The simulator has no real videos.")
+        override fun stopPlaying(done: Done) = done.done(null)
         override fun cancelDownload() = Unit
         override fun delete(files: List<CardFile>, done: Done) { card.removeAll(files.toSet()); done.done(null) }
         override fun close(done: Done) = done.done(null)

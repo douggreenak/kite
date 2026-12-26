@@ -26,10 +26,21 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
       - run: brew install xcodegen && cd ios && xcodegen generate && bash build-core.sh
+      - name: Start a streaming server for the live stream test
+        run: |
+          mkdir stream && cd stream && gh release download v1.23.0 -R bluenviron/mediamtx -p '*darwin_arm64.tar.gz' && tar xzf *.tar.gz
+          printf 'rtmp: yes\nhls: no\nwebrtc: no\nsrt: no\nrtsp: no\npathDefaults:\n  record: yes\n  recordPath: ./got/%%path/%%Y-%%m-%%d_%%H-%%M-%%S-%%f\npaths:\n  all_others:\n' > m.yml
+          nohup ./mediamtx m.yml > server.log 2>&1 &
+        env: { GH_TOKEN: "${{ github.token }}" }
       - name: Build and test the screens
         run: |
           D=$(xcrun simctl list devices available -j | jq -r '[.devices|to_entries[]|select(.key|contains("iOS"))|.value[]|select(.name|startswith("iPhone"))][-1].udid')
           cd ios && set -o pipefail && xcodebuild test -project Kite.xcodeproj -scheme KiteDemo -destination "id=$D" -retry-tests-on-failure -test-iterations 2 -resultBundlePath ../r.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E 'error:|warning: .*ios/|Test Case|\*\* |failed' 
+      - name: Check that the server received pictures and sound
+        run: cat stream/server.log | tail -20; ls -lR stream/got; grep -q "H264" stream/server.log && [ $(find stream/got -name '*.mp4' -size +100k | wc -l) -gt 0 ]
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: iphone-stream, path: stream/got, if-no-files-found: ignore }
       - if: always()
         run: xcrun xcresulttool export attachments --path r.xcresult --output-path shots || true
       - uses: actions/upload-artifact@v4

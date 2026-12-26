@@ -10,13 +10,16 @@ object Estimator {
     /** DJI claims 31 minutes in still air. Planning on 18 leaves room for wind, cold and a reserve. */
     const val USABLE_SECONDS = 18 * 60.0
     private const val ACCEL = 1.5
-    private const val TRAVEL_SPEED = 8.0
+    internal const val TRAVEL_SPEED = 8.0
     private const val CLIMB = 2.0
     private const val DESCENT = 1.5
 
+    /** From a stop to a stop. */
+    internal fun flySeconds(d: Double, v: Double) = if (d >= v * v / ACCEL) d / v + v / ACCEL else 2 * sqrt(d / ACCEL)
+
     fun legSeconds(a: Waypoint, b: Waypoint): Double {
         val d = distance(a.position, b.position); val v = b.speed.coerceAtLeast(0.5)
-        val fly = if (d >= v * v / ACCEL) d / v + v / ACCEL else 2 * sqrt(d / ACCEL)
+        val fly = flySeconds(d, v)
         val dz = b.height - a.height
         return max(fly, abs(dz) / (if (dz > 0) CLIMB else DESCENT)) + 1 + b.actions.sumOf { if (it == WaypointAction.HOVER_5S) 5.0 else 1.0 }
     }

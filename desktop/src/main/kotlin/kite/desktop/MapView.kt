@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.unit.*
 import java.io.File
 import java.net.URI
@@ -76,9 +77,9 @@ data class Pin(val at: GeoPoint, val color: Color)
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun MapView(m: MapState, modifier: Modifier, area: List<GeoPoint> = emptyList(), route: List<GeoPoint> = emptyList(), pins: List<Pin> = emptyList(), coverage: Coverage? = null,
+fun MapView(m: MapState, modifier: Modifier, area: List<GeoPoint> = emptyList(), route: List<GeoPoint> = emptyList(), pins: List<Pin> = emptyList(), coverage: Coverage? = null, air: List<Zone> = emptyList(),
     onDraw: ((GeoPoint, GeoPoint, Int) -> Unit)? = null, onTap: ((GeoPoint) -> Unit)? = null) {
-    var streets by remember { mutableStateOf(false) }
+    var streets by remember { mutableStateOf(false) }; val ink = androidx.compose.ui.text.rememberTextMeasurer()
     val draw by rememberUpdatedState(onDraw); val tap by rememberUpdatedState(onTap); val corners by rememberUpdatedState(area)
     Box(modifier.clipToBounds()) {
         Canvas(Modifier.fillMaxSize().background(Color(0xFF22303A)).semantics { contentDescription = "Map" }
@@ -105,6 +106,12 @@ fun MapView(m: MapState, modifier: Modifier, area: List<GeoPoint> = emptyList(),
                     Tiles.get(layer, b, tx / k, ty / k)?.let { p -> val w = p.width / k; val h = p.height / k; drawImage(p, IntOffset(tx % k * w, ty % k * h), IntSize(w, h), IntOffset(x0, y0), to) }
                 }
             }
+            // Red needs special permission, blue needs an authorization, and yellow needs care. The numbers are the FAA's limits.
+            for (z in air) { val c = when (z.kind) { ZoneKind.NO_FLY -> Color(0xFFFF3B3B); ZoneKind.CONTROLLED -> Color(0xFF4A9BFF); else -> Color(0xFFFFC857) }
+                val p = Path().apply { fillType = PathFillType.EvenOdd; z.rings.forEach { r -> r.forEachIndexed { i, g -> val o = m.toScreen(g); if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) }; close() } }
+                drawPath(p, c.copy(alpha = if (z.kind == ZoneKind.NO_FLY) .26f else .12f)); drawPath(p, c.copy(alpha = .8f), style = Stroke(1.2.dp.toPx())) }
+            if (m.zoom > 11.5) { val style = androidx.compose.ui.text.TextStyle(Color.White, 12.sp, androidx.compose.ui.text.font.FontWeight.Bold, background = Color(0x8810304F))
+                for (z in air) { val h = z.ceiling ?: continue; val o = m.toScreen(z.middle); if (o.x in 0f..size.width - 60 && o.y in 0f..size.height - 20) drawText(ink, Fmt.height(h), Offset(o.x - 16.dp.toPx(), o.y - 8.dp.toPx()), style) } }
             coverage?.let { c -> c.counts.forEachIndexed { i, k -> if (k >= 0) { val q = c.corners(i).map(m::toScreen)
                 drawRect(when { k == 0 -> Color(0xFFD7263D); k < Coverage.GOOD -> Color(0xFFF29F05); else -> Color(0xFF1FA35B) }.copy(alpha = 0.5f), Offset(floor(q[3].x), floor(q[3].y)), Size(floor(q[1].x) - floor(q[3].x), floor(q[1].y) - floor(q[3].y))) } } }
             fun path(p: List<GeoPoint>, close: Boolean) = Path().apply { p.forEachIndexed { i, g -> val o = m.toScreen(g); if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) }; if (close) close() }

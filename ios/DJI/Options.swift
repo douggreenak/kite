@@ -176,6 +176,11 @@ final class DjiGallery: NSObject, Gallery {
             if complete { finish(file.bytes > 0 && got != file.bytes ? "The download was not complete. Try again." : nil) }
         }
     }
+    func play(file: CardFile, done: Done) {
+        guard let f = files[file.id], let m = camera()?.mediaManager else { done.done(error: "The camera is not ready."); return }
+        if m.isVideoPlaybackSupported() { m.playVideo(f, withCompletion: end(done)) } else { done.done(error: "This drone cannot do it.") }
+    }
+    func stopPlaying(done: Done) { if let m = camera()?.mediaManager { m.stop(completion: end(done)) } else { done.done(error: nil) } }
     func cancelDownload() { busy?.stopFetchingFileData(completion: nil); busy = nil }
     func delete(files l: [CardFile], done: Done) {
         guard let m = camera()?.mediaManager else { done.done(error: "The camera is not ready."); return }

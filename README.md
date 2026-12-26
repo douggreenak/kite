@@ -4,7 +4,7 @@
 <p align="center"><b><a href="../../releases">Download</a></b> · <a href="docs/install.md">Install</a> · <a href="docs/user-guide.md">User guide</a> · <a href="docs/first-flight.md">First flight</a> · <a href="ROADMAP.md">Roadmap</a></p>
 
 > [!WARNING]
-> **This is a beta, and it has only flown a simulated drone.** Nobody has flown a real Mini 2 with it yet. Work through [the first-flight checklist](docs/first-flight.md) before trusting it with a mission.
+> **Kite has only flown a simulated drone.** Splatter is tested with real drone photos, but nobody has flown a real Mini 2 with Kite yet. Work through [the first-flight checklist](docs/first-flight.md) before trusting it with a mission.
 
 ![A 3D model built by Splatter, open in the viewer](docs/images/desktop-model.jpg)
 
@@ -25,19 +25,21 @@ All files are on the [Releases page](../../releases). The [install guide](docs/i
 
 ![Normal flying: the camera view during a Rocket QuickShot, with STOP on the left](docs/images/android-normal.jpg)
 
-| Map an area | Check before flying | Place waypoints | Fly |
+| Plan a map or 3D model | Check before flying | Place waypoints | Fly |
 |---|---|---|---|
 | ![Drawing a square to map](docs/images/android-map-area.jpg) | ![Checks before launch](docs/images/android-checks.jpg) | ![Numbered waypoints](docs/images/android-waypoints.jpg) | ![Flight screen](docs/images/android-fly.jpg) |
 
 The iPhone app has the same features:
 
-| Map an area | Fly | Stopped with the Fn button |
+| Plan a map or 3D model | Fly | Stopped with the Fn button |
 |---|---|---|
 | ![iPhone map planning](docs/images/iphone-map-area.jpg) | ![iPhone flight screen](docs/images/iphone-fly.jpg) | ![iPhone after stopping a mission](docs/images/iphone-stopped.jpg) |
 
-- **Map:** drag a square or trace a shape, and Kite works out the flight path. It can follow hills and split big areas across batteries
+- **Map or 3D model:** drag a square or trace a shape, and Kite works out the flight path. A map is one quick straight-down pass, about a third of the flying of a 3D model. Either can follow hills and split big areas across batteries
 - **Waypoints:** set height, speed, camera angle, direction and actions for each point
-- **Normal flying:** a full-screen camera view laid out like DJI Fly, with photo and video modes, manual exposure, zoom, QuickShots, panoramas, the album, calibration, beginner mode and find my drone
+- **Normal flying:** a full-screen camera view laid out like DJI Fly, with photo and video modes, manual exposure, zoom, QuickShots, panoramas, a histogram, calibration, beginner mode, live streaming and find my drone
+- **Airspace:** FAA zones and height limits on the map, with a plain warning before you fly. United States only
+- **Album:** play, save and delete what is on the drone, join a panorama into one picture, and trim or join videos
 - **Safety:** checks before launch, one-tap STOP, the controller's Fn button stops the drone and holds position, and automatic stops for lost contact, weak GPS, low battery or strong wind
 
 ## On your computer
@@ -49,8 +51,10 @@ The iPhone app has the same features:
 - **Plan** on a big screen and send the plan to your phone
 - **Import** photos from the memory card. Every copy is checked and the card is left unchanged
 - **Find problems** such as blurry photos and missed ground, and plan a flight to fill the gaps
+- **Make just a map**, quickly, or add the 3D model
 - **Build** a 3D model, aerial map, height maps and point cloud on your own computer
 - **Measure** distances, heights and areas on the model
+- **Join panoramas** from Kite or DJI Fly into one wide or 360° picture
 - **Make Gaussian splats**, lifelike 3D scenes, from any DJI drone photos, including mapping flights
 
 **Not only drones:** switch to Other photos mode to make a splat from a phone or any camera. A coloured label always shows which mode you are in.
@@ -61,14 +65,14 @@ The iPhone app has the same features:
 
 **Everything is inside the app.** There is nothing else to install, no account, and photos never leave your computer. The background maps need the internet; building does not.
 
-## Not built yet
+## What Kite cannot do
 
-- **Joining panoramas.** The photos are taken and saved separately
-- **A map of airspace.** The drone still obeys DJI's own no-fly zones, but Kite does not show them
-- **Video editing**, and playing videos before you copy them to the phone
-- **Live streaming on iPhone.** DJI's iPhone toolkit does not include it. Android has it
+- **Update firmware or activate a new drone.** DJI does not let other apps do either, so keep DJI Fly for those
+- **Unlock DJI's no-fly zones.** The drone still obeys them. Kite shows the FAA's airspace, not DJI's zones
+- **Follow a moving subject.** The Mini 2 cannot do this in DJI Fly either
+- **Add music, titles or effects to videos.** Use your phone's own editor
 
-**Keep DJI Fly for firmware updates and activating a new drone.** DJI does not let other apps do either. See the [roadmap](ROADMAP.md) and [issues](../../issues).
+See the [roadmap](ROADMAP.md) and [issues](../../issues).
 
 ## More
 

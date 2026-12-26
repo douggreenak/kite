@@ -40,7 +40,7 @@ class FlightUiTest {
         if (mapping) { tap("Mapping and missions"); find("Plan") }
     }
     @get:Rule val name = TestName()
-    private val mapping get() = !name.methodName.startsWith("a1_")
+    private val mapping get() = !Regex("a[0-9]_.*").matches(name.methodName)
     private fun scrollTo(t: String) { for (i in 0..16) { if (d.findObject(By.text(t)) != null) return; val w = d.displayWidth; val h = d.displayHeight; d.swipe(w / 2, h * 78 / 100, w / 2, h * 55 / 100, 40); Thread.sleep(300) }; find(t, 2) }
 
     @Test fun a_manualFlight() {
@@ -51,9 +51,9 @@ class FlightUiTest {
     }
 
     @Test fun b_mapAnArea() {
-        tap("Plan"); shot("5-plan"); tap("Map an area"); find("Drag to draw a square"); Thread.sleep(6000)
+        tap("Plan"); shot("5-plan"); tap("Make a map"); find("Drag to draw a square"); Thread.sleep(6000)
         val w = d.displayWidth; val h = d.displayHeight
-        d.swipe(w * 35 / 100, h * 18 / 100, w * 60 / 100, h * 30 / 100, 30); starts("About", 5); shot("6-area-drawn")
+        d.swipe(w * 35 / 100, h * 18 / 100, w * 60 / 100, h * 30 / 100, 30); starts("About", 5); look(By.textContains("As a 3D model"), "3D time", 5); shot("6-map-drawn"); tap("3D model"); find("3D structures"); shot("6-area-drawn")
         d.findObjects(By.text("Fly")).minBy { it.visibleCenter.y }.click(); starts("Take off and start", 8); d.wait(Until.gone(By.text("Checking ground heights…")), 40_000) /* USGS can be slow, and flying does not depend on it */; shot("7-launch")
         tap("Take off and start"); starts("Mission", 25); Thread.sleep(25_000); shot("8-mission")
         assertNotNull("progress shown", d.findObject(By.textContains("% done"))); tap("STOP"); find("Carry on"); shot("9-stopped")
@@ -85,5 +85,19 @@ class FlightUiTest {
         desc("Flight settings").click(); find("Maximum height"); shot("28-safety"); tap("Camera"); scrollTo("ISO"); shot("29-camera"); tap("Control"); scrollTo("Calibrate camera gimbal"); shot("30-control"); tap("Signal"); scrollTo("Live stream…"); shot("30b-signal"); tap("About"); find("Simulated Mini 2"); shot("30c-about"); d.pressBack()
         tap("Land"); d.findObjects(By.text("Land")).last().click(); find("Take off", 60); tap("Album"); find("On the drone"); Thread.sleep(1500); shot("31-album"); desc("DJI_0001.JPG")
         d.pressBack(); find("Take off"); d.pressBack(); tap("Find my drone"); starts("Last seen", 5); Thread.sleep(3000); shot("32-find")
+    }
+
+    /** A whole panorama joined into one picture, then a video copied while recording, trimmed and saved. */
+    @Test fun a2_panoramaAndVideo() {
+        tap("Normal flying"); find("SIMULATOR"); desc("Flight settings").click(); find("Airspace here"); shot("33-airspace"); tap("Camera"); scrollTo("Histogram"); desc("Histogram").click(); scrollTo("Save the live picture while recording"); desc("Save the live picture while recording").click(); d.pressBack()
+        tap("Take off"); d.findObjects(By.text("Take off")).last().click(); find("Land", 15); gone("STOP", 15); repeat(3) { tap("Up"); Thread.sleep(2500) }
+        desc("Histogram"); shot("34-histogram")
+        // The test before this one leaves it on QuickShots.
+        (d.findObject(By.text("QuickShots")) ?: find("Photo")).click(); tap("Video"); d.pressBack(); desc("Record video").click(); Thread.sleep(9000); desc("Stop").click(); desc("Record video")
+        tap("Video"); tap("Panorama"); starts("Start wide", 5).click(); find("STOP", 15); gone("STOP", 180)
+        tap("Land"); d.findObjects(By.text("Land")).last().click(); find("Take off", 60)
+        tap("Album"); find("Your last panorama, 9 photos", 20); shot("35-album-panorama"); tap("Join into one picture"); starts("Your panorama is saved", 180); Thread.sleep(2500); shot("36-panorama-joined")
+        look(By.descStartsWith("LIVE_"), "live copy", 10).click(); find("Save as a new video"); Thread.sleep(2500); shot("37-video"); tap("Play"); Thread.sleep(1500)
+        val r = desc("Part to keep").visibleBounds; d.swipe(r.left + 30, r.centerY(), r.centerX(), r.centerY(), 40); Thread.sleep(800); shot("38-video-trimmed"); tap("Save as a new video"); starts("Your new video is saved", 30); look(By.descStartsWith("EDIT_"), "trimmed video", 10); shot("39-phone-album")
     }
 }

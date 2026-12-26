@@ -28,8 +28,8 @@ import java.io.File
 import kotlinx.coroutines.*
 
 /** Pictures and videos already copied to the phone. They go in the phone's own gallery, in an album called Kite. */
-private class Saved(val uri: Uri, val name: String, val video: Boolean)
-private object Phone {
+internal class Saved(val uri: Uri, val name: String, val video: Boolean)
+internal object Phone {
     private fun old(c: Context) = File(c.getExternalFilesDir(null), "album").apply { mkdirs() }
     private fun shelf(video: Boolean) = if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
     private fun video(n: String) = n.substringAfterLast('.').lowercase() in setOf("mp4", "mov")
@@ -56,6 +56,7 @@ fun AlbumScreen(back: () -> Unit) {
     val s = Model.session ?: return; val c = LocalContext.current; val scope = rememberCoroutineScope()
     var tab by remember { mutableIntStateOf(0) }; var files by remember { mutableStateOf<List<CardFile>?>(null) }; var problem by remember { mutableStateOf<String?>(null) }; var note by remember { mutableStateOf<String?>(null) }
     val picked = remember { mutableStateListOf<CardFile>() }; var open by remember { mutableStateOf<CardFile?>(null) }; var remove by remember { mutableStateOf(false) }
+    var watch by remember { mutableStateOf<Saved?>(null) }; var playing by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf<String?>(null) }; var part by remember { mutableDoubleStateOf(0.0) }; var saved by remember { mutableStateOf(listOf<Saved>()) }
     val dir = remember { File(c.cacheDir, "card").apply { mkdirs() } }
     val inAir = s.telemetry.motorsOn.also { Model.frame }; val connected = s.telemetry.connected
@@ -64,7 +65,8 @@ fun AlbumScreen(back: () -> Unit) {
     LaunchedEffect(connected, inAir) { phone(); if (inAir) problem = "Land first. The live picture stops while the album is open." else if (connected) load() else problem = "Connect the drone to see what is on its card." }
     // Whatever happens, the camera must go back to taking pictures.
     DisposableEffect(s) { onDispose { s.link.gallery.cancelDownload(); s.link.gallery.close { } } }
-    BackHandler { if (open != null) open = null else back() }
+    fun stopPlaying() { if (playing) { playing = false; s.link.gallery.stopPlaying { } } }
+    BackHandler { stopPlaying(); if (open != null) open = null else back() }
 
     /** One at a time: the drone sends files slowly and only copes with one. */
     fun download(l: List<CardFile>, all: Int = l.size) {
@@ -74,15 +76,30 @@ fun AlbumScreen(back: () -> Unit) {
             if (e != null) { saving = null; note = e } else scope.launch { val x = withContext(Dispatchers.IO) { Phone.keep(c, to) }; if (x != null) { saving = null; note = x } else download(l.drop(1), all) } }
     }
 
+    /** Copies a panorama's photos, joins them, and keeps only the joined picture on the phone. */
+    fun join(l: List<CardFile>) {
+        val tmp = File(c.cacheDir, "join").apply { deleteRecursively(); mkdirs() }; note = null; part = 0.0; saving = "Copying 1 of ${l.size}"
+        fun next(i: Int) {
+            if (i < l.size) { saving = "Copying ${i + 1} of ${l.size}"; part = 0.0; s.link.gallery.download(l[i], File(tmp, "$i.jpg").path, { part = it }) { e -> if (saving == null) return@download; if (e != null) { saving = null; note = e } else next(i + 1) }; return }
+            saving = "Joining"; part = 0.0
+            scope.launch { val e = withContext(Dispatchers.Default) { try { joinPhotos(c, l.indices.map { File(tmp, "$it.jpg") }) { part = it } } catch (x: OutOfMemoryError) { "This phone does not have enough memory to join them. Splatter on a computer can." } catch (x: Exception) { "They could not be joined: ${x.message}" } finally { tmp.deleteRecursively() } }
+                if (saving != null) { saving = null; picked.clear(); note = e ?: "Your panorama is saved to the phone, in the Kite album."; phone(); if (e == null) tab = 1 } }
+        }
+        next(0)
+    }
+
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        Row(verticalAlignment = Alignment.CenterVertically) { IconButton({ if (open != null) open = null else back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }; Text(open?.name ?: "Album", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+        watch?.let { w -> VideoScreen(w, saved.filter { it.video }) { said -> watch = null; if (said != null) { note = said; phone() } }; return@Column }
+        Row(verticalAlignment = Alignment.CenterVertically) { IconButton({ stopPlaying(); if (open != null) open = null else back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }; Text(open?.name ?: "Album", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
             if (tab == 0 && open == null && !files.isNullOrEmpty()) TextButton({ if (picked.size == files!!.size) picked.clear() else { picked.clear(); picked += files!! } }) { Text(if (picked.size == files!!.size) "Select none" else "Select all") } }
-        open?.let { f -> Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) { Picture(s, f, dir, true) }
-            if (f.video) Text("To play a video, save it to the phone first.", Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        open?.let { f -> Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) { if (playing) RealVideo(Modifier.fillMaxSize()) else Picture(s, f, dir, true) }
+            if (f.video) Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) { FilledTonalButton({ if (playing) stopPlaying() else { note = null; s.link.gallery.play(f) { e -> if (e == null) playing = true else note = "It could not be played from the drone: $e Save it to the phone to watch it." } } }) { Text(if (playing) "Stop" else "Play") }; Text("Save it to the phone to trim or share it.", Modifier.padding(start = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         } ?: run {
             PrimaryTabRow(tab, containerColor = Color.Transparent) { listOf("On the drone", "On this phone").forEachIndexed { i, n -> Tab(tab == i, { tab = i }, text = { Text(n) }) } }
             if (tab == 0) {
                 problem?.let { Text(it, Modifier.padding(20.dp)) } ?: if (files == null) Text("Reading the card…", Modifier.padding(20.dp)) else if (files!!.isEmpty()) Text("There is nothing on the card.", Modifier.padding(20.dp)) else null
+                val last = files.orEmpty().filter { !it.video }.take(s.panoramaPhotos)
+                if (last.size > 1 && saving == null) Row(Modifier.fillMaxWidth().padding(12.dp).background(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.shapes.medium).padding(12.dp), verticalAlignment = Alignment.CenterVertically) { Text("Your last panorama, ${last.size} photos", Modifier.weight(1f), fontWeight = FontWeight.Bold); Button({ join(last) }) { Text("Join into one picture") } }
                 LazyVerticalGrid(GridCells.Adaptive(110.dp), Modifier.weight(1f)) { items(files ?: emptyList(), { it.id }) { f ->
                     Box(Modifier.padding(2.dp).aspectRatio(1f).clickable(onClickLabel = "Open") { open = f }.semantics { contentDescription = f.name }) { Picture(s, f, dir, false)
                         if (f.video) Text("▶ ${Fmt.time(f.seconds.toDouble())}", Modifier.align(Alignment.BottomStart).background(Color(0x99000000)).padding(4.dp), color = Color.White, fontSize = 12.sp)
@@ -91,7 +108,7 @@ fun AlbumScreen(back: () -> Unit) {
                 if (saved.isEmpty()) Text("Photos and videos you save from the drone appear here and in the phone's gallery.", Modifier.padding(20.dp))
                 LazyVerticalGrid(GridCells.Adaptive(110.dp), Modifier.weight(1f)) { items(saved) { f ->
                     var b by remember(f) { mutableStateOf<ImageBitmap?>(null) }; LaunchedEffect(f) { b = withContext(Dispatchers.IO) { Phone.picture(c, f)?.asImageBitmap() } }
-                    Box(Modifier.padding(2.dp).aspectRatio(1f).background(Color(0xFF243442)).clickable(onClickLabel = "Open") { try { c.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(f.uri, if (f.video) "video/*" else "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) } catch (e: Exception) { note = "No app on this phone can open it." } }.semantics { contentDescription = f.name }) {
+                    Box(Modifier.padding(2.dp).aspectRatio(1f).background(Color(0xFF243442)).clickable(onClickLabel = "Open") { if (f.video) watch = f else try { c.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(f.uri, if (f.video) "video/*" else "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) } catch (e: Exception) { note = "No app on this phone can open it." } }.semantics { contentDescription = f.name }) {
                         b?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }; if (f.video) Text("▶", Modifier.align(Alignment.Center), color = Color.White, fontSize = 28.sp) } } }
             }
         }
@@ -99,7 +116,7 @@ fun AlbumScreen(back: () -> Unit) {
         val chosen = open?.let { listOf(it) } ?: picked.toList()
         if (saving != null) Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Text(saving!!); LinearProgressIndicator({ part.toFloat() }, Modifier.weight(1f)); TextButton({ saving = null; s.link.gallery.cancelDownload() }) { Text("Cancel") } }
         else if (tab == 0 && chosen.isNotEmpty()) Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button({ download(chosen) }) { Text("Save to phone") }; OutlinedButton({ remove = true }) { Text("Delete") }; Text("${chosen.size} selected, ${chosen.sumOf { it.bytes } / 1_000_000} MB") }
+            Button({ download(chosen) }) { Text("Save to phone") }; OutlinedButton({ remove = true }) { Text("Delete") }; if (chosen.size > 1 && chosen.none { it.video }) OutlinedButton({ join(chosen.sortedBy { it.name }) }) { Text("Join panorama") }; Text("${chosen.size} selected, ${chosen.sumOf { it.bytes } / 1_000_000} MB") }
         if (remove) AlertDialog({ remove = false }, { Button({ remove = false; s.link.gallery.delete(chosen) { e -> note = e?.let { x -> "Delete failed: $x" } ?: "Deleted."; open = null; load() } }) { Text("Delete") } }, dismissButton = { TextButton({ remove = false }) { Text("Cancel") } }, title = { Text("Delete ${chosen.size} from the drone?") }, text = { Text("They are erased from the memory card. This cannot be undone.") })
     }
 }
@@ -115,4 +132,15 @@ private fun Picture(s: KiteSession, f: CardFile, dir: File, large: Boolean) {
         b = withContext(Dispatchers.IO) { if (p.exists()) BitmapFactory.decodeFile(p.path)?.asImageBitmap() else null }; done = true
     }
     b?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = if (large) ContentScale.Fit else ContentScale.Crop) } ?: Box(Modifier.fillMaxSize().background(Color(0xFF243442)), Alignment.Center) { Text(if (done) f.name.removePrefix("DJI_") else "…", color = Color(0xFFB5C4D0), fontSize = if (large) 20.sp else 12.sp) }
+}
+
+/** Joins photos that were taken from one spot and saves the result to the phone. Returns what went wrong, or null. */
+private fun joinPhotos(c: Context, l: List<File>, progress: (Double) -> Unit): String? {
+    val about = l.map { f -> PhotoTags.read(f.inputStream().use { i -> val b = ByteArray(262_144); var n = 0; while (n < b.size) { val k = i.read(b, n, b.size - n); if (k < 0) break; n += k }; b.copyOf(n) }) ?: return "These photos do not say where the camera pointed, so Kite cannot join them." }
+    val big = (c.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).largeMemoryClass >= 512
+    val r = PanoramaJoin(about, { i, w -> val o = BitmapFactory.Options().apply { inSampleSize = Integer.highestOneBit((about[i].width / w).coerceAtLeast(1)) }
+        BitmapFactory.decodeFile(l[i].path, o)?.let { b -> val h = (w.toLong() * about[i].height / about[i].width).toInt(); val s = Bitmap.createScaledBitmap(b, w, h, true); val p = IntArray(w * h); s.getPixels(p, 0, w, 0, 0, w, h); if (s !== b) s.recycle(); b.recycle(); Pixels(w, h, p) } }, { progress(it) }).run(if (big) 6000 else 4000)
+    val p = r.picture ?: return r.problem
+    val f = File(c.cacheDir, "PANO_${java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())}.jpg"); val b = Bitmap.createBitmap(p.width, p.height, Bitmap.Config.ARGB_8888); b.setPixels(p.argb, 0, p.width, 0, 0, p.width, p.height)
+    val o = java.io.ByteArrayOutputStream(); b.compress(Bitmap.CompressFormat.JPEG, 92, o); b.recycle(); f.writeBytes(if (r.sphere) PhotoTags.asSphere(o.toByteArray(), p.width, p.height) else o.toByteArray()); return Phone.keep(c, f)
 }

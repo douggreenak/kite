@@ -92,6 +92,8 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
     private var shootAt = 0L
     /** Seconds left before the photo, or 0. */
     val countdown: Int get() = if (shootAt == 0L) 0 else ((shootAt - now + 999) / 1000).toInt().coerceAtLeast(0)
+    /** How many of the newest photos on the card are the last panorama, or 0. Any later photo ends it, because then they are no longer the newest. */
+    var panoramaPhotos = 0; private set
     val missionPaused: Boolean get() = engine?.state == EngineState.PAUSED
     val track: List<LogSample> get() = samples
     private var seen: MissionEngine? = null
@@ -150,7 +152,7 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
         when (a) {
             FnAction.CAMERA_TILT -> link.setGimbal(if (t.gimbalPitch < -45) 0.0 else -90.0, 1.0)
             FnAction.PHOTO -> {
-                val take = { link.takePhoto { e -> say(if (e == null) "Photo taken." else "Photo failed: $e") } }
+                panoramaPhotos = 0; val take = { link.takePhoto { e -> say(if (e == null) "Photo taken." else "Photo failed: $e") } }
                 if (t.recording) say("Stop recording before taking a photo.")
                 else if (t.videoMode) link.setVideoMode(false) { e -> if (e == null) take() else say("Photo failed: $e") }
                 else take()
@@ -193,7 +195,7 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
         if (photos && !t.cardReady) return "There is no usable memory card."
         if (!t.flying) { val p = problemsBeforeTakeoff(); if (p.isNotEmpty()) return p[0] }
         engine = MissionEngine(m, limits, resume ?: MissionProgress()); shot = null
-        photoFailures = 0; launching = true; requested = false; stableSince = 0; cancelUntil = 0
+        photoFailures = 0; panoramaPhotos = 0; launching = true; requested = false; stableSince = 0; cancelUntil = 0
         if (photos) link.setVideoMode(false, report("Photo mode"))
         if (!t.flying) link.takeOff { e -> if (e != null) { launching = false; engine = null; say("Takeoff failed: $e") } }
         say("Starting ${m.name}.")
@@ -216,7 +218,7 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
         val from = p.subject?.let { LocalFrame(it).toLocal(t.position!!) } ?: return "Waiting for GPS."
         if ((from - p.start).length > 3 && p.panorama == null) return "The drone has moved. Set it up again."
         if (engine?.state == EngineState.PAUSED) saveProgress()
-        engine = null; shot = ShotEngine(p, limits); launching = true; requested = false; stableSince = 0; cancelUntil = 0; shootAt = 0
+        engine = null; shot = ShotEngine(p, limits); photoFailures = 0; panoramaPhotos = 0; launching = true; requested = false; stableSince = 0; cancelUntil = 0; shootAt = 0
         if (p.panorama != null) link.setPhotoMode(PhotoMode.SINGLE, report("Photo mode"))
         say("Starting ${p.title}. Press Fn or STOP to stop.")
         return null
@@ -253,7 +255,7 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
             else -> shoot()
         }
     }
-    private fun shoot() = link.takePhoto { e -> say(if (e != null) "Photo failed: $e" else if (capture == Capture.TIMED) "Taking photos. Press again to stop." else if (capture == Capture.BRACKET) "Three photos taken." else "Photo taken.") }
+    private fun shoot() { panoramaPhotos = 0; link.takePhoto { e -> say(if (e != null) "Photo failed: $e" else if (capture == Capture.TIMED) "Taking photos. Press again to stop." else if (capture == Capture.BRACKET) "Three photos taken." else "Photo taken.") } }
 
     fun change(s: Setting, value: String) {
         if (s.onGround && telemetry.motorsOn) { say("Land before changing this."); return }
@@ -329,7 +331,7 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
             val r = x.tick(now, t)
             r.command?.let(link::send)
             r.effects.forEach(::perform)
-            if (!x.running) { release(); x.reason?.let(::say) }
+            if (!x.running) { release(); x.reason?.let(::say); if (x.total > 0 && x.photos == x.total && photoFailures == 0) { panoramaPhotos = x.total; say("Panorama done. After you land, open Album to join its ${x.total} photos into one picture.") } }
         }
         val e = engine
         if (e != null && controlling) {

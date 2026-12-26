@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew :android:assemble${{ matrix.variant }}Debug --console=plain
+      - run: ./gradlew :android:assemble${{ matrix.variant }} --console=plain
       - uses: actions/upload-artifact@v4
         with: { name: "kite-android-${{ matrix.variant }}", path: "android/build/outputs/apk/**/*.apk" }
   android-ui:

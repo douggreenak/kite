@@ -11,6 +11,8 @@ import SwiftUI
     private let dji = DjiLink()
     private var started = false
     var link: DroneLink? { dji }
+    /// The newest picture from the drone.
+    var frame: CVPixelBuffer? { Tap.shared.frame }
 
     func start() {
         guard !started else { return }
@@ -234,8 +236,11 @@ struct RealVideo: UIViewRepresentable {
         }
     }
     func makeCoordinator() -> Feed { Feed() }
+    /// Only the view that is showing now may turn the picture off, because a new one can appear before the old one goes.
+    private static weak var showing: UIView?
     func makeUIView(context: Context) -> UIView {
-        let v = UIView(); v.backgroundColor = .black
+        let v = UIView(); v.backgroundColor = .black; Self.showing = v
+        DJIVideoPreviewer.instance()?.unregistFrameProcessor(Tap.shared); DJIVideoPreviewer.instance()?.registFrameProcessor(Tap.shared)
         DJIVideoPreviewer.instance()?.setView(v)
         DJISDKManager.videoFeeder()?.primaryVideoFeed.add(context.coordinator, with: nil)
         DJIVideoPreviewer.instance()?.start()
@@ -243,6 +248,33 @@ struct RealVideo: UIViewRepresentable {
     }
     func updateUIView(_ v: UIView, context: Context) {}
     static func dismantleUIView(_ v: UIView, coordinator: Feed) {
-        DJISDKManager.videoFeeder()?.primaryVideoFeed.remove(coordinator); DJIVideoPreviewer.instance()?.unSetView()
+        DJISDKManager.videoFeeder()?.primaryVideoFeed.remove(coordinator)
+        if showing === v { DJIVideoPreviewer.instance()?.unregistFrameProcessor(Tap.shared); DJIVideoPreviewer.instance()?.unSetView() }
+    }
+}
+
+/// Keeps the newest decoded picture for the histogram, the saved copy and live streams.
+final class Tap: NSObject, VideoFrameProcessor {
+    static let shared = Tap()
+    private let lock = NSLock(); private var last: CVPixelBuffer?
+    var frame: CVPixelBuffer? { lock.lock(); defer { lock.unlock() }; return last }
+    func videoProcessorEnabled() -> Bool { true }
+    func videoProcessFrame(_ frame: UnsafeMutablePointer<VideoFrameYUV>!) {
+        guard let f = frame?.pointee, let b = f.cv_pixelbuffer_fastupload.map({ Unmanaged<CVPixelBuffer>.fromOpaque($0).takeUnretainedValue() }) ?? Self.copy(f) else { return }
+        lock.lock(); last = b; lock.unlock()
+    }
+    /// The software decoder gives separate planes instead of a ready picture.
+    private static func copy(_ f: VideoFrameYUV) -> CVPixelBuffer? {
+        guard UInt(f.frameType) == VPFrameTypeYUV420Planer.rawValue, let y = f.luma, let u = f.chromaB, let v = f.chromaR, f.width > 0, f.height > 0 else { return nil }
+        let w = Int(f.width), h = Int(f.height); var b: CVPixelBuffer?
+        CVPixelBufferCreate(nil, w, h, kCVPixelFormatType_420YpCbCr8Planar, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &b)
+        guard let b else { return nil }
+        CVPixelBufferLockBaseAddress(b, []); defer { CVPixelBufferUnlockBaseAddress(b, []) }
+        for (i, (from, step)) in [(y, Int(f.lumaSlice)), (u, Int(f.chromaBSlice)), (v, Int(f.chromaRSlice))].enumerated() {
+            guard let to = CVPixelBufferGetBaseAddressOfPlane(b, i) else { return nil }
+            let row = CVPixelBufferGetBytesPerRowOfPlane(b, i), wide = i == 0 ? w : w / 2, tall = i == 0 ? h : h / 2, stride = step > 0 ? step : wide
+            for r in 0..<tall { memcpy(to + r * row, from + r * stride, wide) }
+        }
+        return b
     }
 }

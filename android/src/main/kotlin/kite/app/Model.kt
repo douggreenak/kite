@@ -44,7 +44,8 @@ object Model : SessionStore {
 
     fun init(a: Application) {
         app = a
-        metric = prefs.getBoolean("metric", false); grid = prefs.getBoolean("grid", true); centre = prefs.getBoolean("centre", false)
+        metric = prefs.getBoolean("metric", false); grid = prefs.getBoolean("grid", true); centre = prefs.getBoolean("centre", false); bars = prefs.getBoolean("bars", false); glare = prefs.getBoolean("glare", false); keepLive = prefs.getBoolean("keepLive", false); air = prefs.getBoolean("air", true)
+        sim.writer = ::writePicture
         lastSeen = prefs.getString("seen", null)?.split(';')?.let { x -> try { GeoPoint(x[0].toDouble(), x[1].toDouble()) to x[2].toLong() } catch (e: Exception) { null } }
         fnAction = FnAction.entries.getOrElse(prefs.getInt("fn", 0)) { FnAction.CAMERA_TILT }
         dir("missions").listFiles()?.sortedByDescending { it.lastModified() }?.forEach { f -> try { missions += Mission.fromJson(f.readText()) } catch (e: Exception) { } }
@@ -66,6 +67,14 @@ object Model : SessionStore {
 
     var grid by mutableStateOf(true); private set
     var centre by mutableStateOf(false); private set
+    var bars by mutableStateOf(false); private set
+    var glare by mutableStateOf(false); private set
+    fun showGlare(on: Boolean) { glare = on; prefs.edit().putBoolean("glare", on).apply() }
+    var keepLive by mutableStateOf(false); private set
+    var air by mutableStateOf(true); private set
+    fun showBars(on: Boolean) { bars = on; prefs.edit().putBoolean("bars", on).apply() }
+    fun keepLive(on: Boolean) { keepLive = on; prefs.edit().putBoolean("keepLive", on).apply() }
+    fun showAir(on: Boolean) { air = on; prefs.edit().putBoolean("air", on).apply() }
     fun showGrid(on: Boolean) { grid = on; prefs.edit().putBoolean("grid", on).apply() }
     fun showCentre(on: Boolean) { centre = on; prefs.edit().putBoolean("centre", on).apply() }
 
@@ -148,6 +157,29 @@ object Model : SessionStore {
         }
     }
 
+    /** Airspace around the last place that was asked about. */
+    var airspace by mutableStateOf<Airspace?>(null); private set
+    var airBusy by mutableStateOf(false); private set
+    private var airTried = 0L
+    /** Downloads airspace from the FAA, unless what is here already covers [points]. Waits a minute before trying again after a failure. */
+    fun fetchAirspace(points: List<GeoPoint>, again: Boolean = false) {
+        if (airBusy || points.isEmpty() || !Airspace.covered(points[0]) || airspace?.fits(points, Clock.now()) == true || (!again && Clock.now() - airTried < 60_000 && airspace?.near(points) != false)) return
+        airBusy = true; airTried = Clock.now()
+        thread {
+            val r = AirspaceRequest(points)
+            (0 until r.parts).map { i -> thread { try { val c = URL(r.url(i)).openConnection() as HttpURLConnection; c.connectTimeout = 10_000; c.readTimeout = 20_000; val s = c.inputStream.bufferedReader().readText(); synchronized(r) { r.accept(i, s) } } catch (e: Exception) { } } }.forEach { it.join() }
+            val a = r.result(Clock.now()); main.post { airBusy = false; if (a.complete || airspace?.near(points) != true) airspace = a }
+        }
+    }
+    /** What to tell the pilot about flying through [points] up to [height]. */
+    fun airNotes(points: List<GeoPoint>, height: Double): List<AirNote> = when {
+        points.isEmpty() -> emptyList()
+        !Airspace.covered(points[0]) -> listOf(AirNote(ZoneKind.CAUTION, "Kite only has airspace data for the United States. Check the drone rules where you are."))
+        airspace?.near(points) == true -> airspace!!.notes(points, height, Fmt::height)
+        airBusy -> emptyList()
+        else -> listOf(AirNote(ZoneKind.CAUTION, "Airspace has not been checked. Connect to the internet, or check with the FAA's B4UFLY."))
+    }
+
     /** A flight cannot be supervised from the background, so hand the drone back to the pilot. */
     fun background() { session?.let { if (it.missionActive) it.pauseMission() } }
 }
@@ -159,3 +191,12 @@ object Fmt {
     fun area(a: Double) = if (Model.metric) "%.2f ha".format(a / 10_000) else "%.2f acres".format(a / 4046.856)
     fun time(s: Double) = "%d:%02d".format(s.toInt() / 60, s.toInt() % 60)
 }
+
+/** Turns a picture from the simulator into a JPEG that says where the camera pointed, as DJI's do. */
+private fun writePicture(p: Pixels, yaw: Double, pitch: Double, path: String): String? = try {
+    val o = java.io.ByteArrayOutputStream(); android.graphics.Bitmap.createBitmap(p.argb, p.width, p.height, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, o)
+    File(path).writeBytes(PhotoTags.aimed(o.toByteArray(), yaw, pitch)); null
+} catch (e: Exception) { "Could not save it: ${e.message}" }
+
+/** The pretend camera's picture. */
+fun simPicture(t: Telemetry, width: Int): Pixels { val at = LocalFrame(GeoPoint(64.8378, -147.7164)).toLocal(t.position ?: GeoPoint(64.8378, -147.7164)); return SimScene.photo(width, width * 9 / 16, t.heading, t.gimbalPitch, at, t.height + 0.3) }
