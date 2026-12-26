@@ -24,7 +24,9 @@ for t in InterfaceCOLMAP DensifyPointCloud ReconstructMesh TextureMesh; do cp "$
 F=$(get "${B[0]}" "${B[1]}"); open "$F" "$T/brush"; cp "$(find "$T/brush" -type f -name "brush_app$X" | head -1)" "$OUT/brush/"
 cp engine/*.py engine/LICENSES.txt "$OUT/"; find "$T" -maxdepth 4 -type f \( -iname 'LICENSE*' -o -iname 'COPYRIGHT*' \) | while read -r f; do cp "$f" "$OUT/licenses/$(basename "$(dirname "$f")")-$(basename "$f")"; done
 # Parts of Python that are never used here.
-S=$(dirname "$(find "$OUT/python" -type d -name site-packages | head -1)"); rm -rf "$S"/{test,idlelib,tkinter,turtledemo,ensurepip,lib2to3} "$S"/site-packages/{pip,pip-*} "$OUT"/python/{tcl,include,share} "$OUT"/python/lib/{tcl*,tk*,itcl*,thread*,libtcl*,libtk*}
+S=$(dirname "$(find "$OUT/python" -type d -name site-packages | head -1)"); rm -rf "$S"/{test,idlelib,tkinter,turtledemo,ensurepip,lib2to3} "$S"/site-packages/{pip,pip-*} "$OUT"/python/{tcl,include,share}
+# Not on Windows, where "lib" is also "Lib", and this would take away threading.py.
+[ -n "$X" ] || rm -rf "$OUT"/python/lib/{tcl*,tk*,itcl*,thread*,libtcl*,libtk*}
 find "$OUT" -type d \( -name __pycache__ -o -name tests \) -prune -exec rm -rf {} +
 [ "${P[0]}" != linux ] || strip "$OUT"/tools/* "$OUT"/brush/*  # leaves out debugging details, two thirds of the size
 chmod -R u+rwX "$OUT"; [ -n "$X" ] || chmod +x "$OUT"/tools/* "$OUT"/brush/*; du -sh "$OUT"

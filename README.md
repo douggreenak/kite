@@ -13,8 +13,8 @@
 | Device | File | Notes |
 |---|---|---|
 | Windows 10 or 11 | `Splatter-Windows.msi` | |
-| Mac with an Apple chip | `Splatter-Mac-Apple-Silicon.dmg` | M1 or newer |
-| Mac with an Intel chip | `Splatter-Mac-Intel.dmg` | |
+| Mac with an Apple chip | `Splatter-Mac-Apple-Silicon.dmg` | M1 or newer, macOS 15 or newer |
+| Mac with an Intel chip | `Splatter-Mac-Intel.dmg` | macOS 13 or newer |
 | Linux | `Splatter-Linux.deb` | Debian and Ubuntu |
 | Android 8 or newer | `Kite-Demo-Android.apk` | Simulated drone only |
 | iPhone | None yet | [Build it with Xcode](docs/development.md#iphone) |

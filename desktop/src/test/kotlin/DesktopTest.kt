@@ -122,9 +122,14 @@ class DesktopTest {
     @Test fun buildsWithNothingElseInstalled() {
         val from = File(System.getenv("KITE_HERE_PHOTOS") ?: return); val lib = Library(File(System.getenv("KITE_HERE_OUT"))); App.library = lib; App.address = ""; println(Here.check())
         val d = lib.create("Model test"); PhotoImport.copy(PhotoImport.find(from), File(d, "photos")) {}; val p = fromTheDrone(PhotoImport.readAll(PhotoImport.find(File(d, "photos")), emptyMap()) {}, Mode.DJI); App.change(d) { it.copy(photos = p) }
-        val b = Build(d); b.start(Quality.valueOf(System.getenv("KITE_QUALITY") ?: "PREVIEW"), p.map { File(d, "photos/${it.name}") }); var last = ""
-        while (b.running) { if (b.step != last) { last = b.step; println(last) }; Thread.sleep(500) }
-        assertNull(b.error); val r = Results(File(d, "results")); println(r.exports.map { "${it.first} ${it.second.length() / 1000}kB" }); for (x in listOf(r.model, r.points, r.ortho, r.picture, r.surface)) assertNotNull(x); assertTrue(lib.load(d)!!.built); assertFalse(File(d, "model-work").exists())
+        // Another copy starts the job and is closed after the first long step. This one opens afterwards and carries on.
+        val other = ProcessBuilder(File(System.getProperty("java.home"), "bin/java").path, "-cp", System.getProperty("java.class.path"), "CloseHalfway", lib.root.path, d.path).redirectErrorStream(true).start()
+        println(other.inputStream.bufferedReader().readText()); assertEquals(7, other.waitFor()); assertNotNull(lib.load(d)!!.job); assertFalse(File(d, "results").exists())
+        App.resume(); val b = App.builds[d]!!; var last = ""; var carried = false
+        while (b.running) { if (b.step != last) { last = b.step; println(last) }; if (b.log.any { "carrying on" in it }) carried = true; Thread.sleep(200) }
+        assertNull(b.error); assertTrue(carried, "It started again from the beginning."); val r = Results(File(d, "results")); println(r.exports.map { "${it.first} ${it.second.length() / 1000}kB" }); for (x in listOf(r.model, r.points, r.ortho, r.picture, r.surface)) assertNotNull(x); assertTrue(lib.load(d)!!.built); assertFalse(File(d, "model-work").exists())
+        val c = Build(d); c.start(Quality.PREVIEW, p.map { File(d, "photos/${it.name}") }); Thread.sleep(8000); assertTrue(c.running); c.cancel(); repeat(100) { if (c.running) Thread.sleep(200) }
+        assertFalse(c.running); assertNull(c.error); assertNull(lib.load(d)!!.job); assertFalse(File(d, "model-work").exists()); assertNotNull(Results(File(d, "results")).model)
     }
 
     /** Builds a real model from real drone photos on a computer that runs NodeODM. */
@@ -134,5 +139,15 @@ class DesktopTest {
         val n = Node(System.getenv("KITE_NODE") ?: return); val id = n.start("test", PhotoImport.find(into), Quality.valueOf(System.getenv("KITE_QUALITY") ?: "PREVIEW"), {}); var last = ""
         while (true) { val s = n.status(id); val g = Build.stage(n.log(id)); if (g != last) { last = g; println("${s.millis / 1000}s ${s.progress}% $g") }; if (s.finished) { if (!s.ok) println(n.log(id).takeLast(40).joinToString("\n")); assertTrue(s.ok, s.error); break }; Thread.sleep(2000) }
         n.fetch(id, File(dir, "results")); n.remove(id); val r = Results(File(dir, "results")); println(r.exports.map { "${it.first} ${it.second.length() / 1000}kB" }); assertNotNull(r.model); assertNotNull(r.ortho); assertNotNull(r.points)
+    }
+}
+
+/** Stands in for someone closing Splatter while it is building. */
+object CloseHalfway {
+    @JvmStatic fun main(a: Array<String>) {
+        App.library = Library(File(a[0])); App.address = ""; val d = File(a[1]); val p = App.library.load(d)!!.photos; val b = Build(d)
+        b.start(Quality.valueOf(System.getenv("KITE_QUALITY") ?: "PREVIEW"), p.map { File(d, "photos/${it.name}") })
+        while (b.running && !File(d, "model-work/cameras.done").exists()) Thread.sleep(200)
+        println("Closing during: ${b.step} ${b.error ?: ""}"); kotlin.system.exitProcess(if (b.running) 7 else 1)
     }
 }

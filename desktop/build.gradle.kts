@@ -17,10 +17,10 @@ compose.desktop.application {
         // Made by get-engine.sh. Without it the app still runs, but cannot build models or splats by itself.
         appResourcesRootDir.set(layout.buildDirectory.dir("engine"))
         targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
-        packageName = "Splatter"; packageVersion = "1.0.1"
+        packageName = "Splatter"; packageVersion = "1.0.2"
         description = "Turn photos into Gaussian splats, 3D models and maps"; vendor = "Splatter"
         modules("java.net.http", "jdk.httpserver", "jdk.crypto.ec", "jdk.unsupported", "jdk.management", "java.naming")
-        macOS { bundleID = "com.bethelfairbanks.splatter"; iconFile.set(project.file("icons/splatter.icns")) }
+        macOS { bundleID = "com.bethelfairbanks.splatter"; minimumSystemVersion = if (System.getProperty("os.arch") == "aarch64") "15.0" else "13.0"; iconFile.set(project.file("icons/splatter.icns")) }
         // The same upgrade code as when the app was called Kite, so installing Splatter replaces it. Raise packageVersion for each release.
         windows { menu = true; menuGroup = "Splatter"; shortcut = true; perUserInstall = true; upgradeUuid = "6c1f0c1e-7f0e-4c0f-9a56-0f2d6a4e7b11"; iconFile.set(project.file("icons/splatter.ico")) }
         linux { packageName = "splatter"; iconFile.set(project.file("icons/splatter.png")) }
