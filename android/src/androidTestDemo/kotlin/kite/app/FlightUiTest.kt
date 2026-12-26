@@ -37,7 +37,7 @@ class FlightUiTest {
         // Do not press Home first: Android can handle it after the launch and cover the app.
         val c = inst.targetContext
         c.startActivity(c.packageManager.getLaunchIntentForPackage(c.packageName)!!.addFlags(0x10008000)); find("Normal flying")
-        if (mapping) { tap("Mapping and missions"); find("Map an area") }
+        if (mapping) { tap("Mapping and missions"); find("Plan") }
     }
     @get:Rule val name = TestName()
     private val mapping get() = !name.methodName.startsWith("a1_")
