@@ -51,12 +51,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - run: bash desktop/get-engine.sh
       - run: for i in 1 2 3; do ./gradlew :desktop:test :desktop:createDistributable :desktop:${{ matrix.task }} --console=plain && break; [ $i = 3 ] && exit 1; sleep 60; done
-      - name: Check the packaged app
-        run: |
-          cd desktop/build/compose/binaries/main; export KITE_HOME="$RUNNER_TEMP/kite" KITE_CHECK_ENGINE=1 KITE_CHECK_SPLAT=1
-          X=$({ ls app/Splatter.app/Contents/MacOS/Splatter app/*/bin/* app/*/*.exe 2>/dev/null || true; } | head -1); echo "Checking $X"
-          "$X" --check || F=1
-          sleep 2; cat "$KITE_HOME/check.txt"; ! grep -q ^FAIL "$KITE_HOME/check.txt"; [ -z "${F:-}" ]
+      - name: Check the installer
+        run: bash desktop/check-package.sh
       - run: mkdir out && cp desktop/build/compose/binaries/main/${{ matrix.from }} out/${{ matrix.to }}
       - uses: actions/upload-artifact@v4
         with: { name: "${{ matrix.to }}", path: out }
