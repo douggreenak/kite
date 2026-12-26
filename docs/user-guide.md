@@ -23,7 +23,9 @@ New here? Try everything with the simulated drone in Kite Demo first. Before fly
 2. Fly it.
 3. Put the drone's memory card in your computer and import the photos.
 4. Fix any gaps with another short flight.
-5. Build the model.
+5. Choose **Next: build**, then **Make everything**.
+
+After a mapping flight lands, Kite tells you what to do with the photos.
 
 ## Normal flying
 
@@ -78,7 +80,7 @@ Use DJI Fly for firmware updates and to activate a new drone. DJI does not let o
 
 <img src="images/android-map-area.jpg" width="260" align="right" alt="A square area with its flight path">
 
-1. Open **Mapping and missions**, then **Plan**, and choose **Map an area**.
+1. Open **Mapping and missions** and choose **Map an area**.
 2. Drag across the map to draw a square. Drag a corner to adjust it. For other shapes choose **Trace a shape** and tap each corner.
 3. Choose a goal:
 
@@ -91,9 +93,9 @@ Use DJI Fly for firmware updates and to activate a new drone. DJI does not let o
 4. Read the photo count, time and batteries, then change the height if you need to. Lower gives finer detail but takes longer.
 5. Choose **Fly**.
 
-**Hills:** turn on **Follow the ground up and down hills** and download the ground height. Take off from where you will really stand, because heights are measured from there. Ground height covers the United States only, and does not include trees or buildings.
+**Hills:** turn on **Follow the ground up and down hills** to keep the same height above the slope. Take off from where you will really stand, because heights are measured from there. Kite downloads ground heights by itself when you draw an area or a route, so plan where you have internet. They cover the United States only, and do not include trees or buildings.
 
-**Overlap:** the usual 80% front and 70% side suits most places. Raise both for forest, snow or other ground that looks alike.
+**Overlap** is under **Advanced settings**. The usual 80% front and 70% side suits most places. Raise both for forest, snow or other ground that looks alike.
 
 **On a computer:** choose **Save for phone**, send the file to your phone, then use **Import** on the phone's Plan screen. You can also import a KML outline.
 
@@ -103,7 +105,7 @@ Use DJI Fly for firmware updates and to activate a new drone. DJI does not let o
 
 <img src="images/android-waypoints.jpg" width="260" align="right" alt="A route with numbered points">
 
-1. Open **Mapping and missions**, then **Plan**, and choose **Waypoint route**.
+1. Open **Mapping and missions** and choose **Waypoint route**.
 2. Tap the map to place points in order.
 3. Tap a point to set its height, speed, camera tilt, direction and actions, such as taking a photo.
 4. **Undo** takes back your last change.
@@ -152,8 +154,11 @@ Choose **Carry on** to continue from the same place. After changing the battery,
 
 ![Coverage map with photo positions](images/desktop-photos.jpg)
 
-1. Choose **DJI drone photos** on the Projects screen and name the project.
-2. Put in the memory card and choose **Import from…**, or choose a folder or photos. They can come from any DJI flight, not only ones flown with Kite.
+1. Put in the drone's memory card and choose **Import photos**. Or drop photos or a folder anywhere in the window.
+2. Splatter names the project and works out whether the photos came from a DJI drone. To rename or delete a project, choose **More**.
+3. Look over the photos, then choose **Next: build**.
+
+Photos can come from any DJI flight, not only ones flown with Kite. You can also start by choosing **DJI drone** or **Phone or camera**.
 
 Splatter copies photos and checks every copy. It never changes or deletes anything on the card.
 
@@ -176,9 +181,9 @@ If the photos do not suit the mode, Splatter says so. **Switch to** at the top c
 
 ## Build a 3D model
 
-Open **2. Build**, choose **Map and 3D model**, and pick a quality:
+In **2. Build**, choose what to make. **Everything** makes the map and 3D model, then the splat. Then choose how much detail. For the map and 3D model on their own, the choices are:
 
-| Quality | Use it for |
+| Detail | Use it for |
 |---|---|
 | Quick preview | Checking that the flight worked |
 | Terrain | Most maps. Adds bare-ground and surface heights |
@@ -186,18 +191,18 @@ Open **2. Build**, choose **Map and 3D model**, and pick a quality:
 
 In our test, a quick preview of 19 photos took four to six minutes. Hundreds of photos can take hours.
 
-Keep Splatter open until it finishes. If you close it, it carries on from the last finished step when you reopen it.
+You can use the computer for other things. Splatter tells you when it is ready and opens the results. Keep it open until then. If you close it, it carries on from the last finished step when you reopen it.
 
 ## Make a Gaussian splat
 
 A splat is a 3D picture made of soft coloured dots. It looks far more real than a 3D model, but you cannot measure it.
 
-![Splat choices in a DJI project](images/desktop-splat-build.jpg)
+![Choosing what to make](images/desktop-splat-build.jpg)
 
 1. Add photos. In DJI mode, photos from mapping flights work. One flight can make both a map and a splat.
-2. Open **2. Build**. In DJI mode choose **Gaussian splat**.
-3. Choose a quality, then **Make the splat**.
-4. Open it from **3. Results**. **Next photo** and **Previous photo** move between the places the photos were taken, where a splat looks best.
+2. Choose **Next: build**. In DJI mode choose **Gaussian splat**, or **Everything** for the map too.
+3. Choose how much detail, then **Make the splat**.
+4. Choose **Open the splat** when it is ready. **Next photo** and **Previous photo** move between the places the photos were taken, where a splat looks best.
 
 | Quality | On built-in Intel graphics from 2015 |
 |---|---|
