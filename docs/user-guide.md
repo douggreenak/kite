@@ -253,6 +253,8 @@ The saved PLY file opens in other splat software, such as SuperSplat.
 
 ## Join a panorama
 
+![A joined panorama in Splatter](images/desktop-panorama.jpg)
+
 1. Choose **Panorama** on the left.
 2. Choose all the photos of one panorama, or its folder. You can also drop them in the window. DJI Fly keeps each panorama in its own folder on the card, inside `DCIM/PANORAMA`.
 3. Choose **Save a copy…** when it is ready.

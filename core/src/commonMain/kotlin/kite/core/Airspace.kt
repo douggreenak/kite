@@ -32,7 +32,10 @@ class Airspace internal constructor(val zones: List<Zone>, private val south: Do
 
     /** What the pilot must know before flying through [route] up to [height] metres. The most serious comes first. */
     fun notes(route: List<GeoPoint>, height: Double, words: (Double) -> String): List<AirNote> {
-        val path = along(route); val hit = zones.filter { z -> path.any(z::contains) }
+        val path = along(route)
+        // Where the FAA gives a height limit, it says more than the outline of the same airspace.
+        val open = path.filter { p -> zones.none { it.ceiling != null && it.contains(p) } }
+        val hit = zones.filter { z -> (if (z.kind == ZoneKind.CONTROLLED && z.ceiling == null) open else path).any(z::contains) }
         val out = ArrayList<AirNote>()
         hit.filter { it.kind == ZoneKind.NO_FLY }.forEach { out += AirNote(it.kind, "${it.title}. ${it.note}") }
         for ((title, l) in hit.filter { it.kind == ZoneKind.CONTROLLED }.groupBy { it.title }) {
@@ -89,10 +92,7 @@ class AirspaceRequest(points: List<GeoPoint>, marginMetres: Double = 5000.0) {
 
     /** What arrived. A part that never did makes the result incomplete, which the pilot is told. */
     fun result(now: Long): Airspace {
-        val grid = zones[0].orEmpty()
-        // The outline of controlled airspace only adds something where the FAA has no height grid.
-        val outlines = zones[1].orEmpty().filter { z -> grid.none { z.contains(it.middle) } }
-        return Airspace(grid + outlines + zones.drop(2).flatMap { it.orEmpty() }, south, west, north, east, now, zones.all { it != null })
+        return Airspace(zones.flatMap { it.orEmpty() }, south, west, north, east, now, zones.all { it != null })
     }
 
     private class Part(val layer: String, val where: String, val fields: String, val reach: Double = 0.0, val make: ((String) -> String, JsonObject) -> Zone?)

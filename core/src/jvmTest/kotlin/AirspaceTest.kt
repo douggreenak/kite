@@ -19,6 +19,12 @@ class AirspaceTest {
         assertTrue("limit here is 50 ft" in a.notes(listOf(GeoPoint(64.84, -147.735), GeoPoint(64.84, -147.705)), 10.0, words).single().text)
         assertTrue(a.notes(listOf(GeoPoint(64.90, -147.735)), 70.0, words).isEmpty())
     }
+    /** The height grid can cover only the edge of an airport's zone. The rest must still show. */
+    @Test fun keepsTheOutlineWhereThereIsNoGrid() {
+        val a = air(0 to reply(""""CEILING":200,"APT1_NAME":"Fairbanks Intl","APT1_LAANC":1""" to box(64.83, -147.74, 64.85, -147.73)), 1 to reply(""""NAME":"FAIRBANKS INTERNATIONAL AIRPORT CLASS D"""" to box(64.80, -147.80, 64.86, -147.72)))
+        assertEquals(2, a.zones.size); assertTrue("200 ft" in a.notes(listOf(GeoPoint(64.84, -147.735)), 30.0, words).single().text)
+        assertTrue("need FAA authorization" in a.notes(listOf(GeoPoint(64.82, -147.78)), 30.0, words).single().text)
+    }
     @Test fun noticesASmallZoneInTheMiddleOfALeg() {
         val a = air(4 to reply(""""Facility":"Ladd Army Airfield (PAFB) 2"""" to box(64.839, -147.7215, 64.841, -147.7185)))
         val n = a.notes(listOf(GeoPoint(64.84, -147.75), GeoPoint(64.84, -147.69)), 30.0, words).single()
