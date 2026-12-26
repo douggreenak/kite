@@ -41,7 +41,8 @@ class FlightUiTest {
     }
     @get:Rule val name = TestName()
     private val mapping get() = !Regex("a[0-9]_.*").matches(name.methodName)
-    private fun scrollTo(t: String) { for (i in 0..16) { if (d.findObject(By.text(t)) != null) return; val w = d.displayWidth; val h = d.displayHeight; d.swipe(w / 2, h * 78 / 100, w / 2, h * 55 / 100, 40); Thread.sleep(300) }; find(t, 2) }
+    /** Down the list, then back up in case a slow emulator let a swipe run on past it. */
+    private fun scrollTo(t: String) { for (i in 0..32) { if (d.findObject(By.text(t)) != null) return; val w = d.displayWidth; val h = d.displayHeight; val (a, b) = if (i < 17) 78 to 55 else 60 to 75; d.swipe(w / 2, h * a / 100, w / 2, h * b / 100, 60); Thread.sleep(400) }; find(t, 2) }
 
     @Test fun a_manualFlight() {
         tap("Fly"); find("SIMULATOR"); shot("1-fly"); tap("Take off"); shot("2-takeoff-question"); d.findObjects(By.text("Take off")).last().click()

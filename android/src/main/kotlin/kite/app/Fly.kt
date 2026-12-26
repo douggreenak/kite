@@ -1,6 +1,7 @@
 package kite.app
 
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material3.*
@@ -8,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -103,7 +105,7 @@ private fun CameraControls(s: KiteSession, t: Telemetry) {
         TextButton({ s.link.setGimbal(-45.0, 1.0) }, enabled = !busy) { Text("45°") }
         TextButton({ s.link.setGimbal(-90.0, 1.0) }, enabled = !busy) { Text("Down") }
     }
-    if (Model.simulated) FilledTonalButton({ Model.pressFn() }) { Text("Fn") }
+    if (Model.simulated) InstantButton("Fn", Color(0xFF243442), Modifier.height(40.dp)) { Model.pressFn() }
 }
 
 @Composable
@@ -125,7 +127,7 @@ private fun FlightControls(s: KiteSession, t: Telemetry, launch: Mission?, ask: 
                 else FilledTonalButton({ ask(Ask("Land here?", "The drone will come straight down.", "Land") { s.land() }) }) { Text("Land") }
                 FilledTonalButton({ ask(Ask("Return home?", "The drone will climb to ${Fmt.height(s.limits.returnHeight)} if it is lower, fly straight back and land. It cannot avoid obstacles.", "Return home") { s.goHome() }) }) { Text("Home") }
                 // Never needs confirming: stopping must take one tap.
-                Button({ s.stopNow() }, Modifier.height(56.dp), colors = ButtonDefaults.buttonColors(Color(0xFFE5383B), Color.White)) { Text("STOP", fontSize = 18.sp, fontWeight = FontWeight.Black) }
+                InstantButton("STOP", Color(0xFFE5383B), Modifier.height(56.dp)) { s.stopNow() }
             }
         }
     }
@@ -166,4 +168,11 @@ private fun LaunchSheet(s: KiteSession, m: Mission, close: () -> Unit) {
             Button({ error = s.startMission(chosen, if (carryOn) saved else null, Model.terrain); if (error == null) close() }, Modifier.fillMaxWidth(), enabled = check.ok && t.connected && (!barred || allowed)) { Text(if (t.flying) "Start mission" else "Take off and start") }
         }
     }
+}
+
+/** A button that acts the moment it is touched. Ordinary ones wait for the finger to lift and lose the press if it slides, which is not good enough for stopping a drone. */
+@Composable internal fun InstantButton(n: String, c: Color, m: Modifier = Modifier, act: () -> Unit) {
+    val now by rememberUpdatedState(act)
+    Box(m.clip(CircleShape).background(c).pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false).consume(); now() } }
+        .semantics(mergeDescendants = true) { role = Role.Button; onClick { now(); true } }.padding(horizontal = 24.dp), contentAlignment = Alignment.Center) { Text(n, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black) }
 }

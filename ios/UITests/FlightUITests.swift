@@ -81,7 +81,9 @@ final class FlightUITests: XCTestCase {
         tap("Video"); tap("Panorama"); tap("Start wide panorama"); XCTAssert(app.buttons["STOP"].waitForExistence(timeout: 15)); XCTAssert(app.buttons["STOP"].waitForNonExistence(timeout: 180))
         tap("Land"); tap("Land now"); XCTAssert(app.buttons["Take off"].waitForExistence(timeout: 60)); tap("Album"); XCTAssert(text("Your last panorama, 9 photos").waitForExistence(timeout: 15)); sleep(1); shot("36-album-panorama")
         tap("Join into one picture"); XCTAssert(text("Your panorama is saved").waitForExistence(timeout: 180)); shot("37-panorama-joined")
-        tap("Edit videos"); tap("Choose videos"); let v = app.images.matching(NSPredicate(format: "label CONTAINS[c] 'video'")).firstMatch; XCTAssert(v.waitForExistence(timeout: 20)); sleep(2); shot("38-choose-video"); v.tap(); tap("Add")
+        tap("Edit videos"); tap("Choose videos"); let v = app.images.matching(NSPredicate(format: "label CONTAINS[c] 'video'")).firstMatch; XCTAssert(v.waitForExistence(timeout: 20)); sleep(2); shot("38-choose-video")
+        // Apple's picker belongs to another app, so its pictures can only be touched by place. Its button has had two names.
+        v.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).tap(); sleep(1); let add = app.navigationBars["Videos"].buttons.matching(NSPredicate(format: "label IN {'Add', 'Done'}")).firstMatch; XCTAssert(add.waitForExistence(timeout: 5)); add.tap()
         let from = app.sliders["Start"]; XCTAssert(from.waitForExistence(timeout: 20)); sleep(2); from.adjust(toNormalizedSliderPosition: 0.4); sleep(1); shot("39-trim"); tap("Save"); XCTAssert(text("Your new video is in Photos").waitForExistence(timeout: 30)); shot("40-trimmed")
     }
 }

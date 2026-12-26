@@ -167,7 +167,10 @@ object Model : SessionStore {
         airBusy = true; airTried = Clock.now()
         thread {
             val r = AirspaceRequest(points)
-            (0 until r.parts).map { i -> thread { try { val c = URL(r.url(i)).openConnection() as HttpURLConnection; c.connectTimeout = 10_000; c.readTimeout = 20_000; val s = c.inputStream.bufferedReader().readText(); synchronized(r) { r.accept(i, s) } } catch (e: Exception) { } } }.forEach { it.join() }
+            (0 until r.parts).map { i -> thread {
+                // The FAA's servers sometimes fail once and then answer.
+                for (wait in longArrayOf(0, 1000, 3000)) try { Thread.sleep(wait); val c = URL(r.url(i)).openConnection() as HttpURLConnection; c.connectTimeout = 10_000; c.readTimeout = 20_000; val s = c.inputStream.bufferedReader().readText(); if (synchronized(r) { r.accept(i, s) }) break } catch (e: Exception) { }
+            } }.forEach { it.join() }
             val a = r.result(Clock.now()); main.post { airBusy = false; if (a.complete || airspace?.near(points) != true) airspace = a }
         }
     }

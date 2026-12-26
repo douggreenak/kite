@@ -169,7 +169,7 @@ struct NormalLive: View {
                 if t.home != nil { small("Home") { ask = .home } }
                 // The simulator has no sticks, and QuickShots need some height.
                 if model.simulated, !s.automated { HStack(spacing: 6) { small("Up") { model.climb(5) }; small("Down") { model.climb(-5) } } }
-                if s.automated { Button { s.stopNow() } label: { Text("STOP").font(.title3.weight(.black)).frame(width: 84, height: 40) }.buttonStyle(.borderedProminent).tint(.stop) }
+                if s.automated { InstantButton(title: "STOP", color: .stop, size: 20) { s.stopNow() }.frame(width: 108, height: 54) }
             }
         }
     }
@@ -186,7 +186,7 @@ struct NormalLive: View {
             }.disabled(busy).opacity(busy ? 0.4 : 1).accessibilityLabel(going ? "Stop" : film ? "Record video" : own ? "Set up" : "Take photo")
             if t.recording { Text(model.time(Double(t.recordSeconds))).bold().monospacedDigit() } else if let x = s.shot, x.running, x.total > 0 { Text("\(x.photos) of \(x.total)").bold() }
             small("Album", album).disabled(t.motorsOn || busy).opacity(t.motorsOn || busy ? 0.4 : 1)
-            if model.simulated { small("Fn") { model.pressFn() } }
+            if model.simulated { InstantButton(title: "Fn", color: .shade, size: 17) { model.pressFn() }.frame(width: 48, height: 38) }
         }
     }
 

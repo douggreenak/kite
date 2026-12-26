@@ -169,13 +169,17 @@ final class Reply: NSObject, Done {
     private func downloadAirspace(_ points: [GeoPoint]) async {
         defer { airBusy = false }
         let r = AirspaceRequest(points: points, marginMetres: 5000)
-        var got = 0
-        await withTaskGroup(of: (Int32, String?).self) { g in
-            for i in 0..<r.parts { let u = URL(string: r.url(part: i)); g.addTask { guard let u, let (d, _) = try? await URLSession.shared.data(for: URLRequest(url: u, timeoutInterval: 20)) else { return (i, nil) }; return (i, String(decoding: d, as: UTF8.self)) } }
-            for await (i, s) in g { if let s, r.accept(part: i, reply: s) { got += 1 } }
+        var left = Set(0..<r.parts)
+        // The FAA's servers sometimes fail once and then answer, so ask again for whatever did not arrive.
+        for wait in [0, 1, 3] where !left.isEmpty {
+            try? await Task.sleep(for: .seconds(wait))
+            await withTaskGroup(of: (Int32, String?).self) { g in
+                for i in left { let u = URL(string: r.url(part: i)); g.addTask { guard let u, let (d, _) = try? await URLSession.shared.data(for: URLRequest(url: u, timeoutInterval: 20)) else { return (i, nil) }; return (i, String(decoding: d, as: UTF8.self)) } }
+                for await (i, s) in g { if let s, r.accept(part: i, reply: s) { left.remove(i) } }
+            }
         }
         let a = r.result(now: Clock.now())
-        guard got > 0, a.complete || airspace?.near(points: points) != true else { return }
+        guard left.count < Int(r.parts), a.complete || airspace?.near(points: points) != true else { return }
         airShapes = a.zones.enumerated().map { i, z in
             let rings = z.rings.map { r in r.map(\.c) }, inner = rings.dropFirst().map { MKPolygon(coordinates: $0, count: $0.count) }
             return AirShape(id: i, kind: z.kind, shape: MKPolygon(coordinates: rings[0], count: rings[0].count, interiorPolygons: inner), ceiling: z.ceiling?.doubleValue, middle: z.middle)

@@ -132,7 +132,7 @@ fun NormalScreen(back: () -> Unit, album: () -> Unit) {
                     if (home != null) SmallButton("Home") { ask = Ask("Return home?", "The drone will climb to ${Fmt.height(s.limits.returnHeight)} if it is lower, fly straight back and land. It cannot avoid obstacles.", "Return home") { s.goHome() } }
                     // The simulator has no sticks, and QuickShots need some height.
                     if (Model.simulated && !s.automated) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { SmallButton("Up") { Model.climb(5.0) }; SmallButton("Down") { Model.climb(-5.0) } }
-                    if (s.automated) Button({ s.stopNow() }, Modifier.height(52.dp), colors = ButtonDefaults.buttonColors(Red, Color.White)) { Text("STOP", fontSize = 18.sp, fontWeight = FontWeight.Black) }
+                    if (s.automated) InstantButton("STOP", Red, Modifier.height(52.dp)) { s.stopNow() }
                 }
             }
             // Bottom, beside the map: where the drone is.
@@ -152,7 +152,7 @@ fun NormalScreen(back: () -> Unit, album: () -> Unit) {
                 val count = if (t.recording) Fmt.time(t.recordSeconds.toDouble()) else if (x != null && x.total > 0) "${x.photos} of ${x.total}" else null
                 if (count != null) Text(count, Modifier.background(Shade, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp), color = Color.White, fontWeight = FontWeight.Bold)
                 SmallButton("Album", !t.motorsOn && !busy, album)
-                if (Model.simulated) SmallButton("Fn") { Model.pressFn() }
+                if (Model.simulated) InstantButton("Fn", Shade, Modifier.height(40.dp)) { Model.pressFn() }
             }
             // Bottom right: exposure.
             Row(Modifier.align(Alignment.BottomEnd).displayCutoutPadding().navigationBarsPadding().padding(end = 100.dp, bottom = 12.dp).background(Shade, RoundedCornerShape(8.dp)).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {

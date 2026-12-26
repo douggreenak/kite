@@ -119,7 +119,7 @@ struct FlyLive: View {
                 }.accessibilityLabel(t.recording ? "Stop recording" : t.videoMode ? "Record video" : "Take photo")
                 VStack(spacing: 14) { ForEach([("Level", 0.0), ("45°", -45), ("Down", -90)], id: \.0) { n, p in Button(n) { s.link.setGimbal(pitch: p, seconds: 1) }.foregroundStyle(Color.sky) } }.padding(12).background(Color.night.opacity(0.8), in: RoundedRectangle(cornerRadius: 10))
             }.disabled(busy).opacity(busy ? 0.4 : 1)
-            if model.simulated { Button("Fn") { model.pressFn() }.buttonStyle(.borderedProminent).tint(.night) }
+            if model.simulated { InstantButton(title: "Fn", color: .night, size: 17) { model.pressFn() }.frame(width: 48, height: 38) }
         }
     }
 
@@ -145,7 +145,7 @@ struct FlyLive: View {
                         Button("Home") { ask = .home }
                     }.buttonStyle(.borderedProminent).tint(.night)
                     // Never needs confirming: stopping must take one tap.
-                    Button { s.stopNow() } label: { Text("STOP").font(.title3.weight(.black)).frame(width: 150, height: 40) }.buttonStyle(.borderedProminent).tint(.stop)
+                    InstantButton(title: "STOP", color: .stop, size: 20) { s.stopNow() }.frame(width: 174, height: 54)
                 }
             }
         }
@@ -206,4 +206,23 @@ struct LaunchSheet: View {
             if !Task.isCancelled, model.terrain?.covers(points: need) != true { _ = await model.fetchTerrain(need) }
         }
     }
+}
+
+/// A button that acts the moment it is touched. SwiftUI's wait for the finger to lift, and can lose the press if the
+/// screen redraws or the finger slides meanwhile, which is not good enough for stopping a drone.
+struct InstantButton: UIViewRepresentable {
+    let title: String, color: Color, size: CGFloat, act: () -> Void
+    final class Pressed: UIButton {
+        var act = {}
+        // VoiceOver and Voice Control press without touching.
+        override func accessibilityActivate() -> Bool { act(); return true }
+    }
+    func makeUIView(context: Context) -> Pressed {
+        var c = UIButton.Configuration.filled(); c.cornerStyle = .capsule; c.baseBackgroundColor = UIColor(color); c.baseForegroundColor = .white; c.contentInsets = .zero
+        c.attributedTitle = AttributedString(title, attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: size, weight: .black)]))
+        let b = Pressed(configuration: c); b.accessibilityLabel = title
+        b.addAction(UIAction { [weak b] _ in b?.act() }, for: .touchDown); return b
+    }
+    func updateUIView(_ b: Pressed, context: Context) { b.act = act }
+    func sizeThatFits(_ p: ProposedViewSize, uiView: Pressed, context: Context) -> CGSize? { p.replacingUnspecifiedDimensions() }
 }

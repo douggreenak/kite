@@ -142,7 +142,7 @@ enum Phone {
             if Task.isCancelled { return }
             guard let first = last.flatMap(Self.sample) else { state = nil; work = nil; say("There is no camera picture to stream yet."); return }
             do {
-                try await s.setVideoSettings(VideoCodecSettings(videoSize: CGSize(width: 1280, height: 720), bitRate: 3_000_000, profileLevel: kVTProfileLevel_H264_Main_AutoLevel as String, scalingMode: .letterbox, maxKeyFrameIntervalDuration: 2))
+                try await s.setVideoSettings(VideoCodecSettings(videoSize: CGSize(width: 1280, height: 720), bitRate: 3_000_000, profileLevel: kVTProfileLevel_H264_Main_AutoLevel as String, scalingMode: .letterbox, maxKeyFrameIntervalDuration: 2, allowFrameReordering: false))
                 await s.append(first); await s.append(quiet, when: AVAudioTime(hostTime: mach_absolute_time()))
                 _ = try await c.connect(server); _ = try await s.publish(key)
             } catch { try? await c.close(); if !Task.isCancelled { state = nil; work = nil; say("The live stream could not start. Check the address and the internet connection.") }; return }
