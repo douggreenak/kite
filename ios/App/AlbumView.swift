@@ -32,7 +32,7 @@ struct AlbumView: View {
                 if let joined { Image(uiImage: joined).resizable().scaledToFit().frame(maxHeight: 240).accessibilityLabel("Joined panorama") }
                 else if last.count > 1, saving == nil { HStack { Text("Your last panorama, \(last.count) photos").bold(); Spacer(); Button("Join into one picture") { join(last) }.buttonStyle(.borderedProminent).foregroundStyle(.black) }.padding(12).background(Color(red: 0.14, green: 0.32, blue: 0.42)) }
                 ScrollView { LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 3)], spacing: 3) { ForEach(files ?? []) { f in
-                    CardPicture(file: f, large: false).aspectRatio(1, contentMode: .fit).clipped()
+                    Color.clear.aspectRatio(1, contentMode: .fit).overlay { CardPicture(file: f, large: false) }.clipped() // the square first, or wide pictures cover their neighbours
                         .overlay(alignment: .bottomLeading) { if f.video { Text("▶ \(model.time(Double(f.seconds)))").font(.caption).padding(4).background(.black.opacity(0.6)) } }
                         .contentShape(Rectangle()).onTapGesture { open = f }.accessibilityElement().accessibilityLabel(f.name).accessibilityAddTraits(.isButton)
                         .overlay(alignment: .topTrailing) { Button { if picked.remove(f.id) == nil { picked.insert(f.id) } } label: { Image(systemName: picked.contains(f.id) ? "checkmark.circle.fill" : "circle").font(.title2).padding(6).shadow(radius: 2) }.accessibilityLabel("Select \(f.name)") }
