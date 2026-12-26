@@ -1,0 +1,23 @@
+# OpenMVS makes the detailed point cloud and the 3D model. Its makers publish builds for Windows, Linux and Apple-chip Macs, but not for Intel Macs.
+# Pushing a tag such as "openmvs-2.4.0" builds that version for Intel Macs, unchanged, and attaches it to a release here.
+name: Model tool
+on: { push: { tags: ['openmvs-*'] } }
+permissions: { contents: write }
+jobs:
+  intel-mac:
+    runs-on: macos-15-intel
+    timeout-minutes: 350
+    env: { GH_TOKEN: '${{ github.token }}', VCPKG_COMMIT: ef7dbf94b9198bc58f45951adcf1f041fcbc5ea0 }
+    steps:
+      - run: git clone --depth 1 --branch "v${GITHUB_REF_NAME#openmvs-}" --recurse-submodules https://github.com/cdcseacave/openMVS.git mvs
+      - run: git clone -q https://github.com/microsoft/vcpkg.git && cd vcpkg && git checkout -q $VCPKG_COMMIT && ./bootstrap-vcpkg.sh -disableMetrics
+      - run: brew install automake autoconf autoconf-archive libtool ninja nasm || true
+      - name: Build
+        run: |
+          mkdir triplets; printf '%s\n' 'set(VCPKG_TARGET_ARCHITECTURE x64)' 'set(VCPKG_CRT_LINKAGE dynamic)' 'set(VCPKG_LIBRARY_LINKAGE static)' 'set(VCPKG_CMAKE_SYSTEM_NAME Darwin)' 'set(VCPKG_OSX_ARCHITECTURES x86_64)' 'set(VCPKG_OSX_DEPLOYMENT_TARGET 13.0)' 'set(VCPKG_BUILD_TYPE release)' > triplets/x64-osx-kite.cmake
+          cmake -S mvs -B make -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=$PWD/vcpkg/scripts/buildsystems/vcpkg.cmake -DVCPKG_OVERLAY_TRIPLETS=$PWD/triplets -DVCPKG_TARGET_TRIPLET=x64-osx-kite -DVCPKG_INSTALL_OPTIONS=--clean-after-build -DOpenMVS_USE_CUDA=OFF -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 || { find vcpkg/buildtrees -name '*.log' -newer triplets -size +0 | xargs ls -t | head -3 | xargs tail -40; exit 1; }
+          cmake --build make --parallel 4 --target InterfaceCOLMAP DensifyPointCloud ReconstructMesh RefineMesh TextureMesh
+      - run: |
+          D=openmvs-x86_64-apple-darwin; mkdir $D; for x in InterfaceCOLMAP DensifyPointCloud ReconstructMesh RefineMesh TextureMesh; do cp "$(find make -type f -perm +111 -name $x | head -1)" $D/; codesign -s - -f $D/$x; done
+          otool -L $D/DensifyPointCloud; cp mvs/LICENSE mvs/COPYRIGHT.md $D/; tar cJf $D.tar.xz $D; shasum -a 256 $D.tar.xz | tee $D.tar.xz.sha256
+          gh release create "$GITHUB_REF_NAME" $D.tar.xz $D.tar.xz.sha256 -R "$GITHUB_REPOSITORY" --prerelease --title "3D model tool for Intel Macs" --notes "OpenMVS ${GITHUB_REF_NAME#openmvs-} (AGPL-3.0, source at https://github.com/cdcseacave/openMVS), built unchanged for Intel Macs. Splatter already includes it. You do not need this file."
