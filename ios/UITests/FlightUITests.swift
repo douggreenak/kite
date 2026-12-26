@@ -33,7 +33,7 @@ final class FlightUITests: XCTestCase {
     /// Normal flying: photos, video, a panorama stopped by Fn, settings, then the album.
     func test4NormalFlying() {
         shot("20-home"); tap("Normal flying"); XCTAssert(text("SIMULATOR").waitForExistence(timeout: 10)); shot("21-normal")
-        tap("Take off"); tap("Take off now"); XCTAssert(app.buttons["Land"].waitForExistence(timeout: 15)); XCTAssert(text("Normal").waitForExistence(timeout: 10)); XCTAssertFalse(app.buttons["STOP"].exists)
+        tap("Take off"); tap("Take off now"); XCTAssert(app.buttons["Land"].waitForExistence(timeout: 15)); XCTAssert(text("Normal").waitForExistence(timeout: 10)); XCTAssert(app.buttons["STOP"].waitForNonExistence(timeout: 8)) // stays for two seconds after takeoff
         tap("Take photo"); XCTAssert(text("Photo taken").waitForExistence(timeout: 5)); shot("22-photo")
         tap("Photo"); shot("23-modes"); tap("Video"); tap("Done"); tap("Record video"); sleep(3); tap("Stop"); XCTAssert(app.buttons["Record video"].waitForExistence(timeout: 5))
         tap("Video"); tap("Panorama"); XCTAssert(app.buttons["Start wide panorama"].waitForExistence(timeout: 5)); shot("24-panorama"); app.swipeUp(); tap("Start wide panorama")

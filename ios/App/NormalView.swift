@@ -72,6 +72,7 @@ struct NormalView: View {
             .alert("Take off without GPS?", isPresented: $noGps) { Button("Take off anyway") { s.takeOffWithoutGps() }; Button("Cancel", role: .cancel) {} } message: { Text("The drone will not know where home is and cannot return by itself. Outdoors, wait for GPS. Indoors, keep the light on and stay low.") }
             .alert(item: $ask) { FlyView.question($0, model) }
             .statusBarHidden().persistentSystemOverlays(.hidden)
+            .onAppear { Turning.allowed = .landscape }.onDisappear { Turning.allowed = .allButUpsideDown }
     }
 }
 

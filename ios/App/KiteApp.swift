@@ -1,7 +1,20 @@
 import KiteCore
 import SwiftUI
 
+/// Normal flying is always sideways, like a camera screen. Everything else follows the phone.
+final class Turning: NSObject, UIApplicationDelegate {
+    @MainActor static var allowed: UIInterfaceOrientationMask = .allButUpsideDown {
+        didSet {
+            guard let s = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
+            s.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+            s.requestGeometryUpdate(.iOS(interfaceOrientations: allowed))
+        }
+    }
+    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask { UIDevice.current.userInterfaceIdiom == .pad ? .all : Self.allowed }
+}
+
 @main struct KiteApp: App {
+    @UIApplicationDelegateAdaptor(Turning.self) private var turning
     @Environment(\.scenePhase) private var phase
     var body: some Scene {
         WindowGroup {
