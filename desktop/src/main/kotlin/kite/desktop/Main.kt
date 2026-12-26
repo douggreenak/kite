@@ -130,9 +130,14 @@ class Build(val dir: File) {
         val (find, detail) = when (q) { Quality.PREVIEW -> "low" to "low"; Quality.TERRAIN -> "medium" to "medium"; Quality.HIGH -> "high" to "high" }
         try {
             val out = engine(work, names, true, find, detail) { f, t -> part = f; step = "Building: $t" }
-            step = "Saving the results…"; part = null; Results.keep(out, File(dir, "results")); App.change(dir) { it.copy(built = true) }; Here.wipe(work)
+            step = "Saving the results…"; part = null; App.library.load(dir)?.next?.let { if (it.photos.sorted() == names.sorted()) handOver(out, it) }; Results.keep(out, File(dir, "results")); App.change(dir) { it.copy(built = true) }; Here.wipe(work)
         } finally { App.change(dir) { it.copy(job = null) }; if (stop) Here.wipe(work) }
     }
+    /** The model has already found where each photo was taken, at the same level of detail, so the splat starts from that. */
+    private fun handOver(out: File, n: SplatJob) { val w = File(dir, "splat-work").apply { mkdirs() }; val key = File(w, "cameras.txt"); key.delete()
+        File(out, CAMERAS).copyTo(File(w, "cameras.json"), true); val c = File(w, "cloud.ply"); c.delete(); File(out, CLOUD).takeIf { it.exists() }?.copyTo(c); key.writeText(sameKey(n)) }
+    /** Changes when the camera positions would. */
+    private fun sameKey(s: SplatJob) = s.photos.sorted().joinToString("\n") + (if (s.quality == SplatQuality.PREVIEW) "\nquick" else "\nfull")
     private fun engine(work: File, names: List<String>, model: Boolean, find: String, detail: String, say: (Float, String) -> Unit): File {
         val p = App.library.load(dir) ?: throw EngineError("The project could not be read."); val use = p.photos.filter { it.name in names }.ifEmpty { names.map { Photo(it) } }; val t0 = System.nanoTime()
         return Here.run(work, use, File(dir, "photos"), p.mode, model, find, detail, { stop }) { f, t, l -> log = l; val min = ((System.nanoTime() - t0) / 60e9).toInt(); say(f, t + if (min > 0) " ($min min so far)" else "") }
@@ -171,7 +176,7 @@ class Build(val dir: File) {
         val work = File(dir, "splat-work").apply { mkdirs() }; val found = File(work, "cameras.json"); val cloud = File(work, "cloud.ply"); val key = File(work, "cameras.txt")
         Brush.ready { step = it }
         // Positions stay right for the same photos, so trying another quality skips the first step.
-        val same = s.photos.sorted().joinToString("\n") + (if (q == SplatQuality.PREVIEW) "\nquick" else "\nfull")
+        val same = sameKey(s)
         if (!(found.exists() && key.exists() && key.readText() == same)) {
             var j = s.job
             val here = App.address

@@ -118,9 +118,9 @@ class DesktopTest {
     @Test fun dropPhotosAndMakeEverything() {
         val from = File(System.getenv("KITE_ALL_PHOTOS") ?: return); App.library = Library(File(System.getenv("KITE_ALL_OUT"))); App.address = ""; App.open = null; App.drop(listOf(from))
         val i = App.imports[App.open!!]!!; while (i.running) Thread.sleep(200); val d = App.open!!; val p = App.library.load(d)!!; println("${p.name}, ${p.mode}, ${i.said}"); assertEquals(Mode.DJI, p.mode)
-        val b = Build(d); b.startBoth(Quality.PREVIEW, SplatQuality.PREVIEW, fromTheDrone(p.photos, p.mode).map { File(d, "photos/${it.name}") }); assertTrue(b.both); var last = ""; val t = System.nanoTime()
-        while (b.running) { val at = b.step.substringBefore(" ("); if (at != last && "left" !in at) { last = at; println("${(System.nanoTime() - t) / 1_000_000_000}s $at") }; Thread.sleep(300) }
-        assertNull(b.error); val q = App.library.load(d)!!; assertTrue(q.built); assertNull(q.next); assertNull(q.splat); assertNull(q.job); assertNotNull(Results(File(d, "results")).model); assertTrue(SplatResult(File(d, "splat")).exists); println("Everything made: ${File(d, "splat/about.txt").readText()} photos")
+        val b = Build(d); b.startBoth(Quality.PREVIEW, SplatQuality.PREVIEW, fromTheDrone(p.photos, p.mode).map { File(d, "photos/${it.name}") }); assertTrue(b.both); var last = ""; var twice = false; val t = System.nanoTime()
+        while (b.running) { val at = b.step.substringBefore(" ("); if (at.startsWith("Step 1")) twice = true; if (at != last && "left" !in at) { last = at; println("${(System.nanoTime() - t) / 1_000_000_000}s $at") }; Thread.sleep(300) }
+        assertNull(b.error); assertFalse(twice, "The camera positions were found twice."); val q = App.library.load(d)!!; assertTrue(q.built); assertNull(q.next); assertNull(q.splat); assertNull(q.job); assertNotNull(Results(File(d, "results")).model); assertTrue(SplatResult(File(d, "splat")).exists); println("Everything made: ${File(d, "splat/about.txt").readText()} photos")
     }
 
     /** Makes a real splat the way the app does. Set KITE_SPLAT_PHOTOS to a folder of photos. Needs the engine and a graphics card. */
