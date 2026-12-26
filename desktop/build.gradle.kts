@@ -23,6 +23,17 @@ compose.desktop.application {
         macOS { bundleID = "com.bethelfairbanks.splatter"; minimumSystemVersion = if (System.getProperty("os.arch") == "aarch64") "15.0" else "13.0"; iconFile.set(project.file("icons/splatter.icns")) }
         // The same upgrade code as when the app was called Kite, so installing Splatter replaces it. Raise packageVersion for each release.
         windows { menu = true; menuGroup = "Splatter"; shortcut = true; perUserInstall = true; upgradeUuid = "6c1f0c1e-7f0e-4c0f-9a56-0f2d6a4e7b11"; iconFile.set(project.file("icons/splatter.ico")) }
-        linux { packageName = "splatter"; iconFile.set(project.file("icons/splatter.png")) }
+        linux { packageName = "splatter"; shortcut = true; menuGroup = "Graphics"; appCategory = "graphics"; iconFile.set(project.file("icons/splatter.png")) }
     }
+}
+
+// Packaging drops the permission to run from the built-in tools on Linux and Mac, so put it back before the installer is made.
+tasks.matching { it.name == "createDistributable" }.configureEach {
+    val from = layout.buildDirectory.dir("engine/common"); val apps = layout.buildDirectory.dir("compose/binaries/main/app")
+    doLast { apps.get().asFile.walkTopDown().filter { it.isDirectory && it.name == "resources" && File(it, "engine").isDirectory }.toList().forEach { to ->
+        from.get().asFile.walkTopDown().filter { it.isFile && it.canExecute() }.forEach { File(to, it.relativeTo(from.get().asFile).path).setExecutable(true, false) } } }
+}
+// The Linux installer is otherwise put together separately, which would lose it again.
+tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>().matching { it.name == "packageDeb" }.configureEach {
+    dependsOn("createDistributable"); appImage.set(layout.buildDirectory.dir("compose/binaries/main/app/Splatter"))
 }

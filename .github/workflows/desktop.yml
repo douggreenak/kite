@@ -33,5 +33,7 @@ jobs:
           W() { command -v cygpath >/dev/null && cygpath -m "$1" || echo "$1"; }
           SPLATTER_ENGINE=$(W "$PWD/desktop/build/engine/common/engine") KITE_HERE_PHOTOS=$(W "$RUNNER_TEMP/photos") KITE_HERE_OUT=$(W "$RUNNER_TEMP/José's maps") ./gradlew :desktop:test :desktop:${{ matrix.task }} --console=plain
         shell: bash
+      - run: bash desktop/check-package.sh
+        shell: bash
       - uses: actions/upload-artifact@v4
         with: { name: "${{ matrix.name }}", path: "desktop/build/compose/binaries/main/${{ matrix.file }}" }
