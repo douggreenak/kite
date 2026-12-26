@@ -93,4 +93,13 @@ class ShotTest {
     @Test fun takesOffWithoutGpsOnlyWhenAsked() {
         val r = FlightTest.Rig(); r.sim.weakGps = true; r.run(0.5); r.s.takeOff(); r.run(5.0); assertFalse(r.sim.telemetry.flying); r.s.takeOffWithoutGps(); r.run(5.0); assertTrue(r.sim.telemetry.flying)
     }
+
+    @Test fun climbButtonsWorkOnlyWhenFlyingByHand() {
+        val r = FlightTest.Rig(); r.sim.nudge(5.0); r.run(2.0); assertEquals(0.0, r.sim.telemetry.height)
+        r.s.takeOff(); assertTrue(r.until(15.0) { !r.sim.telemetry.automatic && r.sim.telemetry.flying }); r.run(2.0); val h = r.sim.telemetry.height
+        r.sim.nudge(5.0); r.run(8.0); assertTrue(abs(r.sim.telemetry.height - h - 5) < 0.4, "${r.sim.telemetry.height} from $h")
+        r.sim.nudge(-50.0); r.run(12.0); assertTrue(r.sim.telemetry.height in 1.2..2.0, "${r.sim.telemetry.height}")
+        // A stop also stops a climb.
+        r.sim.nudge(60.0); r.run(2.0); r.s.land(); r.run(1.0); r.s.stopNow(); r.run(3.0); val at = r.sim.telemetry.height; r.run(4.0); assertTrue(abs(r.sim.telemetry.height - at) < 0.3)
+    }
 }

@@ -160,6 +160,8 @@ struct NormalLive: View {
             if !t.motorsOn { Button("Take off") { if t.gpsGood { ask = .takeOff } else { noGps = true } }.buttonStyle(.borderedProminent).controlSize(.large).foregroundStyle(.black) } else {
                 if t.landingNeedsConfirm { Button("Ground is clear, land") { s.link.confirmLanding(done: tell(s, "Landing")) }.buttonStyle(.borderedProminent) } else { small("Land") { ask = .land } }
                 if t.home != nil { small("Home") { ask = .home } }
+                // The simulator has no sticks, and QuickShots need some height.
+                if model.simulated, !s.automated { HStack(spacing: 6) { small("Up") { model.climb(5) }; small("Down") { model.climb(-5) } } }
                 if s.automated { Button { s.stopNow() } label: { Text("STOP").font(.title3.weight(.black)).frame(width: 84, height: 40) }.buttonStyle(.borderedProminent).tint(.stop) }
             }
         }

@@ -34,6 +34,7 @@ final class Reply: NSObject, Done {
     /// What the controller's Fn button does in manual flight.
     @Published var fnAction = ForSwiftKt.fnActionAt(index: Int32(UserDefaults.standard.integer(forKey: "fn"))) { didSet { d.set(Int(fnAction.ordinal), forKey: "fn"); session.fnAction = fnAction } }
     /// The simulated controller has no buttons, so the screen stands in for them.
+    func climb(_ metres: Double) { if simulated { sim.nudge(metres: metres) } }
     func pressFn() { if simulated { sim.buttons?.pressed(button: .function) } }
     private let sim = SimDrone(start: GeoPoint(lat: 64.8378, lon: -147.7164))
     private let store = Store()

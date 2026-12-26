@@ -79,11 +79,11 @@ class FlightUiTest {
         gone("STOP", 10) // it stays for two seconds after takeoff, then flying is by hand
         desc("Take photo").click(); find("Photo taken."); shot("22-photo")
         tap("Photo"); find("QuickShots"); shot("23-modes"); tap("Video"); d.pressBack(); desc("Record video").click(); Thread.sleep(3000); desc("Stop").click(); desc("Record video")
-        tap("Video"); tap("Panorama"); starts("Start wide", 5); shot("24-panorama"); starts("Start wide", 5).click(); find("STOP", 15); d.wait(Until.findObject(By.textContains(" of 9")), 10_000); Thread.sleep(9000); shot("25-panorama-flying")
+        tap("Up"); Thread.sleep(4500); tap("Video"); tap("Panorama"); starts("Start wide", 5); shot("24-panorama"); starts("Start wide", 5).click(); find("STOP", 15); d.wait(Until.findObject(By.textContains(" of 9")), 10_000); Thread.sleep(9000); shot("25-panorama-flying")
         tap("Fn"); gone("STOP", 8); shot("26-stopped")
-        tap("Panorama"); tap("QuickShots"); starts("Tilt the camera down", 5); shot("27-quickshot"); tap("Rocket"); find("Climb to at least 10 ft first."); d.pressBack()
+        tap("Panorama"); tap("QuickShots"); starts("Tilt the camera down", 5); shot("27-quickshot"); tap("Rocket"); starts("Start rocket", 5).click(); find("STOP", 15); Thread.sleep(4000); shot("27b-rocket"); tap("Fn"); gone("STOP", 8); desc("Set up")
         desc("Flight settings").click(); find("Maximum height"); shot("28-safety"); tap("Camera"); scrollTo("ISO"); shot("29-camera"); tap("Control"); scrollTo("Calibrate camera gimbal"); shot("30-control"); tap("Signal"); find("Live stream…"); tap("About"); find("Simulated Mini 2"); d.pressBack()
-        tap("Land"); d.findObjects(By.text("Land")).last().click(); find("Take off", 20); tap("Album"); find("On the drone"); Thread.sleep(1500); shot("31-album"); desc("DJI_0001.JPG")
+        tap("Land"); d.findObjects(By.text("Land")).last().click(); find("Take off", 60); tap("Album"); find("On the drone"); Thread.sleep(1500); shot("31-album"); desc("DJI_0001.JPG")
         d.pressBack(); find("Take off"); d.pressBack(); tap("Find my drone"); starts("Last seen", 5); Thread.sleep(3000); shot("32-find")
     }
 }

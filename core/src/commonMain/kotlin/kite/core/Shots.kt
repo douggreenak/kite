@@ -58,7 +58,7 @@ class ShotPlan internal constructor(val quick: QuickShot?, val panorama: Panoram
             return ShotPlan(q, null, subject, size, problem, space, r, t.height)
         }
 
-        fun panorama(p: Panorama, t: Telemetry): ShotPlan = ShotPlan(null, p, t.position, 0.0, when { t.position == null -> "Waiting for GPS."; t.height < 2 -> "Climb a little higher first."; else -> null },
+        fun panorama(p: Panorama, t: Telemetry): ShotPlan = ShotPlan(null, p, t.position, 0.0, when { t.position == null -> "Waiting for GPS."; t.height < 2 -> "Climb above head height first."; else -> null },
             "${p.note}. The drone stays in one place and turns. It takes about ${(p.aims.size * 4.5 / 60).let { if (it < 1.0) "a minute" else "${it.roundToInt()} minutes" }}.", Vec2(0.0, 0.0), t.height)
     }
 }

@@ -86,6 +86,7 @@ object Model : SessionStore {
     var fnAction by mutableStateOf(FnAction.CAMERA_TILT); private set
     fun chooseFn(a: FnAction) { fnAction = a; prefs.edit().putInt("fn", a.ordinal).apply(); session?.fnAction = a }
     /** The simulated controller has no buttons, so the screen stands in for them. */
+    fun climb(metres: Double) { if (simulated) sim.nudge(metres) }
     fun pressFn() { if (simulated) sim.buttons?.pressed(RcButton.FUNCTION) }
 
     private fun savedLimits() = Limits(prefs.getInt("maxHeight", 120).toDouble(), prefs.getInt("maxDistance", 500).toDouble(), prefs.getInt("returnHeight", 40).toDouble(),

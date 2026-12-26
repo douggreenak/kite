@@ -126,6 +126,8 @@ fun NormalScreen(back: () -> Unit, album: () -> Unit) {
                 else {
                     if (t.landingNeedsConfirm) Button({ s.link.confirmLanding(fail("Landing")) }) { Text("Ground is clear, land") } else SmallButton("Land") { ask = Ask("Land here?", "The drone will come straight down.", "Land") { s.land() } }
                     if (home != null) SmallButton("Home") { ask = Ask("Return home?", "The drone will climb to ${Fmt.height(s.limits.returnHeight)} if it is lower, fly straight back and land. It cannot avoid obstacles.", "Return home") { s.goHome() } }
+                    // The simulator has no sticks, and QuickShots need some height.
+                    if (Model.simulated && !s.automated) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { SmallButton("Up") { Model.climb(5.0) }; SmallButton("Down") { Model.climb(-5.0) } }
                     if (s.automated) Button({ s.stopNow() }, Modifier.height(52.dp), colors = ButtonDefaults.buttonColors(Red, Color.White)) { Text("STOP", fontSize = 18.sp, fontWeight = FontWeight.Black) }
                 }
             }
