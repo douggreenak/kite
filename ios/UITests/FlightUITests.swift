@@ -36,7 +36,7 @@ final class FlightUITests: XCTestCase {
         tap("Take off"); tap("Take off now"); XCTAssert(app.buttons["Land"].waitForExistence(timeout: 15)); XCTAssert(text("Normal").waitForExistence(timeout: 10)); XCTAssert(app.buttons["STOP"].waitForNonExistence(timeout: 8)) // stays for two seconds after takeoff
         tap("Take photo"); XCTAssert(text("Photo taken").waitForExistence(timeout: 5)); shot("22-photo")
         tap("Photo"); shot("23-modes"); tap("Video"); tap("Done"); tap("Record video"); sleep(3); tap("Stop"); XCTAssert(app.buttons["Record video"].waitForExistence(timeout: 5))
-        tap("Up"); sleep(5); tap("Video"); tap("Panorama"); XCTAssert(app.buttons["Start wide panorama"].waitForExistence(timeout: 5)); shot("24-panorama"); app.swipeUp(); tap("Start wide panorama")
+        tap("Up"); sleep(5); tap("Video"); tap("Panorama"); XCTAssert(app.buttons["Start wide panorama"].waitForExistence(timeout: 5)); shot("24-panorama"); tap("Start wide panorama")
         XCTAssert(app.buttons["STOP"].waitForExistence(timeout: 15)); XCTAssert(text(" of 9").waitForExistence(timeout: 10)); sleep(8); shot("25-panorama-flying"); tap("Fn"); XCTAssert(app.buttons["STOP"].waitForNonExistence(timeout: 8))
         tap("Panorama"); tap("QuickShots"); XCTAssert(text("Needs clear air").waitForExistence(timeout: 5)); shot("26-quickshots"); tap("Done")
         tap("Flight settings"); XCTAssert(text("Airspace here").waitForExistence(timeout: 5) || text("AIRSPACE HERE").exists); scrollTo(text("Maximum height")); shot("27-safety"); scrollBack(to: "Camera"); sleep(1); shot("28-camera"); scrollBack(to: "Control"); sleep(1); shot("29-control"); scrollBack(to: "About"); XCTAssert(text("Simulated Mini 2").waitForExistence(timeout: 5)); tap("Done")
@@ -45,10 +45,24 @@ final class FlightUITests: XCTestCase {
     }
     /// iOS asks once before an app may add to Photos.
     private func allowPhotos() { let b = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"].firstMatch; if b.waitForExistence(timeout: 6) { b.tap() } }
-    /// The list on screen. Swiping the whole app misses when the screen is sideways.
+    /// The list on screen.
     private var list: XCUIElement { let l = app.collectionViews.allElementsBoundByIndex.last { $0.isHittable }; return l ?? app }
-    private func scrollBack(to n: String) { let b = app.buttons[n].firstMatch; for _ in 0..<8 where !(b.exists && b.isHittable) { list.swipeDown(velocity: .slow) }; tap(n) }
-    private func scrollTo(_ e: XCUIElement) { for _ in 0..<8 where !(e.exists && e.isHittable) { list.swipeUp(velocity: .slow) }; XCTAssert(e.waitForExistence(timeout: 3), "not found: \(e)") }
+    /// Whether drags must be given in upright coordinates. Not known until one has moved a list.
+    private var upright: Bool?
+    /// Drags the list along its empty left margin, where there are no controls to change by accident.
+    /// `swipeUp` misses when the screen is sideways: XCTest turns its direction but not its starting point, so this checks that the list moved.
+    private func drag(up: Bool) {
+        let l = list, f = l.frame, x = f.minX + f.width * 0.05, low = f.minY + f.height * 0.8, high = f.minY + f.height * 0.42
+        let place = { let c = l.cells.firstMatch; return c.exists ? c.label + "\(c.frame)" : "" }, before = place()
+        for turned in upright.map({ [$0] }) ?? [false, true] {
+            let height = app.windows.firstMatch.frame.height, zero = app.coordinate(withNormalizedOffset: .zero)
+            let at = { (y: CGFloat) in zero.withOffset(turned ? CGVector(dx: height - y, dy: x) : CGVector(dx: x, dy: y)) }
+            at(up ? low : high).press(forDuration: 0.05, thenDragTo: at(up ? high : low), withVelocity: .slow, thenHoldForDuration: 0.1)
+            if place() != before { upright = turned; return }
+        }
+    }
+    private func scrollBack(to n: String) { let b = app.buttons[n].firstMatch; for _ in 0..<12 where !(b.exists && b.isHittable) { drag(up: false) }; tap(n) }
+    private func scrollTo(_ e: XCUIElement) { for _ in 0..<12 where !(e.exists && e.isHittable) { drag(up: true) }; XCTAssert(e.waitForExistence(timeout: 3), "not found: \(e)") }
 
     /// A live stream, a saved copy of the live picture, a whole panorama joined into one, then trimming a video.
     func test5PanoramaStreamAndVideo() {
