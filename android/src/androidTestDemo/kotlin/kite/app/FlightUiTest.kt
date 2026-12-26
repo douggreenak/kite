@@ -89,7 +89,7 @@ class FlightUiTest {
 
     /** A whole panorama joined into one picture, then a video copied while recording, trimmed and saved. */
     @Test fun a2_panoramaAndVideo() {
-        tap("Normal flying"); find("SIMULATOR"); desc("Flight settings").click(); find("Airspace here"); shot("33-airspace"); tap("Camera"); scrollTo("Save the live picture while recording"); desc("Histogram").click(); desc("Save the live picture while recording").click(); d.pressBack()
+        tap("Normal flying"); find("SIMULATOR"); desc("Flight settings").click(); find("Airspace here"); shot("33-airspace"); tap("Camera"); scrollTo("Histogram"); desc("Histogram").click(); scrollTo("Save the live picture while recording"); desc("Save the live picture while recording").click(); d.pressBack()
         tap("Take off"); d.findObjects(By.text("Take off")).last().click(); find("Land", 15); gone("STOP", 15); repeat(3) { tap("Up"); Thread.sleep(2500) }
         desc("Histogram"); shot("34-histogram")
         // The test before this one leaves it on QuickShots.
