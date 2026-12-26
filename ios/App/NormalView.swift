@@ -245,13 +245,20 @@ struct ModePanel: View {
                     default: move(s, t)
                     }
                 }.padding(20)
-            }.navigationTitle("Camera mode").navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: close) } }
+            }
+            // Outside the scrolling part, so it is always in view on a sideways phone.
+            .safeAreaInset(edge: .bottom) { if s.capture == .quickshot || s.capture == .panorama { let plan = shot(s, t).2
+                Button { error = s.startShot(p: plan); if error == nil { close() } } label: { Text("Start \(plan.title.lowercased())").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).controlSize(.large).foregroundStyle(.black).disabled(!t.flying || plan.problem != nil || s.missionActive).padding(.horizontal, 20).padding(.vertical, 8).background(.bar) } }
+            .navigationTitle("Camera mode").navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: close) } }
         }
     }
     @ViewBuilder private func options(_ s: KiteSession, _ k: Setting) -> some View { if let v = s.link.options[k] { Text(k.title); Chips(v.choices.map(\.id), v.value, { id in v.choices.first { $0.id == id }?.title ?? id }) { s.change(s: k, value: $0) } } }
+    private func shot(_ s: KiteSession, _ t: Telemetry) -> (QuickShot, Panorama, ShotPlan) {
+        let q = QuickShot.entries[min(max(quick, 0), QuickShot.entries.count - 1)], p = Panorama.entries[min(max(pano, 0), Panorama.entries.count - 1)]
+        return (q, p, s.capture == .quickshot ? ShotPlan.companion.quick(q: q, size: size, t: t, limits: s.limits, words: { model.height($0.doubleValue) }) : ShotPlan.companion.panorama(p: p, t: t))
+    }
     @ViewBuilder private func move(_ s: KiteSession, _ t: Telemetry) -> some View {
-        let isQuick = s.capture == .quickshot, q = QuickShot.entries[min(max(quick, 0), QuickShot.entries.count - 1)], p = Panorama.entries[min(max(pano, 0), Panorama.entries.count - 1)]
-        let plan = isQuick ? ShotPlan.companion.quick(q: q, size: size, t: t, limits: s.limits, words: { model.height($0.doubleValue) }) : ShotPlan.companion.panorama(p: p, t: t)
+        let isQuick = s.capture == .quickshot, (q, p, plan) = shot(s, t)
         if isQuick {
             Chips(QuickShot.entries, q, \.title) { quick = Int($0.ordinal); error = nil }
             if q != .circle { Text("Distance"); Chips([20.0, 40, 60, 80], size, model.height) { size = $0 } }
@@ -265,7 +272,6 @@ struct ModePanel: View {
         if !isQuick { Text("The photos are saved separately. Kite does not join them yet.").foregroundStyle(.secondary) }
         Text("Press Fn, move a stick or tap STOP to stop at once.")
         if let error { Text(error).bold().foregroundStyle(Color.stop) }
-        Button { error = s.startShot(p: plan); if error == nil { close() } } label: { Text("Start \(plan.title.lowercased())").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).controlSize(.large).foregroundStyle(.black).disabled(no != nil || s.missionActive)
     }
 }
 

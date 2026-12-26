@@ -187,8 +187,11 @@ internal fun warning(s: KiteSession, t: Telemetry): String? = when {
 private fun ModePanel(s: KiteSession, close: () -> Unit) {
     Model.frame
     var quick by rememberSaveable { mutableStateOf(QuickShot.DRONIE) }; var size by rememberSaveable { mutableDoubleStateOf(40.0) }; var pano by rememberSaveable { mutableStateOf(Panorama.WIDE) }; var error by remember { mutableStateOf<String?>(null) }
+    val isQuick = s.capture == Capture.QUICKSHOT; val own = isQuick || s.capture == Capture.PANORAMA
+    val plan = if (isQuick) ShotPlan.quick(quick, size, s.telemetry, s.limits, Fmt::height) else ShotPlan.panorama(pano, s.telemetry)
+    val no = if (!s.telemetry.flying) "Take off first." else plan.problem
     ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(true)) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(horizontal = 20.dp).weight(1f, false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Capture.entries.forEach { c -> FilterChip(s.capture == c, { error = null; s.choose(c) }, { Text(c.title) }) } }
             Text(s.capture.note, color = MaterialTheme.colorScheme.onSurfaceVariant)
             when (s.capture) {
@@ -196,14 +199,11 @@ private fun ModePanel(s: KiteSession, close: () -> Unit) {
                 Capture.TIMED -> s.link.options[Setting.INTERVAL]?.let { v -> Text("A photo every"); Choices(v) { s.change(Setting.INTERVAL, it) } }
                 Capture.VIDEO -> s.link.options[Setting.VIDEO_SIZE]?.let { v -> Choices(v) { s.change(Setting.VIDEO_SIZE, it) } }
                 Capture.QUICKSHOT, Capture.PANORAMA -> {
-                    val isQuick = s.capture == Capture.QUICKSHOT
                     if (isQuick) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { QuickShot.entries.forEach { q -> FilterChip(quick == q, { quick = q; error = null }, { Text(q.title) }) } }
                         if (quick != QuickShot.CIRCLE) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Text("Distance"); listOf(20.0, 40.0, 60.0, 80.0).forEach { d -> FilterChip(size == d, { size = d }, { Text(Fmt.height(d)) }) } }
                         Text(quick.note + ".")
                     } else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Panorama.entries.forEach { p -> FilterChip(pano == p, { pano = p; error = null }, { Text(p.title) }) } }
-                    val plan = if (isQuick) ShotPlan.quick(quick, size, s.telemetry, s.limits, Fmt::height) else ShotPlan.panorama(pano, s.telemetry)
-                    val no = if (!s.telemetry.flying) "Take off first." else plan.problem
                     if (no != null) Text(no, color = MaterialTheme.colorScheme.secondary) else {
                         plan.subject?.takeIf { isQuick && quick != QuickShot.ROCKET }?.let { p -> Text("Your subject is the spot in the middle of the picture, ${Fmt.far(distance(p, s.telemetry.position ?: p))} away.") }
                         Text(plan.space + " The drone cannot see obstacles.", fontWeight = FontWeight.Bold)
@@ -211,10 +211,11 @@ private fun ModePanel(s: KiteSession, close: () -> Unit) {
                     if (!isQuick) Text("The photos are saved separately. Kite does not join them yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Press Fn, move a stick or tap STOP to stop at once.")
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold) }
-                    Button({ error = s.startShot(plan); if (error == null) close() }, Modifier.fillMaxWidth(), enabled = no == null && !s.missionActive) { Text("Start ${plan.title.lowercase()}") }
                 }
             }
         }
+        // Outside the scrolling part, so it is always in view on a sideways phone.
+        if (own) Button({ error = s.startShot(plan); if (error == null) close() }, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), enabled = no == null && !s.missionActive) { Text("Start ${plan.title.lowercase()}") }
     }
 }
 
