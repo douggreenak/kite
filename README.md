@@ -23,6 +23,8 @@ All files are on the [Releases page](../../releases). The [install guide](docs/i
 
 ## On your phone
 
+![Normal flying: the camera view during a Rocket QuickShot, with STOP on the left](docs/images/android-normal.jpg)
+
 | Map an area | Check before flying | Place waypoints | Fly |
 |---|---|---|---|
 | ![Drawing a square to map](docs/images/android-map-area.jpg) | ![Checks before launch](docs/images/android-checks.jpg) | ![Numbered waypoints](docs/images/android-waypoints.jpg) | ![Flight screen](docs/images/android-fly.jpg) |

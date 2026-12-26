@@ -27,7 +27,11 @@ New here? Try everything with the simulated drone in Kite Demo first. Before fly
 
 ## Normal flying
 
+<img src="images/android-home.jpg" width="220" align="right" alt="Kite's first screen">
+
 Kite opens with two choices. **Normal flying** is for flying and filming by hand, as you would with DJI Fly. **Mapping and missions** has the maps and routes described below.
+
+![The flying screen during a QuickShot](images/android-normal.jpg)
 
 **On the screen**
 
@@ -42,7 +46,11 @@ Kite opens with two choices. **Normal flying** is for flying and filming by hand
 
 **Camera modes:** single photo, bracketed photos, timed photos, video, QuickShots and panoramas. Single and bracketed photos can use a 3, 5 or 10 second timer.
 
+![Choosing a QuickShot](images/android-quickshots.jpg)
+
 **QuickShots and panoramas** are flown by Kite, so the stop rules for missions apply: press Fn, move a stick or tap **STOP**. For a QuickShot, tilt the camera down until your subject is in the middle of the picture. Kite uses that spot on the ground, and does not follow a subject that moves. It tells you how much space the shot needs. The drone cannot see obstacles.
+
+In the demo, use **Up** and **Down** on the screen to climb first. The simulator has no sticks.
 
 Panorama photos are saved separately. Join them on a computer.
 
