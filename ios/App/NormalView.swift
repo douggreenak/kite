@@ -188,7 +188,7 @@ struct NormalLive: View {
             .contentShape(Rectangle()).onTapGesture { mapBig.toggle() }.accessibilityElement().accessibilityLabel("Swap map and camera").accessibilityAddTraits(.isButton)
     }
     private func place(_ t: Telemetry) -> some View {
-        VStack(alignment: .leading) { Text("H \(model.height(t.height))  D \(t.distanceHome.map { model.far($0.doubleValue) } ?? "–")").bold(); Text("\(model.speed(t.groundSpeed))  ↕ \(model.speed(abs(t.up)))").font(.caption) }
+        VStack(alignment: .leading) { Text("H \(model.height(t.height))  D \(t.distanceHome.map { model.far($0.doubleValue) } ?? "–")").bold(); Text("\(model.speed(t.groundSpeed))  ↕\u{FE0E} \(model.speed(abs(t.up)))").font(.caption) }
             .monospacedDigit().fixedSize().padding(.horizontal, 10).padding(.vertical, 5).background(Color.shade, in: RoundedRectangle(cornerRadius: 8)).accessibilityElement(children: .combine)
     }
     private func exposure(_ s: KiteSession, _ t: Telemetry, _ busy: Bool) -> some View {
