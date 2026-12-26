@@ -258,3 +258,6 @@ object PhotoTags {
 fun histogram(p: IntArray, bars: Int = 48): FloatArray { val n = IntArray(bars)
     for (c in p) n[(((c shr 16 and 255) * 77 + (c shr 8 and 255) * 150 + (c and 255) * 29) shr 8) * bars / 256]++
     val top = n.max().coerceAtLeast(1); return FloatArray(bars) { n[it].toFloat() / top } }
+
+/** Red stripes over the parts of a picture that are too bright to hold any detail, and clear everywhere else. */
+fun glare(p: IntArray, width: Int): IntArray = IntArray(p.size) { i -> val c = p[i]; if (c shr 16 and 255 >= 250 && c shr 8 and 255 >= 250 && c and 255 >= 250 && (i % width + i / width) / 2 % 2 == 0) 0xFFFF3B3B.toInt() else 0 }

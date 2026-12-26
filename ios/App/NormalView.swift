@@ -89,6 +89,7 @@ struct NormalLive: View {
     @AppStorage("grid") private var grid = true
     @AppStorage("centre") private var centre = false
     @AppStorage("bars") private var bars = false
+    @AppStorage("glare") private var glare = false
     @ObservedObject private var streamer = Streamer.shared
     @State private var pro = false
     @State private var mapBig = false
@@ -119,6 +120,7 @@ struct NormalLive: View {
         GeometryReader { g in
             ZStack {
                 CameraPicture(t: t)
+                if glare { Glare() }
                 if grid { Path { p in for i in 1...2 { let x = g.size.width * Double(i) / 3, y = g.size.height * Double(i) / 3; p.move(to: .init(x: x, y: 0)); p.addLine(to: .init(x: x, y: g.size.height)); p.move(to: .init(x: 0, y: y)); p.addLine(to: .init(x: g.size.width, y: y)) } }.stroke(.white.opacity(0.35)) }
                 if centre { Image(systemName: "plus").font(.title) }
                 if let spot { Rectangle().stroke(Color.sun, lineWidth: 2).frame(width: 54, height: 54).position(spot) }
@@ -294,6 +296,7 @@ struct FlightMenu: View {
     @AppStorage("grid") private var grid = true
     @AppStorage("centre") private var centre = false
     @AppStorage("bars") private var bars = false
+    @AppStorage("glare") private var glare = false
     @AppStorage("keepLive") private var keepLive = false
     @AppStorage("air") private var air = true
     var body: some View {
@@ -304,7 +307,7 @@ struct FlightMenu: View {
                 if let m = s.message, Clock.now() - s.messageAt < 6000 { Text(m).bold().foregroundStyle(Color.sun) }
                 if now == .safety { Section("Airspace here") { if let p = t.position { AirNotes(route: [p], height: s.limits.maxHeight) } else { Text("Waiting for GPS.") }; Toggle("Show airspace on the map", isOn: $air) }; LimitSettings(); Button("Set home to where the drone is") { s.link.setHomeHere(done: Reply { s.say(text: $0.map { "Setting home failed: \($0)" } ?? "Home is now where the drone is.") }) }.disabled(!t.gpsGood) }
                 if now == .control { FnSettings(); Button("Camera down or level") { s.link.setGimbal(pitch: t.gimbalPitch < -45 ? 0 : -90, seconds: 1) } }
-                if now == .camera { Section { Toggle("Grid lines", isOn: $grid); Toggle("Centre mark", isOn: $centre); Toggle("Histogram", isOn: $bars); Toggle("Save the live picture while recording", isOn: $keepLive) } footer: { Text("Keeps a small copy of each video in Photos, ready to share before you copy the full one from the drone.") } }
+                if now == .camera { Section { Toggle("Grid lines", isOn: $grid); Toggle("Centre mark", isOn: $centre); Toggle("Histogram", isOn: $bars); Toggle("Overexposure warning", isOn: $glare); Toggle("Save the live picture while recording", isOn: $keepLive) } footer: { Text("Keeps a small copy of each video in Photos, ready to share before you copy the full one from the drone.") } }
                 ForEach(Setting.entries.filter { $0.page == now }) { k in if let v = s.link.options[k] { row(s, t, k, v) } }
                 if now == .transmission { Text("Picture signal \(t.signal)%" + (t.uplink > 0 ? ", control signal \(t.uplink)%" : "")); if streamer.state == nil { Button("Live stream…") { live = true }.disabled(!t.connected) } else { Button("Stop live stream", role: .destructive) { streamer.stop() } } }
                 if now == .about {

@@ -97,6 +97,7 @@ fun NormalScreen(back: () -> Unit, album: () -> Unit) {
             }
             if (zoom != null && zoom.choices.isNotEmpty()) TextButton({ val i = zoom.choices.indexOfFirst { it.id == zoom.value }; s.change(Setting.ZOOM, zoom.choices[(i + 1) % zoom.choices.size].id) }, Modifier.align(Alignment.CenterEnd).displayCutoutPadding().padding(end = 96.dp).background(Shade, CircleShape), enabled = !busy) { Text(zoom.title, color = Color.White, fontWeight = FontWeight.Bold) }
         }
+        if (Model.glare && !mapBig) Glare(t)
         if (Model.bars && !mapBig) Bars(t, Modifier.align(Alignment.TopEnd).displayCutoutPadding().padding(top = 60.dp, end = 110.dp))
         MapBox(if (mapBig) Modifier.fillMaxSize() else small, handle, content)
         if (mapBig) Camera(small, t, grid = false)
@@ -235,7 +236,7 @@ private fun FlightMenu(s: KiteSession, close: () -> Unit) {
                 LimitSettings(s, 500.0, 8000.0)
                 FilledTonalButton({ s.link.setHomeHere { e -> s.say(if (e == null) "Home is now where the drone is." else "Setting home failed: $e") } }, enabled = t.gpsGood) { Text("Set home to where the drone is") }
             }
-            if (page == Page.CAMERA) { Toggle("Grid lines", Model.grid) { Model.showGrid(it) }; Toggle("Centre mark", Model.centre) { Model.showCentre(it) }; Toggle("Histogram", Model.bars) { Model.showBars(it) }; Toggle("Save the live picture while recording", Model.keepLive) { Model.keepLive(it) }
+            if (page == Page.CAMERA) { Toggle("Grid lines", Model.grid) { Model.showGrid(it) }; Toggle("Centre mark", Model.centre) { Model.showCentre(it) }; Toggle("Histogram", Model.bars) { Model.showBars(it) }; Toggle("Overexposure warning", Model.glare) { Model.showGlare(it) }; Toggle("Save the live picture while recording", Model.keepLive) { Model.keepLive(it) }
                 Text("Keeps a small copy of each video on this phone, ready to share before you copy the full one from the drone.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
             if (page == Page.CONTROL) { FnSettings(); FilledTonalButton({ s.link.setGimbal(if (t.gimbalPitch < -45) 0.0 else -90.0, 1.0) }) { Text("Camera down or level") } }
             Setting.entries.filter { it.page == page }.forEach { k -> o[k]?.let { v ->
@@ -290,6 +291,14 @@ fun FindScreen(back: () -> Unit) {
             }
         }
     }
+}
+
+/** Red stripes where the picture is too bright to hold any detail. */
+@Composable
+private fun Glare(t: Telemetry) {
+    var h by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    LaunchedEffect(Unit) { while (true) { livePicture(Model.session?.telemetry ?: t, 240)?.let { b -> val p = IntArray(b.width * b.height); b.getPixels(p, 0, b.width, 0, 0, b.width, b.height); h = android.graphics.Bitmap.createBitmap(glare(p, b.width), b.width, b.height, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap() }; kotlinx.coroutines.delay(300) } }
+    h?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = if (Model.simulated) androidx.compose.ui.layout.ContentScale.Crop else androidx.compose.ui.layout.ContentScale.FillBounds) }
 }
 
 /** How bright the picture is. Bars piled up at either end mean lost detail in the shadows or the sky. */

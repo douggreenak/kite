@@ -18,6 +18,7 @@ fun pictureData(p: Pixels): NSData = p.argb.data()
 /** What the simulator's camera sees. Its height is 9/16 of [width]. */
 fun simFrame(t: Telemetry, width: Int): NSData { val start = GeoPoint(64.8378, -147.7164); return SimScene.photo(width, width * 9 / 16, t.heading, t.gimbalPitch, LocalFrame(start).toLocal(t.position ?: start), t.height + 0.3).argb.data() }
 fun brightness(picture: NSData): List<Float> = histogram(picture.ints()).toList()
+fun glareMarks(picture: NSData, width: Int): NSData = glare(picture.ints(), width).data()
 fun aimedPhoto(jpeg: NSData, yaw: Double, pitch: Double): NSData = PhotoTags.aimed(jpeg.byteArray(), yaw, pitch).data()
 fun spherePhoto(jpeg: NSData, width: Int, height: Int): NSData = PhotoTags.asSphere(jpeg.byteArray(), width, height).data()
 

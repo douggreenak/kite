@@ -8,9 +8,9 @@ import VideoToolbox
 
 /// Turns pictures from one kind into another.
 enum Picture {
-    static func image(_ d: Data, _ w: Int, _ h: Int) -> CGImage? {
+    static func image(_ d: Data, _ w: Int, _ h: Int, clear: Bool = false) -> CGImage? {
         guard let p = CGDataProvider(data: d as CFData) else { return nil }
-        return CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue), provider: p, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+        return CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: (clear ? CGImageAlphaInfo.premultipliedFirst : .noneSkipFirst).rawValue | CGBitmapInfo.byteOrder32Little.rawValue), provider: p, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
     static func pixels(_ i: CGImage, _ w: Int, _ h: Int) -> Data {
         var d = Data(count: w * h * 4)
@@ -54,6 +54,18 @@ struct SimCamera: View {
                 let t = Model.shared.session.telemetry
                 image = await Task.detached { Picture.image(PicturesKt.simFrame(t: t, width: 320), 320, 180) }.value
                 try? await Task.sleep(for: .milliseconds(150))
+            } }
+    }
+}
+
+/// Red stripes where the picture is too bright to hold any detail.
+struct Glare: View {
+    @State private var image: CGImage?
+    var body: some View {
+        GeometryReader { g in if let image { Image(decorative: image, scale: 1).resizable().aspectRatio(contentMode: Model.shared.simulated ? .fill : .fit).frame(width: g.size.width, height: g.size.height).clipped() } }.allowsHitTesting(false)
+            .task { while !Task.isCancelled {
+                if let b = await LiveFrame.now(240) { image = await Task.detached { var i: CGImage?; VTCreateCGImageFromCVPixelBuffer(b, options: nil, imageOut: &i); return i.flatMap { Picture.image(PicturesKt.glareMarks(picture: Picture.pixels($0, 240, 135), width: 240), 240, 135, clear: true) } }.value }
+                try? await Task.sleep(for: .milliseconds(300))
             } }
     }
 }

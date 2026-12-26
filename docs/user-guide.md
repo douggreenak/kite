@@ -73,6 +73,8 @@ Kite only shows the settings your drone reports. You can raise the height limit 
 
 **Histogram:** bars showing how bright the picture is. Bars piled up at either end, shown in amber, mean lost detail in the shadows or the sky.
 
+**Overexposure warning:** red stripes over parts that are too bright to hold any detail. Lower **EV** until they go.
+
 **Save the live picture while recording** keeps a small copy of each video on your phone. You can share it before copying the full one from the drone.
 
 **Find my drone:** shows where Kite last had contact, even after you close the app. If the drone is still connected, you can turn on its lights.

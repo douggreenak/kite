@@ -44,7 +44,7 @@ object Model : SessionStore {
 
     fun init(a: Application) {
         app = a
-        metric = prefs.getBoolean("metric", false); grid = prefs.getBoolean("grid", true); centre = prefs.getBoolean("centre", false); bars = prefs.getBoolean("bars", false); keepLive = prefs.getBoolean("keepLive", false); air = prefs.getBoolean("air", true)
+        metric = prefs.getBoolean("metric", false); grid = prefs.getBoolean("grid", true); centre = prefs.getBoolean("centre", false); bars = prefs.getBoolean("bars", false); glare = prefs.getBoolean("glare", false); keepLive = prefs.getBoolean("keepLive", false); air = prefs.getBoolean("air", true)
         sim.writer = ::writePicture
         lastSeen = prefs.getString("seen", null)?.split(';')?.let { x -> try { GeoPoint(x[0].toDouble(), x[1].toDouble()) to x[2].toLong() } catch (e: Exception) { null } }
         fnAction = FnAction.entries.getOrElse(prefs.getInt("fn", 0)) { FnAction.CAMERA_TILT }
@@ -68,6 +68,8 @@ object Model : SessionStore {
     var grid by mutableStateOf(true); private set
     var centre by mutableStateOf(false); private set
     var bars by mutableStateOf(false); private set
+    var glare by mutableStateOf(false); private set
+    fun showGlare(on: Boolean) { glare = on; prefs.edit().putBoolean("glare", on).apply() }
     var keepLive by mutableStateOf(false); private set
     var air by mutableStateOf(true); private set
     fun showBars(on: Boolean) { bars = on; prefs.edit().putBoolean("bars", on).apply() }

@@ -37,5 +37,6 @@ class JoinTest {
         assertEquals(-123.4, t.yaw); assertEquals(-30.5, t.pitch); assertEquals(400, t.width); assertEquals(300, t.height)
         assertEquals(400, ImageIO.read(PhotoTags.asSphere(o.toByteArray(), 400, 200).inputStream()).width)
     }
+    @Test fun marksLostHighlights() { val m = glare(IntArray(64) { if (it < 32) -1 else 0xFFFAF9FA.toInt() }, 8); assertEquals(16, m.count { it != 0 }); assertTrue((32 until 64).all { m[it] == 0 }) }
     @Test fun countsBrightness() { val h = histogram(IntArray(100) { if (it < 75) 0xFF000000.toInt() else 0xFFFFFFFF.toInt() }); assertEquals(1f, h.first()); assertEquals(1f / 3, h.last(), .01f) }
 }
