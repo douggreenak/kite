@@ -13,7 +13,7 @@ case "$(uname -s)-$(uname -m)" in
 esac
 sum() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1 | tr -d '\\'; }
 get() { local f="$DL/$(basename "$1")"; [ -f "$f" ] && [ "$(sum "$f")" = "$2" ] || curl -fsSL --retry 5 --retry-all-errors -o "$f" "$1"; [ "$(sum "$f")" = "$2" ] || { echo "Wrong checksum: $1" >&2; exit 1; }; echo "$f"; }
-open() { mkdir -p "$2"; case "$1" in *.zip) unzip -qo "$1" -d "$2" ;; *) tar xf "$1" -C "$2" ;; esac; }
+open() { mkdir -p "$2"; case "$1" in *.zip) "$PYX" -m zipfile -e "$1" "$2" ;; *) tar xf "$1" -C "$2" ;; esac; }
 rm -rf "$HERE/build/engine"; mkdir -p "$OUT/tools" "$OUT/brush" "$OUT/licenses"; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 F=$(get "${P[1]}" "${P[2]}"); tar xzf "$F" -C "$OUT"
 [ -n "$X" ] && PYX=$OUT/python/python.exe || PYX=$OUT/python/bin/python3

@@ -93,7 +93,7 @@ def build(job, where, p, c, tool):
     q = job["detail"]; os.makedirs("out/odm_texturing", exist_ok=True)
     say(.8, "making the surface"); tool("ReconstructMesh", "dense.mvs", "-p", "dense.ply", "-o", "mesh.ply", "--target-face-num", {"low": 200000, "medium": 400000, "high": 900000}[q], "--crop-to-roi", 0, "--smooth", 1, "--remove-spurious", 60)  # the usual clean-up removes trees
     say(.87, "adding colour"); tool("TextureMesh", "dense.mvs", "-m", "mesh.ply", "-o", "model.glb", "--export-type", "glb", "--resolution-level", {"low": 1, "medium": 0, "high": 0}[q],
-         "--global-seam-leveling", 0, "--local-seam-leveling", 0)  # this version's colour blending turns patches black
+         "--global-seam-leveling", 0, "--local-seam-leveling", 0, "--empty-color", 0x5F6652)  # this version's colour blending turns patches black
     if not os.path.exists("model.glb"): fail("The 3D model could not be finished.")
     pack_glb("model.glb", "out/odm_texturing/odm_textured_model_geo.glb"); off = np.array(where["off"]) if where else np.zeros(3); geo = (where["zone"], where["south"]) if where else None
     os.makedirs("out/odm_georeferencing", exist_ok=True); write_las("out/odm_georeferencing/odm_georeferenced_model.las", p + off, c, geo)
