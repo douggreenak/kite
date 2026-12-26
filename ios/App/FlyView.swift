@@ -133,6 +133,10 @@ struct FlyLive: View {
                         if s.missionPaused { if let r = e.reason { Text(r).foregroundStyle(Color.sun) }; Button { s.resumeMission() } label: { Text("Carry on").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent) }
                     }.foregroundStyle(.white).padding(12).frame(width: 220).background(Color.night.opacity(0.85), in: RoundedRectangle(cornerRadius: 12))
                 }
+                if let n = s.nextStep {
+                    VStack(alignment: .leading, spacing: 8) { Text("Next step").bold().foregroundStyle(Color.sun); Text(n); Button { s.nextStepSeen() } label: { Text("Got it").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent) }
+                        .foregroundStyle(.white).padding(14).frame(maxWidth: 260).background(Color.night.opacity(0.95), in: RoundedRectangle(cornerRadius: 12))
+                }
                 if !t.flying && !t.motorsOn { Button("Take off") { ask = .takeOff }.buttonStyle(.borderedProminent).controlSize(.large) }
                 if t.motorsOn {
                     HStack {
@@ -187,6 +191,7 @@ struct LaunchSheet: View {
                     Text(mission.finish == .returnHome ? "It returns home when finished, at \(model.height(s.limits.returnHeight)) or higher." : "It hovers when finished.")
                     if saved != nil { Toggle("Carry on from where it stopped", isOn: $carryOn) }
                     ForEach(check.errors, id: \.self) { Label($0, systemImage: "xmark.octagon.fill").foregroundStyle(Color.stop) }
+                    if model.terrainBusy { Label("Checking ground heights…", systemImage: "mountain.2").foregroundStyle(.secondary) }
                     ForEach(check.warnings, id: \.self) { Label($0, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color.sun) }
                     Text("Keep the drone in sight and your hands on the controller. Press Fn, move a stick or tap STOP to take over.")
                     if let error { Text(error).bold().foregroundStyle(Color.stop) }
@@ -195,5 +200,11 @@ struct LaunchSheet: View {
                 }.padding(20)
             }.navigationTitle(mission.name).navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: close) } }
         }.presentationDetents([.large])
+        // The plan may have been opened and flown before its ground heights arrived.
+        .task(id: from == nil) {
+            while model.terrainBusy && !Task.isCancelled { try? await Task.sleep(for: .seconds(0.3)) }
+            let need = mission.waypoints.map(\.position) + [from].compactMap { $0 }.filter { GeoKt.distance(a: $0, b: mission.waypoints[0].position) < 5000 }
+            if !Task.isCancelled, model.terrain?.covers(points: need) != true { _ = await model.fetchTerrain(need) }
+        }
     }
 }

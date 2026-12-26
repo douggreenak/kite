@@ -10,6 +10,8 @@ class TerrainGrid(
     val south: Double, val west: Double, val stepLat: Double, val stepLon: Double,
     val rows: Int, val cols: Int, val values: List<Double>,
 ) {
+    /** True when every point has a known height, so nothing needs downloading. */
+    fun covers(points: List<GeoPoint>): Boolean = points.all { elevation(it) != null }
     fun elevation(p: GeoPoint): Double? {
         val y = (p.lat - south) / stepLat; val x = (p.lon - west) / stepLon
         if (y < -1e-6 || x < -1e-6 || y > rows - 1 + 1e-6 || x > cols - 1 + 1e-6) return null

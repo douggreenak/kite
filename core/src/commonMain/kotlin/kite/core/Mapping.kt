@@ -5,9 +5,9 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 enum class MappingPreset(val title: String, val summary: String) {
-    QUICK_MAP("Quick map", "One straight-down grid. Fastest, best for flat maps."),
-    TERRAIN_3D("3D terrain", "Straight-down grid plus an angled crossing grid. Best for hills and ground shape."),
-    STRUCTURES_3D("3D structures", "Straight-down grid plus two steeper angled grids. Best for buildings and cliffs."),
+    QUICK_MAP("Quick map", "For a flat map. One straight-down grid, the fastest."),
+    TERRAIN_3D("3D terrain", "For hills and the shape of the ground. A straight-down grid, then an angled grid across it."),
+    STRUCTURES_3D("3D structures", "For buildings and cliffs. A straight-down grid, then two steeper angled grids."),
 }
 
 /** Mini 2 camera in 4:3 photo mode, from published specs: 1/2.3" sensor, 24 mm equivalent, 4000 x 3000. */

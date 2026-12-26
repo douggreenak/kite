@@ -44,7 +44,7 @@ fun FlightsScreen(back: (() -> Unit)? = null) {
         if (Model.logs.isNotEmpty()) Text(Model.totals, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (Model.logs.isEmpty()) Text("Each flight is saved here after landing. Nothing is uploaded.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Model.logs.forEach { f -> Card(Modifier.fillMaxWidth().clickable { FlightLog.fromJson(f.readText())?.let { open = f to it } }) {
-            Text(f.name.filter(Char::isDigit).toLongOrNull()?.let { DateFormat.getDateTimeInstance().format(Date(it)) } ?: f.name, Modifier.padding(16.dp)) } }
+            Column(Modifier.padding(16.dp)) { Text(f.name.filter(Char::isDigit).toLongOrNull()?.let { DateFormat.getDateTimeInstance().format(Date(it)) } ?: f.name, fontWeight = FontWeight.Bold); Model.about[f.name]?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) } } } }
     }
     remove?.let { f -> AlertDialog({ remove = null }, { Button({ Model.deleteLog(f); remove = null; open = null }) { Text("Delete") } }, dismissButton = { TextButton({ remove = null }) { Text("Cancel") } }, title = { Text("Delete this flight?") }, text = { Text("This cannot be undone.") }) }
 }

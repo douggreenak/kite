@@ -102,6 +102,27 @@ class DesktopTest {
     @Test fun splatViewerGetsBothFiles() { val d = File(tmp, "splat").apply { mkdirs() }; File(d, "splat.ply").writeText("ply"); File(d, "view.json").writeText("{}"); val u = Viewer.address(SplatResult(d)); assertTrue("Loading the splat" in URI(u).toURL().readText())
         val b = u.substringBefore("splat.html"); assertEquals("ply", URI(b + "model/" + u.substringAfter("model=").substringBefore("&")).toURL().readText()); assertEquals("{}", URI(b + "model/" + u.substringAfter("view=")).toURL().readText()) }
 
+    @Test fun namesProjectsFromTheirPhotos() {
+        val f = File(tmp, "Old barn").apply { mkdirs() }; val c = File(tmp, "100MEDIA").apply { mkdirs() }; val day = Photo("a.jpg", time = java.text.SimpleDateFormat("yyyy-MM-dd HH").parse("2026-07-04 12").time)
+        assertEquals("Old barn", suggestName(listOf(f), listOf(day), Mode.OTHER)); assertEquals("Flight Jul 4 2026", suggestName(listOf(c), listOf(day), Mode.DJI)); assertEquals("Photos Jul 4 2026", suggestName(listOf(f, c), listOf(day), Mode.OTHER))
+    }
+    @Test fun droppedPhotosBecomeAProject() {
+        App.library = Library(File(tmp, "lib")); val from = File(tmp, "Garden"); for (i in 1..4) photo(File(from, "$i.jpg"), i)
+        App.open = null; App.screen = "Plan"; App.drop(listOf(from)); val i = App.imports[App.open!!]!!; for (n in 1..200) if (i.running) Thread.sleep(50); val d = App.open!!; assertEquals("Garden", d.name); assertEquals(i, App.imports[d]); assertEquals(listOf(d), App.library.list())
+        val p = App.library.load(d)!!; assertEquals("Garden", p.name); assertEquals(Mode.OTHER, p.mode); assertEquals(4, p.photos.size); assertEquals("Projects", App.screen); App.close(); assertTrue(d.exists())
+        App.rename(d, "Back/garden"); assertEquals("Back_garden", App.library.load(d)!!.name)
+        App.begin(emptyList(), Mode.DJI); val e = App.open!!; assertTrue(e.exists()); App.close(); assertFalse(e.exists(), "An empty new project was kept.")
+        App.begin(emptyList(), Mode.DJI); val k = App.open!!; File(k, "notes.txt").writeText("mine"); App.close(); assertTrue(File(k, "notes.txt").exists())
+    }
+    /** The whole way through as a person would: drop a folder, then make everything. Set KITE_ALL_PHOTOS and KITE_ALL_OUT. Needs SPLATTER_ENGINE. */
+    @Test fun dropPhotosAndMakeEverything() {
+        val from = File(System.getenv("KITE_ALL_PHOTOS") ?: return); App.library = Library(File(System.getenv("KITE_ALL_OUT"))); App.address = ""; App.open = null; App.drop(listOf(from))
+        val i = App.imports[App.open!!]!!; while (i.running) Thread.sleep(200); val d = App.open!!; val p = App.library.load(d)!!; println("${p.name}, ${p.mode}, ${i.said}"); assertEquals(Mode.DJI, p.mode)
+        val b = Build(d); b.startBoth(Quality.PREVIEW, SplatQuality.PREVIEW, fromTheDrone(p.photos, p.mode).map { File(d, "photos/${it.name}") }); assertTrue(b.both); var last = ""; var twice = false; val t = System.nanoTime()
+        while (b.running) { val at = b.step.substringBefore(" ("); if (at.startsWith("Step 1")) twice = true; if (at != last && "left" !in at) { last = at; println("${(System.nanoTime() - t) / 1_000_000_000}s $at") }; Thread.sleep(300) }
+        assertNull(b.error); assertFalse(twice, "The camera positions were found twice."); val q = App.library.load(d)!!; assertTrue(q.built); assertNull(q.next); assertNull(q.splat); assertNull(q.job); assertNotNull(Results(File(d, "results")).model); assertTrue(SplatResult(File(d, "splat")).exists); println("Everything made: ${File(d, "splat/about.txt").readText()} photos")
+    }
+
     /** Makes a real splat the way the app does. Set KITE_SPLAT_PHOTOS to a folder of photos. Needs the engine and a graphics card. */
     @Test fun makesARealSplat() {
         val from = File(System.getenv("KITE_SPLAT_PHOTOS") ?: return); val lib = Library(File(System.getenv("KITE_SPLAT_OUT"))); App.library = lib; System.getenv("KITE_NODE")?.let { App.address = it }

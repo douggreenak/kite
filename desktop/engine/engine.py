@@ -101,7 +101,47 @@ def write_tif(path, a, size, west, north, geo):
 
 # ---------- Finding the cameras ----------
 
-def find_cameras(job):
+def opens_jpeg(cm):
+    """COLMAP's own release for Intel Macs cannot open or save JPEG pictures, though other kinds work."""
+    import tempfile; from PIL import Image
+    with tempfile.TemporaryDirectory() as d:
+        f = os.path.join(d, "a.jpg"); Image.new("RGB", (64, 48), (90, 120, 60)).save(f); return cm.Bitmap.read(f, True) is not None
+
+
+def pictures(job):
+    """The folder of pictures COLMAP works from. Where it cannot open JPEG, that is a folder of exact PNG copies."""
+    import pycolmap as cm
+    if opens_jpeg(cm): return "images"
+    from concurrent.futures import ThreadPoolExecutor; from PIL import Image
+    os.makedirs("plain", exist_ok=True); say(0, "getting the photos ready")
+    def make(p):
+        old = os.path.join("images", p["name"]); p["name"] = os.path.splitext(p["name"])[0] + ".png"; to = os.path.join("plain", p["name"])
+        with Image.open(old) as i:
+            e = i.getexif(); f = e.get_ifd(0x8769).get(0xA405); p["lens"] = (str(e.get(271)), str(e.get(272)), float(f or 0), *i.size)
+            if not os.path.exists(to): i.convert("RGB").save(to + ".part", "PNG", compress_level=1); os.replace(to + ".part", to)
+    with ThreadPoolExecutor(max(1, (os.cpu_count() or 2) - 1)) as t: list(t.map(make, job["photos"]))
+    return "plain"
+
+
+def look(cm, photos, folder, s):
+    """Finds the details in every photo. PNG copies carry no lens or position, so those are given separately."""
+    if folder == "images": cm.extract_features("db.db", folder, image_names=[p["name"] for p in photos], camera_model="RADIAL", sift_options=s, device=cm.Device.cpu); return
+    groups = {}
+    for p in photos: groups.setdefault(p["lens"], []).append(p["name"])
+    for (make, kind, f35, w, h), names in groups.items():
+        # Photos from one lens share it, as COLMAP does itself when it can read the details.
+        o = cm.ImageReaderOptions(); known = kind != "None" and f35 > 0
+        if known: o.camera_params = f"{f35 / 35 * max(w, h)},{w / 2},{h / 2},0,0"
+        cm.extract_features("db.db", folder, image_names=names, camera_mode=cm.CameraMode.SINGLE if known else cm.CameraMode.PER_IMAGE, camera_model="RADIAL", reader_options=o, sift_options=s, device=cm.Device.cpu)
+    db = cm.Database("db.db")
+    try:
+        ids = {i.name: i.image_id for i in db.read_all_images()}
+        for p in photos:
+            if p.get("lat") is not None and p["name"] in ids and not db.exists_pose_prior(ids[p["name"]]): db.write_pose_prior(ids[p["name"]], cm.PosePrior(np.array([p["lat"], p["lon"], p.get("alt") or 0.0]), cm.PosePriorCoordinateSystem.WGS84))
+    finally: db.close()
+
+
+def find_cameras(job, folder):
     # A closed app starts again here, so finished steps are not repeated.
     if os.path.exists("cameras.done"):
         os.makedirs("out/opensfm", exist_ok=True); shutil.copy("recon.json", "out/opensfm/reconstruction.json"); say(.6, "carrying on")
@@ -110,7 +150,7 @@ def find_cameras(job):
     photos = job["photos"]; names = [p["name"] for p in photos]; q = job["quality"]; n = len(names); cpu = max(1, (os.cpu_count() or 2) - 1)
     size, feats = {"low": (1600, 6000), "medium": (2400, 8000), "high": (3200, 10000)}[q]
     s = cm.SiftExtractionOptions(); s.max_image_size = size; s.max_num_features = feats; s.num_threads = min(cpu, 4 if q == "high" else cpu); s.use_gpu = False
-    say(0, "looking at the photos"); cm.extract_features("db.db", "images", image_names=names, camera_model="RADIAL", sift_options=s, device=cm.Device.cpu)
+    say(0, "looking at the photos"); look(cm, photos, folder, s)
     say(.15, "comparing the photos"); m = cm.SiftMatchingOptions(); m.use_gpu = False; m.num_threads = cpu
     placed = [p for p in photos if p.get("lat") is not None]
     if n > 120 and len(placed) > n * .9:
@@ -121,7 +161,7 @@ def find_cameras(job):
     say(.3, "working out where each photo was taken"); os.makedirs("sparse", exist_ok=True); done = [2]
     def one(): done[0] += 1; say(.3 + .3 * min(1, done[0] / n), f"placing photo {min(done[0], n)} of {n}")
     o = cm.IncrementalPipelineOptions(); o.num_threads = cpu; o.ba_use_gpu = False
-    found = cm.incremental_mapping("db.db", "images", "sparse", options=o, next_image_callback=one)
+    found = cm.incremental_mapping("db.db", folder, "sparse", options=o, next_image_callback=one)
     if not found: fail("The photos could not be matched. This usually means too little overlap or blur.")
     r = max(found.values(), key=lambda x: x.num_reg_images()); where = None
     if r.num_reg_images() < 3: fail("Too few photos fit together. They need more overlap.")
@@ -153,11 +193,11 @@ def tool(name, *args):
     if r.returncode: fail(f"Making the 3D points failed ({name}, {r.returncode}). The computer may have run out of memory. Try a lower quality.")
 
 
-def dense(job):
+def dense(job, folder):
     if os.path.exists("dense.done"): return
     import pycolmap as cm
     say(.62, "straightening the photos"); shutil.rmtree("dense", True); o = cm.UndistortCameraOptions(); o.max_image_size = {"low": 1600, "medium": 2400, "high": 4000}[job["detail"]]
-    cm.undistort_images("dense", "model", "images", undistort_options=o)
+    cm.undistort_images("dense", "model", folder, undistort_options=o)
     tool("InterfaceCOLMAP", "-i", "dense", "-o", "scene.mvs", "--image-folder", "images")
     say(.66, "making detailed 3D points"); tool("DensifyPointCloud", "scene.mvs", "-o", "dense.mvs", "--resolution-level", {"low": 1, "medium": 1, "high": 1}[job["detail"]], "--min-resolution", 320, "--crop-to-roi", 0, "--max-threads", max(1, (os.cpu_count() or 2) - 1))
     open("dense.done", "w").close()
@@ -169,6 +209,7 @@ def check():
     for t in ("InterfaceCOLMAP", "DensifyPointCloud", "ReconstructMesh", "TextureMesh"):
         r = subprocess.run([os.path.join(os.environ["SPLATTER_TOOLS"], t + (".exe" if os.name == "nt" else "")), "--help"], capture_output=True, cwd=__import__("tempfile").mkdtemp())
         if r.returncode not in (0, 1): fail(f"{t} does not start here ({r.returncode}): {(r.stderr or r.stdout)[-400:]}")
+    if not opens_jpeg(pycolmap): print("COLMAP cannot open JPEG here, so it gets PNG copies")
     print(f"COLMAP {pycolmap.__version__} and OpenMVS start")
 
 
@@ -177,7 +218,7 @@ if __name__ == "__main__":
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); sys.modules.setdefault("engine", sys.modules["__main__"])
     if "--check" in sys.argv: check(); sys.exit()
     with open("job.json", encoding="utf-8") as f: job = json.load(f)
-    where = find_cameras(job); dense(job); p, c = read_points("dense.ply")
+    folder = pictures(job); where = find_cameras(job, folder); dense(job, folder); p, c = read_points("dense.ply")
     if not len(p): fail("No 3D points could be made from these photos. They need more overlap.")
     os.makedirs("out/odm_filterpoints", exist_ok=True); write_points("out/odm_filterpoints/point_cloud.ply", p, c); print(len(p), "points", flush=True)
     if job["task"] == "model":

@@ -41,7 +41,9 @@ data class Photo(
 @Serializable
 data class Project(val name: String, val created: Long, val area: List<GeoPoint> = emptyList(), val photos: List<Photo> = emptyList(), val job: Job? = null, val built: Boolean = false,
     /** Projects from before there were modes were all made from drone photos. */
-    val mode: Mode = Mode.DJI, val splat: SplatJob? = null)
+    val mode: Mode = Mode.DJI, val splat: SplatJob? = null,
+    /** A splat to make as soon as the map and model are done. */
+    val next: SplatJob? = null)
 
 /** In DJI mode, leaves out the odd picture that is not from the drone, such as a saved map. It would leave marks in the result. */
 fun fromTheDrone(p: List<Photo>, mode: Mode): List<Photo> { val d = p.filter { it.fromDji }; return if (mode == Mode.DJI && d.size >= 3 && d.size >= p.size * 0.8) d else p }
@@ -61,6 +63,13 @@ class Library(val root: File = System.getenv("KITE_HOME")?.let(::File) ?: homeFo
         while (d.exists()) d = File(projects, "$base ${n++}")
         File(d, "photos").mkdirs(); save(d, Project(d.name, System.currentTimeMillis(), mode = mode)); return d
     }
+    /** Gives a new project's folder the name it has just been given. Returns the old folder if it could not be moved. */
+    fun settle(dir: File): File { val name = load(dir)?.name ?: return dir; if (name == dir.name) return dir; var d = File(projects, name); var n = 2; while (d.exists()) d = File(projects, "$name ${n++}")
+        return try { Files.move(dir.toPath(), d.toPath()); d } catch (e: java.io.IOException) { dir } }
+    /** Only the name shown. The folder keeps its name, so nothing that points to it breaks. */
+    fun rename(dir: File, name: String) { val n = clean(name); if (n.isNotBlank()) load(dir)?.let { save(dir, it.copy(name = n)) } }
+    /** Goes to the recycle bin where there is one. Returns false if it could not be moved. */
+    fun delete(dir: File): Boolean { require(dir.parentFile == projects); return try { java.awt.Desktop.getDesktop().moveToTrash(dir) } catch (e: Exception) { false } }
     fun missionFiles(): List<Pair<File, Mission>> = (missions.listFiles { f -> f.name.endsWith(".json") } ?: emptyArray()).sortedByDescending { it.lastModified() }
         .mapNotNull { f -> try { f to Mission.fromJson(f.readText()) } catch (e: Exception) { null } }
     fun save(m: Mission) = write(File(missions, clean(m.id) + ".json"), m.toJson())
@@ -186,3 +195,11 @@ fun matchMission(photos: List<Photo>, missions: List<Mission>): Mission? = missi
     val pts = photos.mapNotNull { it.point }.map(f::toLocal)
     m to if (pts.isEmpty()) 0.0 else pts.count { p -> p.e > l.minOf { it.e } - pad && p.e < l.maxOf { it.e } + pad && p.n > l.minOf { it.n } - pad && p.n < l.maxOf { it.n } + pad }.toDouble() / pts.size
 }.filter { it.second > 0.8 }.minByOrNull { Areas.squareMetres(it.first.mapping!!.area) }?.first
+
+/** A name for a new project, so nobody has to think of one first. Camera folders such as DCIM or 100MEDIA say nothing useful. */
+fun suggestName(from: List<File>, photos: List<Photo>, mode: Mode): String {
+    val f = from.singleOrNull()?.takeIf { it.isDirectory }?.name?.trim().orEmpty()
+    if (f.any(Char::isLetter) && Library.clean(f).isNotBlank() && !f.matches(Regex("(?i)dcim|\\d{3}[a-z_]{2,8}\\d*|photos?|pictures|images|downloads|desktop"))) return Library.clean(f)
+    val day = photos.mapNotNull { it.time }.minOrNull() ?: System.currentTimeMillis()
+    return (if (mode == Mode.DJI) "Flight " else "Photos ") + java.text.SimpleDateFormat("MMM d yyyy").format(java.util.Date(day))
+}

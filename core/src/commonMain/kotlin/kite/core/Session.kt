@@ -94,6 +94,12 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
     val countdown: Int get() = if (shootAt == 0L) 0 else ((shootAt - now + 999) / 1000).toInt().coerceAtLeast(0)
     val missionPaused: Boolean get() = engine?.state == EngineState.PAUSED
     val track: List<LogSample> get() = samples
+    private var seen: MissionEngine? = null
+    /** What to do with the photos, once a mapping flight has finished and landed. */
+    val nextStep: String? get() { val e = engine ?: return null; if (e.state != EngineState.FINISHED || e.mission.mapping == null || telemetry.motorsOn || seen === e) return null
+        val n = e.photos - photoFailures; val part = Regex("\\((\\d+) of (\\d+)\\)$").find(e.mission.name)?.groupValues; val more = part != null && part[1] != part[2]
+        return "${e.mission.name} is done" + (if (n > 0) ", with $n photos on the drone's memory card." else ".") + if (more) " Change the battery, then open this plan again and choose the next flight." else " Put the card in your computer and open Splatter. It finds the photos and makes the map, 3D model and splat." }
+    fun nextStepSeen() { seen = engine }
 
     fun say(text: String) { message = text; messageAt = now; if (samples.isNotEmpty()) events += text }
     private fun report(what: String) = Done { e -> if (e != null) say("$what failed: $e") }

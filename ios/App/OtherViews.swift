@@ -11,7 +11,7 @@ struct FlightsView: View {
             List {
                 if model.logs.isEmpty { Text("Each flight is saved here after landing. Nothing is uploaded.").foregroundStyle(.secondary) }
                 if !model.logs.isEmpty { Text(model.totals).foregroundStyle(.secondary) }
-                ForEach(model.logs, id: \.self) { u in NavigationLink(Self.date(u), value: u).swipeActions { Button("Delete") { remove = u }.tint(.red) } }
+                ForEach(model.logs, id: \.self) { u in NavigationLink(value: u) { VStack(alignment: .leading) { Text(Self.date(u)); if let a = model.about[u.lastPathComponent] { Text(a).font(.footnote).foregroundStyle(.secondary) } } }.swipeActions { Button("Delete") { remove = u }.tint(.red) } }
             }.navigationTitle(back == nil ? "Flights" : "Flight records").toolbar { if let back { ToolbarItem(placement: .cancellationAction) { Button("Back", action: back) } } }.navigationDestination(for: URL.self) { FlightView(url: $0) }
         }.onAppear { model.addUp() }.alert("Delete this flight?", isPresented: Binding(get: { remove != nil }, set: { if !$0 { remove = nil } })) { Button("Delete", role: .destructive) { if let r = remove { model.delete(log: r) } }; Button("Cancel", role: .cancel) {} } message: { Text("This cannot be undone.") }
     }

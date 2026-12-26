@@ -1,9 +1,11 @@
 package kite.desktop
 
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.draganddrop.dragData
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.*
@@ -32,6 +34,21 @@ object App {
     /** Another computer's NodeODM, or blank to use the engine inside this app. */
     var address: String get() = addressNow; set(v) { addressNow = v; prefs.put("node", v) }
     val builds = mutableStateMapOf<File, Build>()
+    val imports = mutableStateMapOf<File, Import>()
+    /** Projects that finished while something else was on screen. */
+    val fresh = mutableStateMapOf<File, Boolean>()
+
+    /** Starts a project from photos alone. The kind and the name are worked out from the photos. */
+    fun begin(from: List<File>, mode: Mode? = null) { val d = library.create(if (mode == Mode.OTHER) "New splat" else "New project", mode ?: Mode.DJI); changed++; editing = null; screen = "Projects"; open = d; if (from.isNotEmpty()) Import(d, from, mode == null) }
+    /** Leaves the open project. A new one that never got any photos is not worth keeping. */
+    fun close() { val d = open; open = null; val p = d?.let { library.load(it) } ?: return
+        // Only ever removes empty folders, so nothing of anyone's can be lost.
+        if (p.photos.isEmpty() && p.name.startsWith("New ") && imports[d]?.running != true && File(d, "photos").list().isNullOrEmpty() && d.list()?.toSet() == setOf("photos", "project.json")) { File(d, "photos").delete(); File(d, "project.json").delete(); d.delete(); changed++ } }
+    fun rename(dir: File, name: String) { library.rename(dir, name); changed++ }
+    fun delete(dir: File, name: String) { if (open == dir) open = null; thread(isDaemon = true) { message = if (library.delete(dir)) { imports.remove(dir); builds.remove(dir); "$name was moved to the recycle bin." } else "$name could not be moved to the recycle bin. Open its folder to delete it yourself."; changed++ } }
+    /** Photos dropped anywhere on the window go to the open project, or start a new one. */
+    fun drop(files: List<File>) { val o = open.takeIf { screen == "Projects" }
+        if (o == null) begin(files) else if (imports[o]?.running != true && builds[o]?.running != true) Import(o, files, false) else message = "Splatter is busy with this project. Try again when it finishes." }
 
     fun node(j: Job) = Node(j.node)
     /** Reads, changes and saves together so two tasks cannot undo each other's changes. */
@@ -39,7 +56,34 @@ object App {
     fun save(m: Mission) { library.save(m); changed++ }
 
     /** Picks up jobs that were still running when the app was last closed. */
-    fun resume() = library.list().forEach { d -> library.load(d)?.let { p -> if (p.job != null) Build(d).follow(p.job) else if (p.splat != null) Build(d).followSplat() } }
+    fun resume() = library.list().forEach { d -> library.load(d)?.let { p -> if (p.job != null) Build(d).follow(p.job) else if (p.splat != null) Build(d).followSplat() else if (p.next != null) Build(d).carryOn() } }
+}
+
+/** Photos being copied into a project. It keeps going if another screen is opened. */
+class Import(dir: File, from: List<File>, private val decide: Boolean) {
+    var dir = dir; private set
+    var step by mutableStateOf("Looking for photos…"); private set
+    var part by mutableStateOf<Float?>(null); private set
+    var running by mutableStateOf(true); private set
+    var said by mutableStateOf(""); private set
+    init { App.imports[dir] = this; thread(isDaemon = true) { said = try { bring(from) } catch (e: Exception) { "The photos could not be added: ${e.message}" }; running = false } }
+
+    private fun bring(from: List<File>): String {
+        val all = from.flatMap { PhotoImport.findAny(it) }; val into = File(dir, "photos"); val tmp = File(dir, ".convert")
+        if (all.isEmpty()) return "There are no photos there."
+        try {
+            val f = all.mapIndexedNotNull { i, x -> part = i.toFloat() / all.size; step = "Opening ${i + 1} of ${all.size}"; PhotoImport.toJpeg(x, tmp) }
+            val unread = all.size - f.size; val sorry = if (unread > 0) " $unread could not be opened. iPhone HEIC photos may need saving as JPEG first." else ""
+            if (f.isEmpty()) return sorry.trim()
+            val c = PhotoImport.copy(f, into) { part = it.toFloat() / f.size; step = "Copying and checking $it of ${f.size}" }
+            val here = PhotoImport.find(into); val read = PhotoImport.readAll(here, (App.library.load(dir)?.photos ?: emptyList()).associateBy { it.name }) { part = it.toFloat() / here.size; step = "Reading $it of ${here.size}" }
+            App.change(dir) { q -> val mode = if (decide) betterMode(read, q.mode) ?: q.mode else q.mode
+                q.copy(photos = read, mode = mode, name = if (q.photos.isEmpty() && q.name.startsWith("New ")) suggestName(from, read, mode) else q.name, area = q.area.ifEmpty { matchMission(read, App.library.missionFiles().map { it.second })?.mapping?.area ?: emptyList() }) }
+            if (App.library.load(dir)?.name?.startsWith("New ") == false && dir.name.startsWith("New ")) { tmp.deleteRecursively(); val to = App.library.settle(dir); if (to != dir) { val old = dir; dir = to
+                androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot { App.imports[to] = this; App.imports.remove(old); if (App.open == old) App.open = to; App.changed++ } } }
+            return "${c.added} photos added." + (if (c.already > 0) " ${c.already} were already here." else "") + (if (c.failed.isNotEmpty()) " ${c.failed.size} could not be copied: ${c.failed.first()}" else " Your originals were not changed.") + sorry
+        } finally { tmp.deleteRecursively() }
+    }
 }
 
 /** One model being built. */
@@ -47,15 +91,27 @@ class Build(val dir: File) {
     var step by mutableStateOf("Getting ready…"); var part by mutableStateOf<Float?>(null); var error by mutableStateOf<String?>(null)
     var log by mutableStateOf(listOf<String>()); var running by mutableStateOf(true)
     var splat by mutableStateOf(false); private set
+    /** Makes the map and model first, then the splat. */
+    var both by mutableStateOf(false); private set
     /** The graphics card will take many hours. */
     var slow by mutableStateOf(false); private set
     @Volatile private var stop = false
     init { App.builds[dir] = this }
 
     private fun work(f: () -> Unit) = thread(isDaemon = true) {
-        try { f() } catch (e: Exception) { error = if (stop) null else e.message ?: "Something went wrong." }
+        try { f(); thenSplat() } catch (e: Exception) { error = if (stop) null else e.message ?: "Something went wrong." }
+        if (stop || error != null) App.change(dir) { it.copy(next = null) }
         running = false; if (error == null) App.builds.remove(dir)
+        val name = App.library.load(dir)?.name ?: dir.name
+        if (!stop) { App.fresh[dir] = true; tell(if (error == null) "$name is ready" else "$name needs attention", if (error == null) "Open Splatter to see it." else error!!) }
     }
+    /** Picks up between the model and the splat, if Splatter was closed just then. */
+    fun carryOn() = work { }
+    private fun thenSplat() { val n = App.library.load(dir)?.next ?: return; if (stop) return; both = true; App.change(dir) { it.copy(next = null, splat = n) }; splatNow() }
+
+    /** Makes the map and model, then the splat. */
+    fun startBoth(q: Quality, sq: SplatQuality, photos: List<File>) { both = true; App.change(dir) { it.copy(next = SplatJob(sq, photos.map { f -> f.name })) }; start(q, photos) }
+
     fun start(q: Quality, photos: List<File>) = work {
         if (App.address.isBlank()) { val names = photos.map { it.name }; App.change(dir) { it.copy(job = Job(Here.NODE, "", q, names)) }; here(q, names); return@work }
         val at = App.address
@@ -74,9 +130,14 @@ class Build(val dir: File) {
         val (find, detail) = when (q) { Quality.PREVIEW -> "low" to "low"; Quality.TERRAIN -> "medium" to "medium"; Quality.HIGH -> "high" to "high" }
         try {
             val out = engine(work, names, true, find, detail) { f, t -> part = f; step = "Building: $t" }
-            step = "Saving the results…"; part = null; Results.keep(out, File(dir, "results")); App.change(dir) { it.copy(built = true) }; Here.wipe(work)
+            step = "Saving the results…"; part = null; App.library.load(dir)?.next?.let { if (it.photos.sorted() == names.sorted()) handOver(out, it) }; Results.keep(out, File(dir, "results")); App.change(dir) { it.copy(built = true) }; Here.wipe(work)
         } finally { App.change(dir) { it.copy(job = null) }; if (stop) Here.wipe(work) }
     }
+    /** The model has already found where each photo was taken, at the same level of detail, so the splat starts from that. */
+    private fun handOver(out: File, n: SplatJob) { val w = File(dir, "splat-work").apply { mkdirs() }; val key = File(w, "cameras.txt"); key.delete()
+        File(out, CAMERAS).copyTo(File(w, "cameras.json"), true); val c = File(w, "cloud.ply"); c.delete(); File(out, CLOUD).takeIf { it.exists() }?.copyTo(c); key.writeText(sameKey(n)) }
+    /** Changes when the camera positions would. */
+    private fun sameKey(s: SplatJob) = s.photos.sorted().joinToString("\n") + (if (s.quality == SplatQuality.PREVIEW) "\nquick" else "\nfull")
     private fun engine(work: File, names: List<String>, model: Boolean, find: String, detail: String, say: (Float, String) -> Unit): File {
         val p = App.library.load(dir) ?: throw EngineError("The project could not be read."); val use = p.photos.filter { it.name in names }.ifEmpty { names.map { Photo(it) } }; val t0 = System.nanoTime()
         return Here.run(work, use, File(dir, "photos"), p.mode, model, find, detail, { stop }) { f, t, l -> log = l; val min = ((System.nanoTime() - t0) / 60e9).toInt(); say(f, t + if (min > 0) " ($min min so far)" else "") }
@@ -106,9 +167,8 @@ class Build(val dir: File) {
     /** Makes a Gaussian splat. Works for DJI photos and any others. */
     fun startSplat(q: SplatQuality, photos: List<String>) { App.change(dir) { it.copy(splat = SplatJob(q, photos)) }; followSplat() }
 
-    fun followSplat() { splat = true; work {
-        try { makeSplat() } finally { if (stop || error != null || failed) App.change(dir) { it.copy(splat = null) } }
-    } }
+    fun followSplat() { splat = true; work { splatNow() } }
+    private fun splatNow() { splat = true; try { makeSplat() } finally { if (stop || failed) App.change(dir) { it.copy(splat = null) } } }
     @Volatile private var failed = false
 
     private fun makeSplat() { failed = true
@@ -116,7 +176,7 @@ class Build(val dir: File) {
         val work = File(dir, "splat-work").apply { mkdirs() }; val found = File(work, "cameras.json"); val cloud = File(work, "cloud.ply"); val key = File(work, "cameras.txt")
         Brush.ready { step = it }
         // Positions stay right for the same photos, so trying another quality skips the first step.
-        val same = s.photos.sorted().joinToString("\n") + (if (q == SplatQuality.PREVIEW) "\nquick" else "\nfull")
+        val same = sameKey(s)
         if (!(found.exists() && key.exists() && key.readText() == same)) {
             var j = s.job
             val here = App.address
@@ -172,6 +232,16 @@ object Fmt {
     fun speed(v: Double) = if (App.metric) "%.1f m/s".format(v) else "%.0f mph".format(v * 2.23694)
 }
 
+/** A note from the computer itself, for when Splatter is behind other windows. */
+fun tell(title: String, text: String) { try {
+    if ("linux" in System.getProperty("os.name").lowercase()) ProcessBuilder("notify-send", "-a", "Splatter", title, text).start()
+    else if (java.awt.SystemTray.isSupported()) java.awt.EventQueue.invokeLater { try {
+        val i = java.awt.TrayIcon(App::class.java.getResourceAsStream("/splatter.png")!!.use { javax.imageio.ImageIO.read(it) }, "Splatter").apply { isImageAutoSize = true }
+        java.awt.SystemTray.getSystemTray().add(i); i.displayMessage(title, text, java.awt.TrayIcon.MessageType.NONE)
+        thread(isDaemon = true) { Thread.sleep(15_000); java.awt.EventQueue.invokeLater { java.awt.SystemTray.getSystemTray().remove(i) } }
+    } catch (e: Exception) { } }
+} catch (e: Exception) { } }
+
 object Pick {
     fun folder(title: String): File? {
         if ("mac" in System.getProperty("os.name").lowercase()) {
@@ -192,14 +262,23 @@ object Pick {
     }
 }
 
+/** Lets photos be dropped anywhere on the window. */
+@OptIn(ExperimentalComposeUiApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun Modifier.takesFiles(): Modifier {
+    val target = remember { object : androidx.compose.ui.draganddrop.DragAndDropTarget { override fun onDrop(event: androidx.compose.ui.draganddrop.DragAndDropEvent): Boolean {
+        val f = (event.dragData() as? androidx.compose.ui.draganddrop.DragData.FilesList)?.readFiles()?.mapNotNull { try { File(java.net.URI(it)) } catch (e: Exception) { null } }.orEmpty(); if (f.isNotEmpty()) App.drop(f); return f.isNotEmpty() } } }
+    return dragAndDropTarget({ it.dragData() is androidx.compose.ui.draganddrop.DragData.FilesList }, target)
+}
+
 private val colors = darkColorScheme(primary = Color(0xFF5BC8FF), onPrimary = Color(0xFF00344D), secondary = Color(0xFFFFC857), background = Color(0xFF0F1720), surface = Color(0xFF17212B), surfaceVariant = Color(0xFF233341), secondaryContainer = Color(0xFF24506B), onSecondaryContainer = Color.White, error = Color(0xFFFF8A80),
     surfaceContainer = Color(0xFF1D2933), surfaceContainerHigh = Color(0xFF1D2933), surfaceContainerHighest = Color(0xFF233341), surfaceContainerLow = Color(0xFF17212B))
 
 @Composable
-fun Root() = MaterialTheme(colors) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { Row {
+fun Root() = MaterialTheme(colors) { Surface(Modifier.fillMaxSize().takesFiles(), color = MaterialTheme.colorScheme.background) { Row {
     NavigationRail(Modifier.width(112.dp), containerColor = MaterialTheme.colorScheme.surface) {
         Text("Splatter", Modifier.padding(vertical = 20.dp), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.secondary)
-        for (s in listOf("Projects", "Plan", "Settings")) NavigationRailItem(App.screen == s, { App.screen = s; App.open = null; App.editing = null }, { Text(when (s) { "Projects" -> "▦"; "Plan" -> "✎"; else -> "⚙" }, fontSize = 22.sp) }, label = { Text(s) })
+        for (s in listOf("Projects", "Plan", "Settings")) NavigationRailItem(App.screen == s, { App.close(); App.screen = s; App.editing = null }, { Text(when (s) { "Projects" -> "▦"; "Plan" -> "✎"; else -> "⚙" }, fontSize = 22.sp) }, label = { Text(s) })
     }
     Box(Modifier.fillMaxSize()) {
         val o = App.open; val e = App.editing

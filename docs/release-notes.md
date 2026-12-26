@@ -14,6 +14,13 @@
 
 If you installed Docker only for Splatter, you can remove it. A faster computer running NodeODM can still help, from Settings.
 
+**Both apps now show you what to do next.**
+
+- Splatter: drop photos anywhere in the window. It works out what kind they are and names the project. One button then makes the map, 3D model and splat, and the results open when they are ready
+- Splatter: rename or delete a project from **More**
+- Kite: mapping starts with the plan, checks ground heights by itself, and tells you what to do with the photos after you land
+- Expert settings are still there, under **Advanced settings**
+
 **New to Splatter?** It was called Kite in the first beta. It turns photos from a DJI drone, a phone or any camera into maps, measurable 3D models and Gaussian splats. Your projects stay where they are when you update.
 
 > **Kite has only flown a simulated drone.** The Android download is the demo, which cannot connect to a real one.
