@@ -1,3 +1,9 @@
+**Kite now has Normal flying, made to replace DJI Fly.** Choose it when Kite opens. It has a full-screen camera view, photo and video modes, manual exposure, zoom, QuickShots, panoramas, the drone's album, the drone's settings, and find my drone. Mapping and waypoints are where they were, under **Mapping and missions**.
+
+- Fn, a stick or STOP ends a QuickShot or panorama at once, as it does for missions
+- Panorama photos are not joined together yet, and there is no airspace map yet
+- Firmware updates and activating a new drone still need DJI Fly, because DJI does not let other apps do them
+
 **Splatter now does everything by itself.** Maps, 3D models and splats need nothing else installed: no Docker, no extra downloads and no account. Building works without the internet, and your photos stay on your computer.
 
 - On a ten-year-old PC with built-in graphics, 18 drone photos became a Terrain map and 3D model in about 8 minutes, and a Quick look splat in 10

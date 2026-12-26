@@ -1,6 +1,7 @@
 # User guide
 
 - [From flight to 3D model](#from-flight-to-3d-model)
+- [Normal flying](#normal-flying)
 - [Map an area](#map-an-area)
 - [Fly a waypoint route](#fly-a-waypoint-route)
 - [During a flight](#during-a-flight)
@@ -24,11 +25,52 @@ New here? Try everything with the simulated drone in Kite Demo first. Before fly
 4. Fix any gaps with another short flight.
 5. Build the model.
 
+## Normal flying
+
+Kite opens with two choices. **Normal flying** is for flying and filming by hand, as you would with DJI Fly. **Mapping and missions** has the maps and routes described below.
+
+**On the screen**
+
+| To do this | Do this |
+|---|---|
+| Set brightness for one spot | Tap the picture |
+| Tilt the camera | Drag up or down on the picture |
+| Swap the picture and the map | Tap the small map |
+| Change what the shutter does | Tap the mode name above the shutter |
+| Set ISO, shutter speed and white balance | Tap **AUTO** to change it to **PRO** |
+| Open every other setting | Tap the three dots |
+
+**Camera modes:** single photo, bracketed photos, timed photos, video, QuickShots and panoramas. Single and bracketed photos can use a 3, 5 or 10 second timer.
+
+**QuickShots and panoramas** are flown by Kite, so the stop rules for missions apply: press Fn, move a stick or tap **STOP**. For a QuickShot, tilt the camera down until your subject is in the middle of the picture. Kite uses that spot on the ground, and does not follow a subject that moves. It tells you how much space the shot needs. The drone cannot see obstacles.
+
+Panorama photos are saved separately. Join them on a computer.
+
+**Settings**
+
+| Page | What is there |
+|---|---|
+| Safety | Height, distance and return limits, beginner mode, low battery warning, lights, compass and motion sensor calibration |
+| Control | Fn button, stick mode, camera tilt speed and range, camera calibration, pairing the controller |
+| Camera | Video size, photo format and shape, subtitles, anti-flicker, grid, formatting the card |
+| Signal | Radio band and channel. Live streaming on Android |
+| About | Firmware version, serial numbers, and battery charge, voltage and temperature |
+
+Kite only shows the settings your drone reports. You can raise the height limit above 400 ft (120 m) for normal flying where the law allows it. Missions always stay below that.
+
+**Album:** land first, then open it to see the photos and videos on the drone. Save them to the phone or delete them. To play a video, save it first.
+
+**Find my drone:** shows where Kite last had contact, even after you close the app. If the drone is still connected, you can turn on its lights.
+
+**Live streaming (Android):** in **Signal**, enter the address and stream key from your streaming service. Kite does not save the key.
+
+Use DJI Fly for firmware updates and to activate a new drone. DJI does not let other apps do either.
+
 ## Map an area
 
 <img src="images/android-map-area.jpg" width="260" align="right" alt="A square area with its flight path">
 
-1. Open **Plan** and choose **Map an area**.
+1. Open **Mapping and missions**, then **Plan**, and choose **Map an area**.
 2. Drag across the map to draw a square. Drag a corner to adjust it. For other shapes choose **Trace a shape** and tap each corner.
 3. Choose a goal:
 
@@ -53,7 +95,7 @@ New here? Try everything with the simulated drone in Kite Demo first. Before fly
 
 <img src="images/android-waypoints.jpg" width="260" align="right" alt="A route with numbered points">
 
-1. Open **Plan** and choose **Waypoint route**.
+1. Open **Mapping and missions**, then **Plan**, and choose **Waypoint route**.
 2. Tap the map to place points in order.
 3. Tap a point to set its height, speed, camera tilt, direction and actions, such as taking a photo.
 4. **Undo** takes back your last change.
