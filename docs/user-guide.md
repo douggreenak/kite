@@ -126,7 +126,7 @@ Trimming keeps full quality and never changes the original. On Android a clip ca
 
 **Hills:** turn on **Follow the ground up and down hills** to keep the same height above the slope. Take off from where you will really stand, because heights are measured from there. Kite downloads ground heights by itself when you draw an area or a route, so plan where you have internet. They cover the United States only, and do not include trees or buildings.
 
-**Why a map is quicker:** a map flight goes higher and faster with fewer lines, and Kite picks the direction and starting corner that take the least time. A 12.85 acre example takes about 7 minutes and 90 photos as a map, and 26 minutes and 471 photos as a 3D model. Kite shows both times for your area. A map flight does not photograph walls well, so choose a 3D model if you may want one later.
+**Why a map is quicker:** a map flight goes higher and faster with fewer lines, and Kite picks the direction and starting corner that take the least time. A 12.85 acre example takes about 7 minutes and 90 photos as a map, and 26 minutes and 471 photos as a 3D model. Kite shows both times for your area. A map flight does not photograph walls well, so choose a 3D model if you may want one later. Heights from a map flight can bow up or down by a little across a large area, so use a 3D model flight where exact heights matter.
 
 **Overlap** is under **Advanced settings**. The usual settings suit most places: 75% front and 65% side for a map, 80% and 70% for a 3D model. Raise both for forest, snow or other ground that looks alike.
 
@@ -223,6 +223,10 @@ In **2. Build**, choose what to make. **Map** makes only the aerial map and heig
 | High detail | Final results. Much slower and needs far more memory |
 
 In our test, a quick preview of 19 photos took four to six minutes. Hundreds of photos can take hours.
+
+A map alone of 18 photos, at Standard detail, took about four minutes on the same computer.
+
+![A finished map with buttons to open it and save copies](images/desktop-map.jpg)
 
 You can use the computer for other things. Splatter tells you when it is ready and opens the results. Keep it open until then. If you close it, it carries on from the last finished step when you reopen it.
 
