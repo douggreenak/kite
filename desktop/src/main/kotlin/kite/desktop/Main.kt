@@ -74,8 +74,8 @@ class Build(val dir: File) {
         val (find, detail) = when (q) { Quality.PREVIEW -> "low" to "low"; Quality.TERRAIN -> "medium" to "medium"; Quality.HIGH -> "high" to "high" }
         try {
             val out = engine(work, names, true, find, detail) { f, t -> part = f; step = "Building: $t" }
-            step = "Saving the results…"; part = null; Results.keep(out, File(dir, "results")); App.change(dir) { it.copy(built = true) }; work.deleteRecursively()
-        } finally { App.change(dir) { it.copy(job = null) }; if (stop) work.deleteRecursively() }
+            step = "Saving the results…"; part = null; Results.keep(out, File(dir, "results")); App.change(dir) { it.copy(built = true) }; Here.wipe(work)
+        } finally { App.change(dir) { it.copy(job = null) }; if (stop) Here.wipe(work) }
     }
     private fun engine(work: File, names: List<String>, model: Boolean, find: String, detail: String, say: (Float, String) -> Unit): File {
         val p = App.library.load(dir) ?: throw EngineError("The project could not be read."); val use = p.photos.filter { it.name in names }.ifEmpty { names.map { Photo(it) } }; val t0 = System.nanoTime()
@@ -122,7 +122,7 @@ class Build(val dir: File) {
             val here = App.address
             if (j == null && here.isBlank()) { key.delete(); val area = File(work, "engine")
                 val out = engine(area, s.photos, false, if (q == SplatQuality.PREVIEW) "low" else "medium", if (q == SplatQuality.PREVIEW) "low" else "medium") { f, t -> part = f; step = "Step 1 of 3: $t" }
-                keepCameras(out, found, cloud); area.deleteRecursively(); key.writeText(same)
+                keepCameras(out, found, cloud); Here.wipe(area); key.writeText(same)
             } else { if (j == null) {
                 step = "Sending photos…"; part = 0f
                 val id = Node(here).startCameras(dir.name, s.photos.map { File(dir, "photos/$it") }, q, { part = it.toFloat() / s.photos.size; step = "Sending photos: $it of ${s.photos.size}" }) { stop }
