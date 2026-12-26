@@ -105,6 +105,8 @@ Land first, then open **Album** to see what is on the drone. You can play a vide
 - **Trim or join videos on Android:** open a video under **On this phone** and drag the ends of the bar. **Add another video** puts one after it
 - **Trim or join videos on iPhone:** choose **Edit videos** in the album, then pick videos from Photos
 
+<img src="images/android-album.jpg" width="520" alt="The album offering to join a panorama, and a video being trimmed">
+
 Trimming keeps full quality and never changes the original. On Android a clip can start up to a second or so early. Videos can be joined only if they were filmed at the same size.
 
 ## Make a map or a 3D model
