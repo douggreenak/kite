@@ -80,7 +80,11 @@ object Model : SessionStore {
 
     /** All flights together. Worked out in the background, because each one has to be read. */
     var totals by mutableStateOf(""); private set
-    private fun addUp() { val l = logs.toList(); thread { val f = l.mapNotNull { try { FlightLog.fromJson(it.readText()) } catch (e: Exception) { null } }.filter { !it.simulated || simulated }
+    /** A line about each flight, by file name. */
+    val about = mutableStateMapOf<String, String>()
+    private fun addUp() { val l = logs.toList(); thread { val all = l.mapNotNull { x -> try { FlightLog.fromJson(x.readText())?.let { x.name to it } } catch (e: Exception) { null } }
+        main.post { all.forEach { (n, g) -> about[n] = "${Fmt.time(g.seconds.toDouble())} minutes, ${Fmt.far(g.metres)}, ${g.photos.size} photos" + if (g.simulated) ", simulator" else "" } }
+        val f = all.map { it.second }.filter { !it.simulated || simulated }
         val sec = f.sumOf { it.seconds }; val m = f.sumOf { it.metres }; main.post { totals = "${f.size} flights, ${sec / 3600} h ${sec / 60 % 60} min, ${Fmt.far(m)}" } } }
 
     var fnAction by mutableStateOf(FnAction.CAMERA_TILT); private set

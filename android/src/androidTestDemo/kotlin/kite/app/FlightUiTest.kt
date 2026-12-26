@@ -37,14 +37,14 @@ class FlightUiTest {
         // Do not press Home first: Android can handle it after the launch and cover the app.
         val c = inst.targetContext
         c.startActivity(c.packageManager.getLaunchIntentForPackage(c.packageName)!!.addFlags(0x10008000)); find("Normal flying")
-        if (mapping) { tap("Mapping and missions"); find("SIMULATOR") }
+        if (mapping) { tap("Mapping and missions"); find("Map an area") }
     }
     @get:Rule val name = TestName()
     private val mapping get() = !name.methodName.startsWith("a1_")
     private fun scrollTo(t: String) { for (i in 0..16) { if (d.findObject(By.text(t)) != null) return; val w = d.displayWidth; val h = d.displayHeight; d.swipe(w / 2, h * 78 / 100, w / 2, h * 55 / 100, 40); Thread.sleep(300) }; find(t, 2) }
 
     @Test fun a_manualFlight() {
-        shot("1-fly"); tap("Take off"); shot("2-takeoff-question"); d.findObjects(By.text("Take off")).last().click()
+        tap("Fly"); find("SIMULATOR"); shot("1-fly"); tap("Take off"); shot("2-takeoff-question"); d.findObjects(By.text("Take off")).last().click()
         find("STOP", 15); d.wait(Until.findObject(By.text("Normal")), 10_000); shot("3-hovering")
         tap("Land"); d.findObjects(By.text("Land")).last().click(); find("Take off", 20)
         tap("Flights"); Thread.sleep(4500); shot("4-flights")

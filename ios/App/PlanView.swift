@@ -25,7 +25,11 @@ struct PlanView: View {
                     if let error { Text(error).foregroundStyle(Color.stop) }
                 }
                 Section("Saved") {
-                    if model.missions.isEmpty { Text("Nothing saved yet. Map an area to build a 3D model, or place waypoints for a route.").foregroundStyle(.secondary) }
+                    if model.missions.isEmpty {
+                        Text("Make a map or 3D model").bold()
+                        ForEach(["1.  Choose Map an area and draw a square around it.", "2.  Look over the plan, then tap Fly. The drone takes the photos and comes home.", "3.  Put its memory card in your computer and open Splatter."], id: \.self) { Text($0).foregroundStyle(.secondary) }
+                        Text("Or choose Waypoint route to fly from point to point, for video or inspections.").foregroundStyle(.secondary)
+                    }
                     ForEach(model.missions) { m in
                         HStack {
                             Button { editing = m } label: { VStack(alignment: .leading) { Text(m.name).bold().foregroundStyle(.white); Text((m.kind == .mapping ? m.mapping?.preset.title ?? "Map" : "\(m.waypoints.count) waypoints") + ", " + model.far(m.length)).foregroundStyle(.secondary) } }
@@ -61,6 +65,20 @@ struct Editor: View {
     @State private var tracing = false
     @State private var plan: MappingPlan?
     @State private var note: String?
+    @State private var again = 0
+    @State private var more = false
+    private struct Spots: Equatable { let points: [GeoPoint]; let again: Int }
+    private var spots: [GeoPoint] { m.mapping?.area ?? m.waypoints.map(\.position) }
+
+    /// Fetches ground heights once the drawing has stopped changing, so hills are checked before every flight.
+    private func ground() async {
+        guard spots.count >= (m.mapping != nil ? 3 : 1) else { note = nil; return }
+        try? await Task.sleep(for: .seconds(1.2)); while model.terrainBusy && !Task.isCancelled { try? await Task.sleep(for: .seconds(0.3)) }
+        if Task.isCancelled { return }
+        let need = spots + [model.here].compactMap { $0 }.filter { GeoKt.distance(a: $0, b: spots[0]) < 5000 }
+        if model.terrain?.covers(points: need) == true { note = nil; return }
+        note = "Checking ground heights…"; let e = await model.fetchTerrain(need); if !Task.isCancelled { note = e }
+    }
 
     private func change(_ n: Mission) { undo = (undo + [m]).suffix(40); m = n }
     private func replan() { plan = m.mapping.map { MappingPlanner.shared.plan(id: m.id, name: m.name, s: $0, takeoff: model.here, terrain: model.terrain) } }
@@ -73,6 +91,7 @@ struct Editor: View {
             layout { map; form.frame(width: wide ? 360 : nil, height: wide ? nil : g.size.height * 0.52) }
         }
         .onAppear { drawing = m.mapping?.area.isEmpty == true; replan() }
+        .task(id: Spots(points: spots, again: again)) { await ground() }
         .onChange(of: m) { replan() }.onChange(of: model.terrain) { replan() }
     }
 
@@ -104,6 +123,7 @@ struct Editor: View {
             Form {
                 TextField("Name", text: Binding(get: { m.name }, set: { m = m.renamed(to: String($0.prefix(60))) }))
                 if let s = m.mapping { mapping(s) } else { waypoint }
+                if let note { Text(note).foregroundStyle(Color.sun); if !model.terrainBusy { Button("Try again") { again += 1 } } }
                 Toggle("Return home when finished", isOn: Binding(get: { m.finish == .returnHome }, set: { change(m.finishing(home: $0)) }))
             }
         }.background(Color.night)
@@ -128,17 +148,15 @@ struct Editor: View {
         }
         Section {
             Slide("Height above ground", s.heightAboveGround, 15...120, 1, model.height) { set(s.withHeight(m: $0)) }
+            Toggle("Follow the ground up and down hills", isOn: Binding(get: { s.followTerrain }, set: { set(s.withTerrain(on: $0)) }))
+            Button(more ? "Hide advanced settings" : "Advanced settings") { more.toggle() }
+            if more {
             Slide("Front overlap", s.frontOverlap, 0.6...0.9, 0.01, percent) { set(s.withFront(v: $0)) }
             Slide("Side overlap", s.sideOverlap, 0.5...0.9, 0.01, percent) { set(s.withSide(v: $0)) }
             Slide("Top speed", s.maxSpeed, 2...10, 0.5, model.speed) { set(s.withSpeed(v: $0)) }
             Toggle("Choose the quickest line direction", isOn: Binding(get: { s.lineBearing == nil }, set: { set(s.withBearing(v: $0 ? nil : 0)) }))
             if let b = s.lineBearing { Slide("Line direction", b.doubleValue, 0...179, 1, degrees) { set(s.withBearing(v: KotlinDouble(value: $0))) } }
-            Toggle("Follow the ground up and down hills", isOn: Binding(get: { s.followTerrain }, set: { set(s.withTerrain(on: $0)) }))
-            Button(model.terrainBusy ? "Downloading…" : "Download ground height (USGS)") {
-                let near = model.here.flatMap { h in s.area.first.map { GeoKt.distance(a: h, b: $0) < 5000 } == true ? h : nil }
-                Task { note = await model.fetchTerrain(s.area + (near.map { [$0] } ?? [])) ?? "Ground data is ready." }
-            }.disabled(s.area.count < 3 || model.terrainBusy)
-            if let note { Text(note) }
+            }
         }
     }
     private func percent(_ v: Double) -> String { "\(Int((v * 100).rounded()))%" }

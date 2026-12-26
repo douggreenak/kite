@@ -26,7 +26,7 @@ class ScreensTest {
         shot(out, "3d-other-photos") { App.change(o) { it.copy(photos = op) } }
         draw(out, "3e-other-build", "2. Build") { Root() }; App.open = null; App.open = d; File(d, "results").renameTo(File(d, "r")); sp.renameTo(File(d, "s")); App.change(d) { it.copy(built = false) }
         draw(out, "3f-dji-build", "2. Build", "Gaussian splat") { Root() }; App.change(o) { it.copy(mode = Mode.DJI) }; App.open = o; draw(out, "3g-wrong-mode") { Root() }; App.change(o) { it.copy(mode = Mode.OTHER) }
-        File(d, "s").renameTo(sp); File(d, "r").renameTo(File(d, "results")); App.change(d) { it.copy(built = true) }; App.open = null; draw(out, "1b-projects-both") { Root() }
+        File(d, "s").renameTo(sp); File(d, "r").renameTo(File(d, "results")); App.change(d) { it.copy(built = true) }; App.open = null; draw(out, "1b-projects-both") { Root() }; App.begin(emptyList(), Mode.DJI); draw(out, "1c-new-dji") { Root() }; App.close()
         shot(out, "4-plans") { App.open = null; App.screen = "Plan" }; shot(out, "5-planner") { App.editing = m }; shot(out, "6-settings") { App.screen = "Settings" }
         for (z in listOf(9.0, 10.0, 11.0, 13.0)) draw(out, "7-alaska-zoom-${z.toInt()}") { MapView(MapState(GeoPoint(64.8378, -147.7164), z), Modifier) }
     }

@@ -40,7 +40,7 @@ private fun MissionList(open: (Mission) -> Unit) {
             TextButton({ import.launch("*/*") }) { Text("Import") }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        if (Model.missions.isEmpty()) Text("Nothing saved yet. Map an area to build a 3D model, or place waypoints for a route.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (Model.missions.isEmpty()) { Text("Make a map or 3D model", fontWeight = FontWeight.Bold); listOf("1.  Choose Map an area and draw a square around it.", "2.  Look over the plan, then tap Fly. The drone takes the photos and comes home.", "3.  Put its memory card in your computer and open Splatter.").forEach { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }; Text("Or choose Waypoint route to fly from point to point, for video or inspections.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         Model.missions.forEach { m -> Card(Modifier.fillMaxWidth().clickable { open(m) }) { Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { Text(m.name, fontWeight = FontWeight.Bold)
                 Text((if (m.kind == MissionKind.MAPPING) m.mapping?.preset?.title ?: "Map" else "${m.waypoints.size} waypoints") + ", " + Fmt.far(m.length), color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -66,6 +66,15 @@ private fun Editor(wide: Boolean, start: Mission, close: () -> Unit, fly: (Missi
     val ready = if (mapping != null) plan?.mission?.copy(finish = m.finish) else m.takeIf { it.waypoints.isNotEmpty() }
     LaunchedEffect(Unit) { (start.mapping?.area?.firstOrNull() ?: start.waypoints.firstOrNull()?.position)?.let { kotlinx.coroutines.delay(400); handle.center(it, 16.0) } }
 
+    // Fetches ground heights once the drawing has stopped changing, so hills are checked before every flight.
+    var note by remember { mutableStateOf<String?>(null) }; var again by remember { mutableIntStateOf(0) }; val spots = mapping?.area ?: m.waypoints.map { it.position }
+    LaunchedEffect(spots, again) {
+        if (spots.size < (if (mapping != null) 3 else 1)) { note = null; return@LaunchedEffect }
+        kotlinx.coroutines.delay(1200); while (Model.terrainBusy) kotlinx.coroutines.delay(300)
+        val need = spots + listOfNotNull(home?.takeIf { distance(it, spots[0]) < 5000 }); if (Model.terrain?.covers(need) == true) { note = null; return@LaunchedEffect }
+        note = "Checking ground heights…"; Model.fetchTerrain(need) { note = it }
+    }
+
     val map: @Composable (Modifier) -> Unit = { mod -> Box(mod) {
         MapBox(Modifier.fillMaxSize(), handle, MapContent(ready?.waypoints ?: emptyList(), mapping?.area ?: emptyList(), picked, mapping == null),
             onTap = { p, hit ->
@@ -88,6 +97,7 @@ private fun Editor(wide: Boolean, start: Mission, close: () -> Unit, fly: (Missi
         OutlinedTextField(m.name, { m = m.copy(name = it.take(60)) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Name") })
         if (mapping != null) MappingPanel(m, mapping, plan, drawing, outline, { drawing = it; outline = false }, { outline = it; drawing = false; if (it) change(m.copy(mapping = mapping.copy(area = emptyList()))) }) { change(m.copy(mapping = it)) }
         else WaypointPanel(m, picked, { picked = it }) { change(it) }
+        note?.let { Text(it, color = MaterialTheme.colorScheme.secondary); if (!Model.terrainBusy) TextButton({ again++ }) { Text("Try again") } }
         Row(verticalAlignment = Alignment.CenterVertically) { Switch(m.finish == FinishAction.RETURN_HOME, { change(m.copy(finish = if (it) FinishAction.RETURN_HOME else FinishAction.HOVER)) }); Spacer(Modifier.width(10.dp)); Text("Return home when finished") }
     } } }
     if (wide) Row(Modifier.fillMaxSize()) { map(Modifier.weight(1f).fillMaxHeight()); panel(Modifier.width(360.dp).fillMaxHeight()) }
@@ -104,7 +114,7 @@ fun Slide(label: String, value: Double, range: ClosedFloatingPointRange<Double>,
 
 @Composable
 private fun MappingPanel(m: Mission, s: MappingSettings, plan: MappingPlan?, drawing: Boolean, outline: Boolean, draw: (Boolean) -> Unit, trace: (Boolean) -> Unit, set: (MappingSettings) -> Unit) {
-    var note by remember { mutableStateOf<String?>(null) }
+    var more by remember { mutableStateOf(false) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(drawing, { draw(!drawing) }, { Text(if (drawing) "Done drawing" else "Draw a square") })
         FilterChip(outline, { trace(!outline) }, { Text(if (outline) "Done tracing" else "Trace a shape") })
@@ -117,15 +127,14 @@ private fun MappingPanel(m: Mission, s: MappingSettings, plan: MappingPlan?, dra
         Text("Detail: ${"%.1f".format(plan.detailCm)} cm per pixel")
     } } else plan?.error?.let { Text(it, color = MaterialTheme.colorScheme.secondary) }
     Slide("Height above ground", s.heightAboveGround, 15.0..120.0, 1.0, Fmt::height) { set(s.copy(heightAboveGround = it)) }
+    Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(s.followTerrain, { set(s.copy(followTerrain = it)) }); Text("Follow the ground up and down hills") }
+    TextButton({ more = !more }) { Text(if (more) "Hide advanced settings" else "Advanced settings") }
+    if (!more) return
     Slide("Front overlap", s.frontOverlap, 0.6..0.9, 0.01, { "${(it * 100).roundToInt()}%" }) { set(s.copy(frontOverlap = it)) }
     Slide("Side overlap", s.sideOverlap, 0.5..0.9, 0.01, { "${(it * 100).roundToInt()}%" }) { set(s.copy(sideOverlap = it)) }
     Slide("Top speed", s.maxSpeed, 2.0..10.0, 0.5, Fmt::speed) { set(s.copy(maxSpeed = it)) }
     Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(s.lineBearing == null, { set(s.copy(lineBearing = if (it) null else 0.0)) }); Text("Choose the quickest line direction") }
     s.lineBearing?.let { b -> Slide("Line direction", b, 0.0..179.0, 1.0, { "${it.roundToInt()}°" }) { set(s.copy(lineBearing = it)) } }
-    Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(s.followTerrain, { set(s.copy(followTerrain = it)) }); Text("Follow the ground up and down hills") }
-    val here = Model.session?.telemetry?.let { it.home ?: it.position }
-    OutlinedButton({ Model.fetchTerrain(s.area + listOfNotNull(here?.takeIf { h -> s.area.isNotEmpty() && distance(h, s.area[0]) < 5000 })) { note = it ?: "Ground data is ready." } }, enabled = s.area.size > 2 && !Model.terrainBusy) { Text(if (Model.terrainBusy) "Downloading…" else "Download ground height (USGS)") }
-    note?.let { Text(it) }
 }
 
 @Composable

@@ -133,6 +133,10 @@ struct FlyLive: View {
                         if s.missionPaused { if let r = e.reason { Text(r).foregroundStyle(Color.sun) }; Button { s.resumeMission() } label: { Text("Carry on").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent) }
                     }.foregroundStyle(.white).padding(12).frame(width: 220).background(Color.night.opacity(0.85), in: RoundedRectangle(cornerRadius: 12))
                 }
+                if let n = s.nextStep {
+                    VStack(alignment: .leading, spacing: 8) { Text("Next step").bold().foregroundStyle(Color.sun); Text(n); Button { s.nextStepSeen() } label: { Text("Got it").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent) }
+                        .foregroundStyle(.white).padding(14).frame(maxWidth: 260).background(Color.night.opacity(0.95), in: RoundedRectangle(cornerRadius: 12))
+                }
                 if !t.flying && !t.motorsOn { Button("Take off") { ask = .takeOff }.buttonStyle(.borderedProminent).controlSize(.large) }
                 if t.motorsOn {
                     HStack {

@@ -56,7 +56,8 @@ fun App() {
 /** Waypoints and mapping: planning, watching the mission, records and settings. */
 @Composable
 private fun MappingApp(home: () -> Unit) {
-    var tab by rememberSaveable { mutableIntStateOf(1) }
+    // Mapping starts with a plan, unless the drone is already up.
+    var tab by rememberSaveable { mutableIntStateOf(if (Model.session?.telemetry?.motorsOn == true) 1 else 2) }
     val pick = { i: Int -> if (i == 0) home() else tab = i }
     var launch by remember { mutableStateOf<Mission?>(null) }
     var editing by remember { mutableStateOf<Mission?>(null) }

@@ -114,6 +114,7 @@ private fun FlightControls(s: KiteSession, t: Telemetry, launch: Mission?, ask: 
             Text("${(e.fraction * 100).roundToInt()}% done" + (if (e.photos > 0) ", ${e.photos - s.photoFailures} photos" else "") + (if (s.photoFailures > 0) ", ${s.photoFailures} missed" else ""), color = Color.White)
             if (s.missionPaused) { e.reason?.let { Text(it, color = MaterialTheme.colorScheme.secondary) }; Button({ s.resumeMission() }, Modifier.fillMaxWidth()) { Text("Carry on") } }
         }
+        s.nextStep?.let { n -> Column(Modifier.widthIn(max = 300.dp).background(Color(0xF00F1720), RoundedCornerShape(12.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Text("Next step", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold); Text(n, color = Color.White); Button({ s.nextStepSeen() }, Modifier.fillMaxWidth()) { Text("Got it") } } }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (!t.flying && !t.motorsOn && launch == null) Button({ ask(Ask("Take off?", (s.problemsBeforeTakeoff() + "The drone will rise about 4 feet and hover. Keep people and objects well clear.").joinToString("\n\n"), "Take off") { s.takeOff() }) }) { Text("Take off") }
             if (t.motorsOn) {

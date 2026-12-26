@@ -45,6 +45,14 @@ class FlightTest {
         assertEquals(r.log!!.samples.size, FlightLog.fromJson(r.log!!.toJson())!!.samples.size)
     }
 
+    @Test fun saysWhatToDoWithThePhotos() {
+        val map = MappingPlanner.plan("m", "Map 1", MappingSettings(square(60.0), MappingPreset.QUICK_MAP), O, null).mission!!
+        fun after(m: Mission): Rig { val r = Rig(); r.fly(m); assertNull(r.s.nextStep); assertTrue(r.until(900.0) { r.s.engine!!.state == EngineState.FINISHED && !r.sim.telemetry.motorsOn }); return r }
+        val r = after(map); assertTrue("photos on the drone" in r.s.nextStep!! && "Splatter" in r.s.nextStep!!, r.s.nextStep); r.s.nextStepSeen(); assertNull(r.s.nextStep)
+        val part = after(map.copy(name = "Map 1 (1 of 2)")).s.nextStep!!; assertTrue("Change the battery" in part && "Splatter" !in part, part)
+        assertTrue("Splatter" in after(map.copy(name = "Map 1 (2 of 2)")).s.nextStep!!); assertNull(after(route).s.nextStep)
+    }
+
     @Test fun holdsLineInWind() {
         val r = Rig(); r.sim.windEast = 8.0; r.sim.windNorth = -5.0
         val off = fly(r, route); assertTrue(off < 3.0, "strayed $off m")

@@ -71,10 +71,14 @@ final class Reply: NSObject, Done {
 
     /// All flights together. Worked out in the background, because each one has to be read.
     @Published private(set) var totals = ""
+    /// A line about each flight, by file name.
+    @Published private(set) var about: [String: String] = [:]
     func addUp() {
         let l = logs, sim = simulated
         Task.detached {
-            let f = l.compactMap { (try? String(contentsOf: $0, encoding: .utf8)).flatMap { FlightLog.companion.fromJson(s: $0) } }.filter { !$0.simulated || sim }
+            let all = l.compactMap { u in (try? String(contentsOf: u, encoding: .utf8)).flatMap { FlightLog.companion.fromJson(s: $0) }.map { (u.lastPathComponent, $0) } }
+            let f = all.map(\.1).filter { !$0.simulated || sim }
+            await MainActor.run { for (n, g) in all { self.about[n] = "\(self.time(Double(g.seconds))) minutes, \(self.far(g.metres)), \(g.photos.count) photos" + (g.simulated ? ", simulator" : "") } }
             let sec = f.reduce(0) { $0 + Int($1.seconds) }, m = f.reduce(0) { $0 + $1.metres }, n = f.count
             await MainActor.run { self.totals = "\(n) flights, \(sec / 3600) h \(sec / 60 % 60) min, \(self.far(m))" }
         }

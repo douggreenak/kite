@@ -9,7 +9,7 @@ final class FlightUITests: XCTestCase {
     private func text(_ part: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch }
 
     func test1ManualFlight() {
-        XCTAssert(text("SIMULATOR").waitForExistence(timeout: 10)); shot("1-fly")
+        app.tabBars.buttons["Fly"].tap(); XCTAssert(text("SIMULATOR").waitForExistence(timeout: 10)); shot("1-fly")
         tap("Take off"); tap("Take off now"); XCTAssert(app.buttons["STOP"].waitForExistence(timeout: 15)); XCTAssert(text("Normal").waitForExistence(timeout: 10)); shot("2-hovering")
         tap("Land"); tap("Land now"); XCTAssert(app.buttons["Take off"].waitForExistence(timeout: 20))
         app.tabBars.buttons["Flights"].tap(); sleep(5); shot("3-flights"); app.tabBars.buttons["Settings"].tap(); sleep(1); shot("4-settings")

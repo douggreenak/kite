@@ -31,146 +31,183 @@ import kotlinx.coroutines.*
 private val Mode.color get() = if (this == Mode.DJI) Color(0xFF5BC8FF) else Color(0xFFFFC857)
 @Composable private fun Badge(m: Mode) = Text(m.short, Modifier.background(m.color, RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 4.dp), color = Color(0xFF10202B), fontWeight = FontWeight.Bold, fontSize = 12.sp)
 
+/** One of the two kinds of project. DJI comes first and is larger. */
 @Composable
 private fun Start(m: Mode, title: String, text: String, modifier: Modifier, go: () -> Unit) = Card(go, modifier, border = BorderStroke(if (m == Mode.DJI) 3.dp else 1.dp, m.color)) { Column(Modifier.padding(18.dp), Arrangement.spacedBy(8.dp)) {
     Badge(m); Text(title, style = if (m == Mode.DJI) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge); Quiet(text) } }
 
+/** Watches for a memory card being plugged in. */
+@Composable
+private fun cards(): List<File> { var c by remember { mutableStateOf(emptyList<File>()) }; LaunchedEffect(Unit) { while (true) { c = withContext(Dispatchers.IO) { Pick.cards() }; delay(3000) } }; return c }
+private fun cardName(c: File) = c.parentFile.name.ifBlank { c.parent }
+
+@Composable
+private fun ProjectMenu(dir: File, name: String) {
+    var menu by remember { mutableStateOf(false) }; var rename by remember { mutableStateOf(false) }; var drop by remember { mutableStateOf(false) }; val busy = App.builds[dir]?.running == true || App.imports[dir]?.running == true
+    Box { TextButton({ menu = true }) { Text("More") }; DropdownMenu(menu, { menu = false }) {
+        DropdownMenuItem({ Text("Rename") }, { menu = false; rename = true }); DropdownMenuItem({ Text("Open folder") }, { menu = false; openOutside(dir.path) }); DropdownMenuItem({ Text("Delete") }, { menu = false; drop = true }, enabled = !busy) } }
+    if (rename) { var n by remember { mutableStateOf(name) }; AlertDialog({ rename = false }, { Button({ App.rename(dir, n); rename = false }, enabled = n.isNotBlank()) { Text("Rename") } }, dismissButton = { TextButton({ rename = false }) { Text("Cancel") } }, title = { Text("Rename project") }, text = { OutlinedTextField(n, { n = it.take(60) }, label = { Text("Name") }, singleLine = true) }) }
+    if (drop) AlertDialog({ drop = false }, { Button({ drop = false; App.delete(dir, name) }) { Text("Delete") } }, dismissButton = { TextButton({ drop = false }) { Text("Cancel") } }, title = { Text("Delete $name?") }, text = { Text("Its copied photos and results go to the recycle bin. Your original photos are not touched.") })
+}
+
 @Composable
 fun ProjectList() = Column(Modifier.fillMaxSize().padding(28.dp), Arrangement.spacedBy(14.dp)) {
-    var naming by remember { mutableStateOf<Mode?>(null) }
     val all = remember(App.changed) { App.library.list().mapNotNull { d -> App.library.load(d)?.let { d to it } } }
-    Title("Start a project")
+    Title("What are your photos from?")
+    cards().forEach { c -> Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(MaterialTheme.colorScheme.secondaryContainer)) { Row(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Text("Memory card found: ${cardName(c)}", style = MaterialTheme.typography.titleMedium); Text("Copies its photos into a new project. Nothing on the card is changed.") }; Button({ App.begin(listOf(c)) }) { Text("Import photos") } } } }
     Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(14.dp)) {
-        Start(Mode.DJI, "DJI drone photos", "Map, measurable 3D model and Gaussian splat, from any DJI flight.", Modifier.weight(1.7f).fillMaxHeight()) { naming = Mode.DJI }
-        Start(Mode.OTHER, "Other photos", "A Gaussian splat from a phone or any camera. No map.", Modifier.weight(1f).fillMaxHeight()) { naming = Mode.OTHER }
+        Start(Mode.DJI, "DJI drone", "Makes a map, a 3D model you can measure and a Gaussian splat. Photos from any DJI flight work.", Modifier.weight(1.7f).fillMaxHeight()) { App.begin(emptyList(), Mode.DJI) }
+        Start(Mode.OTHER, "Phone or camera", "Makes a Gaussian splat. No map.", Modifier.weight(1f).fillMaxHeight()) { App.begin(emptyList(), Mode.OTHER) }
     }
+    Quiet("Or drop photos or a folder anywhere in this window. Splatter works out which kind they are.")
     if (all.isNotEmpty()) Text("Your projects", style = MaterialTheme.typography.titleLarge)
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) { items(all) { (d, p) -> Card({ App.open = d }, Modifier.fillMaxWidth()) { Row(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Box(Modifier.width(170.dp)) { Badge(p.mode) }
-        Column(Modifier.weight(1f)) { Text(p.name, style = MaterialTheme.typography.titleMedium); Quiet("${p.photos.size} photos, ${DateFormat.getDateInstance().format(Date(p.created))}") }
-        Text(App.builds[d]?.let { if (it.running) "Building" else "Needs attention" } ?: listOfNotNull(if (p.built) "Model ready" else null, if (SplatResult(File(d, "splat")).exists) "Splat ready" else null).joinToString(", "), color = MaterialTheme.colorScheme.secondary)
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) { items(all, { it.first.path }) { (d, p) -> Card({ App.open = d }, Modifier.fillMaxWidth()) { Row(Modifier.padding(12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        val b = App.builds[d]; val made = listOfNotNull(if (p.built) "map, 3D model" else null, if (SplatResult(File(d, "splat")).exists) "splat" else null)
+        if (p.photos.isNotEmpty()) Thumb(File(d, "photos/${p.photos[p.photos.size / 2].name}"), 160, Modifier.size(84.dp, 63.dp), true) else Box(Modifier.size(84.dp, 63.dp).background(MaterialTheme.colorScheme.surface))
+        Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) { Text(p.name, style = MaterialTheme.typography.titleMedium); Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Badge(p.mode); Quiet("${p.photos.size} photos, ${DateFormat.getDateInstance().format(Date(p.created))}") } }
+        Text(when { App.imports[d]?.running == true -> "Adding photos"; b?.running == true -> "Building" + (b.part?.let { " ${(it * 100).roundToInt()}%" } ?: ""); b != null -> "Needs attention"; made.isNotEmpty() -> (if (App.fresh[d] == true) "New: " else "Ready: ") + made.joinToString(", "); p.photos.isEmpty() -> "Add photos next"; else -> "Ready to build" }, color = MaterialTheme.colorScheme.secondary)
+        ProjectMenu(d, p.name)
     } } } }
-    naming?.let { mode -> var n by remember { mutableStateOf("") }
-        AlertDialog({ naming = null }, { Button({ App.open = App.library.create(n, mode); App.changed++; naming = null }) { Text("Create") } }, dismissButton = { TextButton({ naming = null }) { Text("Cancel") } }, title = { Text(if (mode == Mode.DJI) "New DJI project" else "New project from other photos") }, text = { OutlinedTextField(n, { n = it }, label = { Text("Name") }, singleLine = true) }) }
 }
 
 @Composable
 fun ProjectScreen(dir: File) {
     val p = remember(App.changed) { App.library.load(dir) } ?: run { Text("This project could not be read.", Modifier.padding(28.dp)); return }
-    var tab by remember { mutableIntStateOf(if (p.built || SplatResult(File(dir, "splat")).exists) 2 else 0) }
+    val b = App.builds[dir]; val made = remember(App.changed) { p.built || SplatResult(File(dir, "splat")).exists }
+    var tab by remember { mutableIntStateOf(if (b != null) 1 else if (made) 2 else 0) }
     val r = remember(p.photos, p.area, p.mode) { review(p.photos, p.area, p.mode) }
+    // Goes to the results by itself when a build finishes.
+    var was by remember { mutableStateOf(b?.running == true) }; LaunchedEffect(b?.running) { if (was && b == null && made) tab = 2; was = b?.running == true }
+    LaunchedEffect(b == null) { App.fresh.remove(dir) }
     Column(Modifier.fillMaxSize().padding(28.dp), Arrangement.spacedBy(12.dp)) {
-        val other = if (p.mode == Mode.DJI) Mode.OTHER else Mode.DJI; val busy = App.builds[dir]?.running == true
+        val other = if (p.mode == Mode.DJI) Mode.OTHER else Mode.DJI; val busy = b?.running == true || App.imports[dir]?.running == true
         fun switch() = App.change(dir) { it.copy(mode = other) }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { TextButton({ App.close() }) { Text("‹ All projects") }; Text(p.name, Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis); ProjectMenu(dir, p.name) }
         Row(Modifier.fillMaxWidth().background(p.mode.color.copy(alpha = .14f), RoundedCornerShape(10.dp)).padding(12.dp, 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Badge(p.mode); Text(if (p.mode == Mode.DJI) "Map, 3D model and splat" else "Splat only, no map", Modifier.weight(1f)); TextButton(::switch, enabled = !busy) { Text("Switch to ${other.title}") } }
         betterMode(p.photos, p.mode)?.let { Text(if (it == Mode.OTHER) "Most of these photos are not from a DJI drone. Other photos mode suits them better." else "These are DJI drone photos. Switch to DJI drone to get the map and 3D model too.", color = MaterialTheme.colorScheme.secondary) }
-        Title(p.name, { TextButton({ openOutside(dir.path) }) { Text("Open folder") } }, { TextButton({ App.open = null }) { Text("All projects") } })
-        PrimaryTabRow(tab, containerColor = Color.Transparent) { listOf("1. Photos", "2. Build", "3. Results").forEachIndexed { i, t -> Tab(tab == i, { tab = i }, text = { Text(t) }) } }
-        when (tab) { 0 -> Photos(dir, p, r); 1 -> BuildTab(dir, p, r) { tab = 2 }; else -> ResultsTab(dir, p) }
+        val open = listOf(true, p.photos.size >= 3 || b != null, made)
+        PrimaryTabRow(tab, containerColor = Color.Transparent) { listOf("1. Photos", "2. Build", "3. Results").forEachIndexed { i, t -> Tab(tab == i, { tab = i }, enabled = open[i], text = { Text(t, color = if (open[i]) Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .45f)) }) } }
+        when (tab) { 0 -> Photos(dir, p, r) { tab = 1 }; 1 -> BuildTab(dir, p, r) { tab = 2 }; else -> ResultsTab(dir, p) { tab = 1 } }
     }
 }
 
 @Composable
-private fun Photos(dir: File, p: Project, r: Review) {
-    var busy by remember { mutableStateOf<String?>(null) }; var part by remember { mutableFloatStateOf(0f) }; var done by remember { mutableStateOf<String?>(null) }
-    var cards by remember { mutableStateOf(emptyList<File>()) }; val map = remember { MapState() }; var picked by remember { mutableStateOf<Photo?>(null) }
-    LaunchedEffect(Unit) { while (true) { cards = withContext(Dispatchers.IO) { Pick.cards() }; delay(3000) } }
+private fun Photos(dir: File, p: Project, r: Review, next: () -> Unit) {
+    val i = App.imports[dir]; val busy = i?.running == true || App.builds[dir]?.running == true; val map = remember { MapState() }; var picked by remember { mutableStateOf<Photo?>(null) }; val cards = cards()
     LaunchedEffect(p.photos.size) { val pts = p.photos.mapNotNull { it.point }; delay(150); map.show(pts + p.area) }
-    fun bring(vararg from: File) { if (busy == null) { busy = "Looking for photos…"; part = 0f; thread(isDaemon = true) { try {
-        val all = from.flatMap { PhotoImport.findAny(it) }; val into = File(dir, "photos"); val tmp = File(dir, ".convert")
-        val f = try { all.mapIndexedNotNull { i, x -> part = i.toFloat() / all.size; busy = "Opening ${i + 1} of ${all.size}"; PhotoImport.toJpeg(x, tmp) } } catch (e: Exception) { tmp.deleteRecursively(); throw e }
-        val unread = all.size - f.size; val sorry = if (unread > 0) " $unread could not be opened. iPhone HEIC photos may need saving as JPEG first." else ""
-        if (f.isEmpty()) done = if (all.isEmpty()) "There are no photos there." else sorry.trim() else {
-            val c = PhotoImport.copy(f, into) { part = it.toFloat() / f.size; busy = "Copying and checking $it of ${f.size}" }
-            val here = PhotoImport.find(into); val read = PhotoImport.readAll(here, (App.library.load(dir)?.photos ?: emptyList()).associateBy { it.name }) { part = it.toFloat() / here.size; busy = "Reading $it of ${here.size}" }
-            App.change(dir) { q -> q.copy(photos = read, area = q.area.ifEmpty { matchMission(read, App.library.missionFiles().map { it.second })?.mapping?.area ?: emptyList() }) }
-            done = "${c.added} photos added." + (if (c.already > 0) " ${c.already} were already here." else "") + (if (c.failed.isNotEmpty()) " ${c.failed.size} could not be copied: ${c.failed.first()}" else " Every copy was checked. The originals were not changed.") + sorry
-        }; tmp.deleteRecursively()
-    } catch (e: Exception) { done = "Import stopped: ${e.message}" }; busy = null } } }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (p.mode == Mode.DJI) cards.forEach { c -> Button({ bring(c) }, enabled = busy == null) { Text("Import from ${c.parentFile.name.ifBlank { c.parent }}") } }
-        FilledTonalButton({ Pick.folder("Choose the folder with your photos")?.let { bring(it) } }, enabled = busy == null) { Text("Choose a folder") }
-        FilledTonalButton({ Pick.photos("Choose photos").takeIf { it.isNotEmpty() }?.let { bring(*it.toTypedArray()) } }, enabled = busy == null) { Text("Choose photos") }
-        if (p.mode == Mode.DJI && p.photos.isNotEmpty()) { val ms = remember(App.changed) { App.library.missionFiles().map { it.second }.filter { (it.mapping?.area?.size ?: 0) > 2 } }; var menu by remember { mutableStateOf(false) }
-            if (ms.isNotEmpty()) Box { TextButton({ menu = true }) { Text(if (p.area.isEmpty()) "Compare with a plan" else "Change plan") }; DropdownMenu(menu, { menu = false }) { ms.forEach { m -> DropdownMenuItem({ Text(m.name) }, { menu = false; App.change(dir) { it.copy(area = m.mapping!!.area) } }) } } } }
-    }
-    busy?.let { Text(it); LinearProgressIndicator({ part }, Modifier.fillMaxWidth()) } ?: done?.let { Text(it) }
+    fun bring(vararg from: File) { Import(dir, from.toList(), false) }
+    val folder = { Pick.folder("Choose the folder with your photos")?.let { bring(it) }; Unit }; val some = { Pick.photos("Choose photos").takeIf { it.isNotEmpty() }?.let { bring(*it.toTypedArray()) }; Unit }
+    @Composable fun working() { if (i?.running == true) { Text(i.step, style = MaterialTheme.typography.titleMedium); val f = i.part; if (f == null) LinearProgressIndicator(Modifier.fillMaxWidth()) else LinearProgressIndicator({ f }, Modifier.fillMaxWidth()) } else i?.said?.takeIf { it.isNotBlank() }?.let { Text(it) } }
     if (p.photos.isEmpty()) {
-        Quiet(if (p.mode == Mode.DJI) "Plug in the drone's memory card, or choose photos from any DJI flight. Photos are copied, never moved." else "Choose photos from a phone or any camera. Photos are copied, never moved.")
-        if (p.mode == Mode.OTHER) Quiet("For a good splat, walk slowly around the subject and take 40 or more sharp photos. Each should show at least two thirds of the last one. Go around again higher or lower. Avoid moving things, mirrors and glass.")
+        Column(Modifier.fillMaxWidth().border(2.dp, p.mode.color.copy(alpha = .6f), RoundedCornerShape(14.dp)).padding(36.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
+            Text("Drop photos or a folder here", style = MaterialTheme.typography.headlineSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { cards.forEach { c -> Button({ bring(c) }, enabled = !busy) { Text("Import from ${cardName(c)}") } }; if (cards.isEmpty()) Button(folder, enabled = !busy) { Text("Choose a folder") } else FilledTonalButton(folder, enabled = !busy) { Text("Choose a folder") }; FilledTonalButton(some, enabled = !busy) { Text("Choose photos") } }
+            Quiet(if (p.mode == Mode.DJI && cards.isEmpty()) "Or plug in the drone's memory card and it appears here. Photos are copied, never moved." else "Photos are copied, never moved.")
+        }
+        working()
+        Text("For a good result", style = MaterialTheme.typography.titleMedium)
+        (if (p.mode == Mode.DJI) listOf("Photos from a mapping flight in Kite work best. Each spot should be in several photos.", "Slanted photos show walls and sides. Straight-down photos make better maps.")
+            else listOf("Walk slowly around the subject and take 40 or more sharp photos.", "Each photo should show at least two thirds of the last one. Go around again higher or lower.", "Avoid moving things, mirrors and glass.")).forEach { Quiet("•  $it") }
         return
     }
-    Row(Modifier.fillMaxSize(), Arrangement.spacedBy(14.dp)) {
-        if (p.mode == Mode.DJI) MapView(map, Modifier.weight(1.4f).fillMaxHeight(), p.area, pins = p.photos.mapNotNull { q -> q.point?.let { Pin(it, if (q.name in r.blurry || q.name in r.dark || q.name in r.bright) Color(0xFFD7263D) else Color(0xFF0E5A8A)) } }, coverage = r.coverage)
-        Column(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) {
-            Text("${p.photos.size} photos", style = MaterialTheme.typography.titleLarge)
-            for ((s, t) in listOf(r.blurry to "may be blurry", r.dark to "very dark", r.bright to "very bright", r.unplaced to if (r.unplaced.size == 1) "has no location" else "have no location")) if (s.isNotEmpty()) Text("${s.size} $t", color = MaterialTheme.colorScheme.secondary)
-            if (r.problems == 0) Text("No problems found.")
-            if (p.mode == Mode.DJI) r.coverage?.let { c -> Text("${(c.good * 100).roundToInt()}% of the area is well covered."); Quiet("Green is good, orange is thin, red was missed. Hills make this approximate.")
-                c.gaps()?.let { g -> FilledTonalButton({ App.editing = Mission(id = UUID.randomUUID().toString(), name = "${p.name} gaps", kind = MissionKind.MAPPING, waypoints = emptyList(), mapping = MappingSettings(g)); App.screen = "Plan"; App.open = null }) { Text("Plan a flight to fill the gaps") } } }
-            LazyVerticalGrid(GridCells.Adaptive(110.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { items(p.photos, { it.name }) { q ->
-                val bad = q.name in r.blurry || q.name in r.dark || q.name in r.bright
-                Column(Modifier.clickable { picked = q }) { Thumb(File(dir, "photos/${q.name}"), 220, Modifier.fillMaxWidth().aspectRatio(4 / 3f).then(if (bad) Modifier.border(3.dp, MaterialTheme.colorScheme.secondary) else Modifier)); Text(q.name, fontSize = 11.sp, maxLines = 1) } } }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (p.mode == Mode.DJI) cards.forEach { c -> FilledTonalButton({ bring(c) }, enabled = !busy) { Text("Import from ${cardName(c)}") } }
+        FilledTonalButton(folder, enabled = !busy) { Text("Add a folder") }; FilledTonalButton(some, enabled = !busy) { Text("Add photos") }
+        if (p.mode == Mode.DJI) { val ms = remember(App.changed) { App.library.missionFiles().map { it.second }.filter { (it.mapping?.area?.size ?: 0) > 2 } }; var menu by remember { mutableStateOf(false) }
+            if (ms.isNotEmpty()) Box { TextButton({ menu = true }) { Text(if (p.area.isEmpty()) "Compare with a plan" else "Change plan") }; DropdownMenu(menu, { menu = false }) { ms.forEach { m -> DropdownMenuItem({ Text(m.name) }, { menu = false; App.change(dir) { it.copy(area = m.mapping!!.area) } }) } } } }
+    }
+    working()
+    Column(Modifier.fillMaxSize(), Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(14.dp)) {
+            if (p.mode == Mode.DJI && p.photos.any { it.point != null }) MapView(map, Modifier.weight(1.4f).fillMaxHeight(), p.area, pins = p.photos.mapNotNull { q -> q.point?.let { Pin(it, if (q.name in r.blurry || q.name in r.dark || q.name in r.bright) Color(0xFFD7263D) else Color(0xFF0E5A8A)) } }, coverage = r.coverage)
+            Column(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) {
+                Text("${p.photos.size} photos", style = MaterialTheme.typography.titleLarge)
+                for ((s, t) in listOf(r.blurry to "may be blurry", r.dark to "very dark", r.bright to "very bright", r.unplaced to if (r.unplaced.size == 1) "has no location" else "have no location")) if (s.isNotEmpty()) Text("${s.size} $t", color = MaterialTheme.colorScheme.secondary)
+                if (r.problems == 0) Text("No problems found.")
+                if (p.mode == Mode.DJI) r.coverage?.let { c -> Text("${(c.good * 100).roundToInt()}% of the area is well covered."); Quiet("Green is good, orange is thin, red was missed. Hills make this approximate.")
+                    c.gaps()?.let { g -> FilledTonalButton({ App.editing = Mission(id = UUID.randomUUID().toString(), name = "${p.name} gaps", kind = MissionKind.MAPPING, waypoints = emptyList(), mapping = MappingSettings(g)); App.screen = "Plan"; App.open = null }) { Text("Plan a flight to fill the gaps") } } }
+                LazyVerticalGrid(GridCells.Adaptive(110.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { items(p.photos, { it.name }) { q ->
+                    val bad = q.name in r.blurry || q.name in r.dark || q.name in r.bright
+                    Column(Modifier.clickable { picked = q }) { Thumb(File(dir, "photos/${q.name}"), 220, Modifier.fillMaxWidth().aspectRatio(4 / 3f).then(if (bad) Modifier.border(3.dp, MaterialTheme.colorScheme.secondary) else Modifier)); Text(q.name, fontSize = 11.sp, maxLines = 1) } } }
+            }
         }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp, Alignment.End), Alignment.CenterVertically) {
+            if (p.photos.size < 3) Text("Add at least 3 photos to go on.", color = MaterialTheme.colorScheme.secondary)
+            Button(next, Modifier.height(48.dp), enabled = p.photos.size >= 3 && i?.running != true) { Text("Next: build") } }
     }
     picked?.let { q -> AlertDialog({ picked = null }, { TextButton({ picked = null }) { Text("Close") } }, title = { Text(q.name) }, text = { Column { Thumb(File(dir, "photos/${q.name}"), 1000, Modifier.fillMaxWidth().aspectRatio(4 / 3f)); Text(listOfNotNull(q.camera, q.height?.let { "Height ${Fmt.height(it)}" }, q.pitch?.let { "Camera tilt ${it.roundToInt()}°" }).joinToString(", ")) } }) }
 }
 
 @Composable
-private fun Thumb(f: File, w: Int, m: Modifier) {
+private fun Thumb(f: File, w: Int, m: Modifier, fill: Boolean = false) {
     val i by produceState<ImageBitmap?>(null, f) { value = withContext(Dispatchers.IO) { try { PhotoImport.small(f, w)?.toComposeImageBitmap() } catch (e: Exception) { null } } }
-    Box(m.background(MaterialTheme.colorScheme.surfaceVariant)) { i?.let { Image(it, f.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) } }
+    Box(m.background(MaterialTheme.colorScheme.surfaceVariant)) { i?.let { Image(it, f.name, Modifier.fillMaxSize(), contentScale = if (fill) ContentScale.Crop else ContentScale.Fit) } }
 }
+
+/** What a build makes. Only the splat is offered for photos that are not from a drone. */
+private enum class Make(val title: String, val about: String, val button: String) {
+    ALL("Everything", "The map, the 3D model and the splat, one after the other.", "Make everything"),
+    MODEL("Map and 3D model", "An aerial map, height maps and a 3D model you can measure.", "Make the map and 3D model"),
+    SPLAT("Gaussian splat", "Looks like the real place from every side. Best for looking around and sharing.", "Make the splat") }
+
+@Composable private fun Pick1(on: Boolean, title: String, about: String, m: Modifier = Modifier, go: () -> Unit) = Card(go, m, colors = CardDefaults.cardColors(if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant), border = BorderStroke(if (on) 2.dp else 1.dp, if (on) MaterialTheme.colorScheme.primary else Color.Transparent)) {
+    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) { RadioButton(on, go); Column { Text(title, fontWeight = FontWeight.Bold); Text(about, color = if (on) Color.White else MaterialTheme.colorScheme.onSurfaceVariant) } } }
 
 @Composable
 private fun BuildTab(dir: File, p: Project, r: Review, results: () -> Unit) = Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
-    val b = App.builds[dir]; var q by remember { mutableStateOf(Quality.TERRAIN) }; var skip by remember { mutableStateOf(false) }; var log by remember { mutableStateOf(false) }
-    // Drone photos can make either. Other photos have no map to make, so only the splat is offered.
-    var wantSplat by remember { mutableStateOf(p.mode == Mode.OTHER || b?.splat == true) }; val splat = p.mode == Mode.OTHER || wantSplat; var sq by remember { mutableStateOf(SplatQuality.STANDARD) }
-    if (p.mode == Mode.DJI && b?.running != true) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { FilterChip(!wantSplat, { wantSplat = false }, { Text("Map and 3D model") }); FilterChip(wantSplat, { wantSplat = true }, { Text("Gaussian splat") }) }
-    if (b?.running != true) Quiet(if (splat) "A splat looks like the real place from every side." + (if (p.mode == Mode.DJI) " Use the 3D model to measure. Photos from mapping flights work, but slanted photos from the 3D patterns show walls and sides better." else "") else "An aerial map, height maps and a 3D model you can measure.")
+    val b = App.builds[dir]; val hasSplat = remember(App.changed) { SplatResult(File(dir, "splat")).exists }; var skip by remember { mutableStateOf(false) }; var log by remember { mutableStateOf(false) }; var stop by remember { mutableStateOf(false) }
+    // Starts on whatever is still missing.
+    var want by remember { mutableStateOf(if (p.built && !hasSplat) Make.SPLAT else if (hasSplat && !p.built) Make.MODEL else Make.ALL) }; val make = if (p.mode == Mode.OTHER) Make.SPLAT else want
+    var level by remember { mutableIntStateOf(1) }; val sq = SplatQuality.entries[level]; val q = Quality.entries[level]
     if (b != null && b.running) {
-        Text(b.step, style = MaterialTheme.typography.titleMedium); val f = b.part; if (f == null) LinearProgressIndicator(Modifier.fillMaxWidth()) else LinearProgressIndicator({ f }, Modifier.fillMaxWidth())
-        Quiet(if (b.splat || b.local) "Keep Splatter open and the computer awake. If you close it, it carries on from the last finished step next time." else "You can close Splatter. The engine keeps working once the photos are sent, and Splatter picks it up again when reopened.")
+        if (p.next != null) Text("Part 1 of 2: the map and 3D model", color = MaterialTheme.colorScheme.secondary) else if (b.both) Text("Part 2 of 2: the splat. The map and 3D model are ready.", color = MaterialTheme.colorScheme.secondary)
+        Text(b.step, style = MaterialTheme.typography.titleLarge); val f = b.part; if (f == null) LinearProgressIndicator(Modifier.fillMaxWidth()) else LinearProgressIndicator({ f }, Modifier.fillMaxWidth())
+        Quiet(if (b.splat || b.local) "This can take a while. You can use the computer for other things and Splatter will tell you when it is ready. Keep Splatter open and the computer awake. If you close it, it carries on from the last finished step next time." else "You can close Splatter. The engine keeps working once the photos are sent, and Splatter picks it up again when reopened.")
         if (b.slow) Text("This computer's graphics are slow for this. Cancel and choose a lower quality, or let it run overnight.", color = MaterialTheme.colorScheme.secondary)
-        OutlinedButton({ b.cancel() }) { Text("Cancel") }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { OutlinedButton({ stop = true }) { Text("Cancel") }; if (p.built || hasSplat) TextButton(results) { Text("See the results so far") } }
+        if (stop) AlertDialog({ stop = false }, { Button({ stop = false; b.cancel() }) { Text("Stop building") } }, dismissButton = { TextButton({ stop = false }) { Text("Keep going") } }, title = { Text("Stop building?") }, text = { Text("The unfinished work is lost. Your photos and any finished results are kept.") })
     } else {
         b?.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        if (splat) for (o in SplatQuality.entries) Row(Modifier.fillMaxWidth().clickable { sq = o }, verticalAlignment = Alignment.CenterVertically) { RadioButton(sq == o, { sq = o }); Column { Text(o.title, fontWeight = FontWeight.Bold); Quiet(o.about) } }
-        else for (o in Quality.entries) Row(Modifier.fillMaxWidth().clickable { q = o }, verticalAlignment = Alignment.CenterVertically) { RadioButton(q == o, { q = o }); Column { Text(o.title, fontWeight = FontWeight.Bold); Quiet(o.about) } }
+        if (p.mode == Mode.DJI) { Text("What to make", style = MaterialTheme.typography.titleMedium); Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) { Make.entries.forEach { m -> Pick1(want == m, m.title, m.about, Modifier.weight(1f).fillMaxHeight()) { want = m } } } }
+        else Quiet(Make.SPLAT.about)
+        Text("How much detail", style = MaterialTheme.typography.titleMedium)
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) { for (i in 0..2) { val (t, a) = if (make == Make.MODEL) Quality.entries[i].let { it.title to it.about } else SplatQuality.entries[i].let { it.title to it.about }; Pick1(level == i, t, a, Modifier.weight(1f).fillMaxHeight()) { level = i } } }
         if (r.blurry.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(skip, { skip = it }); Text("Leave out the ${r.blurry.size} photos that may be blurry") }
-        val drone = fromTheDrone(p.photos, p.mode); val use = drone.filter { !skip || it.name !in r.blurry }; val odd = p.photos.size - drone.size; val need = if (splat) 2 + use.size * 0.02 else memoryNeeded(use.size, q)
+        val drone = fromTheDrone(p.photos, p.mode); val use = drone.filter { !skip || it.name !in r.blurry }; val odd = p.photos.size - drone.size; val need = if (make == Make.SPLAT) 2 + use.size * 0.02 else memoryNeeded(use.size, q)
         if (odd > 0) Quiet(if (odd == 1) "1 picture is not from the drone, so it is left out." else "$odd pictures are not from the drone, so they are left out.")
-        if (use.size in 1..19) Text("A good ${if (splat) "splat" else "model"} usually needs at least ${if (splat) "40" else "20"} photos.", color = MaterialTheme.colorScheme.secondary)
+        if (use.size in 1..19) Text("Only ${use.size} photos. This may work, but ${if (make == Make.MODEL) "20" else "40"} or more usually look much better.", color = MaterialTheme.colorScheme.secondary)
         if (App.address.isBlank()) {
             if (!Here.installed) Text("The engine is missing from this copy of Splatter. Install it again.", color = MaterialTheme.colorScheme.error)
-            else if (need > Here.memory) Text("This may need about ${need.roundToInt()} GB of memory. This computer has ${Here.memory.roundToInt()} GB, so it may fail.", color = MaterialTheme.colorScheme.secondary)
+            else if (need > Here.memory) Text("This may need about ${need.roundToInt()} GB of memory. This computer has ${Here.memory.roundToInt()} GB, so it may fail. A lower level of detail needs less.", color = MaterialTheme.colorScheme.secondary)
         } else Quiet("Photos will be sent to ${App.address}.")
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button({ if (splat) Build(dir).startSplat(sq, use.map { it.name }) else Build(dir).start(q, use.map { File(dir, "photos/${it.name}") }) }, enabled = use.size >= 3 && (App.address.isNotBlank() || Here.installed)) { Text(if (splat) "Make the splat" else "Build the map and 3D model") }
-            if (if (splat) SplatResult(File(dir, "splat")).exists else p.built) TextButton(results) { Text("See the current results") }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button({ val names = use.map { it.name }; val files = names.map { File(dir, "photos/$it") }; when (make) { Make.SPLAT -> Build(dir).startSplat(sq, names); Make.MODEL -> Build(dir).start(q, files); Make.ALL -> Build(dir).startBoth(q, sq, files) } }, Modifier.height(48.dp), enabled = use.size >= 3 && App.imports[dir]?.running != true && (App.address.isNotBlank() || Here.installed)) { Text(make.button) }
+            if (p.built || hasSplat) TextButton(results) { Text("See the current results") }
         }
-        if (if (splat) SplatResult(File(dir, "splat")).exists else p.built) Quiet("Building again keeps the current results as a backup.")
+        if (make != Make.SPLAT && p.built || make != Make.MODEL && hasSplat) Quiet("Building again keeps the current results as a backup.")
     }
     if (b != null && b.log.isNotEmpty()) { TextButton({ log = !log }) { Text(if (log) "Hide details" else "Show details") }; if (log) SelectionContainer { Text(b.log.takeLast(60).joinToString("\n"), Modifier.fillMaxWidth().background(Color.Black).padding(10.dp), fontFamily = FontFamily.Monospace, fontSize = 11.sp) } }
 }
 
 @Composable
-private fun SaveCopy(dir: File, n: String, f: File) = TextButton({ Pick.save("Save $n", "${dir.name}.${f.extension}")?.let { to -> thread { App.message = try { f.copyTo(to, true); "Saved ${to.name}" } catch (e: Exception) { "Could not save: ${e.message}" } } } }) { Text("$n, ${"%.1f".format(f.length() / 1e6)} MB") }
+private fun SaveCopy(dir: File, n: String, f: File) = TextButton({ Pick.save("Save $n", "${App.library.load(dir)?.name ?: dir.name}.${f.extension}")?.let { to -> thread { App.message = try { f.copyTo(to, true); "Saved ${to.name}" } catch (e: Exception) { "Could not save: ${e.message}" } } } }) { Text("$n, ${"%.1f".format(f.length() / 1e6)} MB") }
 
 @Composable
-private fun ResultsTab(dir: File, p: Project) = Column(Modifier.fillMaxSize(), Arrangement.spacedBy(12.dp)) {
-    val r = remember(App.changed) { Results(File(dir, "results")) }; val s = remember(App.changed) { SplatResult(File(dir, "splat")) }
-    if (s.exists) { Card(Modifier.fillMaxWidth()) { Row(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) { Text("Gaussian splat", style = MaterialTheme.typography.titleLarge); Quiet("Opens in your web browser and stays on this computer." + (try { File(s.dir, "about.txt").readText().split(" of ").let { (a, b) -> if (a == b) " All $a photos fit together." else " $a of $b photos fit together." } } catch (e: Exception) { "" })) }
-        SaveCopy(dir, "Save a copy (PLY)", s.file); Button({ openOutside(Viewer.address(s)) }) { Text("Open the splat") } } } }
-    if (p.mode == Mode.OTHER) { if (!s.exists) Quiet("Nothing here yet. Add photos, then make the splat."); return@Column }
-    if (r.isEmpty) { Quiet(if (s.exists) "The map and 3D model have not been built yet." else "Nothing here yet. Add photos, then build the map, 3D model or splat."); return@Column }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { r.model?.let { m -> Button({ openOutside(Viewer.address(m)) }) { Text("Open the 3D model") } }; r.report?.let { FilledTonalButton({ openOutside(it.path) }) { Text("Quality report") } } }
-    Quiet("The model opens in your web browser, where you can turn it and measure distances and areas. It stays on this computer.")
-    Row(Modifier.fillMaxSize(), Arrangement.spacedBy(16.dp)) {
-        r.picture?.let { Thumb(it, 1400, Modifier.weight(1.6f).fillMaxHeight()) }
+private fun ResultsTab(dir: File, p: Project, build: () -> Unit) = Column(Modifier.fillMaxSize(), Arrangement.spacedBy(12.dp)) {
+    val r = remember(App.changed) { Results(File(dir, "results")) }; val s = remember(App.changed) { SplatResult(File(dir, "splat")) }; val busy = App.builds[dir]?.running == true
+    if (!s.exists && (r.isEmpty || p.mode == Mode.OTHER)) { Quiet("Nothing here yet. Build first."); return@Column }
+    @Composable fun big(title: String, about: String, m: Modifier, body: @Composable RowScope.() -> Unit) = Card(m) { Column(Modifier.padding(16.dp), Arrangement.spacedBy(10.dp)) { Text(title, style = MaterialTheme.typography.titleLarge); Quiet(about); Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = body) } }
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(12.dp)) { val m = Modifier.weight(1f).fillMaxHeight()
+        if (s.exists) big("Gaussian splat", "Look around as if you were there." + (try { File(s.dir, "about.txt").readText().split(" of ").let { (a, b) -> if (a == b) " All $a photos fit together." else " $a of $b photos fit together." } } catch (e: Exception) { "" }), m) { Button({ openOutside(Viewer.address(s)) }) { Text("Open the splat") }; SaveCopy(dir, "Save a copy (PLY)", s.file) }
+        else big("Gaussian splat", "Not made yet. It looks like the real place from every side.", m) { FilledTonalButton(build, enabled = !busy) { Text("Make the splat too") } }
+        if (p.mode == Mode.DJI) { if (!r.isEmpty) big("3D model", "Turn it, and measure distances and areas.", m) { r.model?.let { x -> Button({ openOutside(Viewer.address(x)) }) { Text("Open the 3D model") } }; r.report?.let { TextButton({ openOutside(it.path) }) { Text("Quality report") } } }
+            else big("Map and 3D model", "Not made yet. An aerial map and a model you can measure.", m) { FilledTonalButton(build, enabled = !busy) { Text("Make the map too") } } }
+    }
+    Quiet("These open in your web browser but stay on this computer. Nothing is uploaded.")
+    if (p.mode == Mode.DJI && !r.isEmpty) Row(Modifier.fillMaxSize(), Arrangement.spacedBy(16.dp)) {
+        r.picture?.let { x -> Column(Modifier.weight(1.6f).fillMaxHeight(), Arrangement.spacedBy(6.dp)) { Text("Aerial map", style = MaterialTheme.typography.titleMedium); Thumb(x, 1400, Modifier.weight(1f).fillMaxWidth().clickable { openOutside(x.path) }) } }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp)) { Text("Save a copy", style = MaterialTheme.typography.titleMedium)
             r.exports.forEach { (n, f) -> SaveCopy(dir, n, f) } }
     }
@@ -182,7 +219,7 @@ fun PlanList() = Column(Modifier.fillMaxSize().padding(28.dp), Arrangement.space
     fun fresh(area: List<GeoPoint> = emptyList()) { App.editing = Mission(id = UUID.randomUUID().toString(), name = "Map ${all.size + 1}", kind = MissionKind.MAPPING, waypoints = emptyList(), mapping = MappingSettings(area)) }
     Title("Plans", { FilledTonalButton({ Pick.file("Open a plan or KML outline")?.let { f -> try { val t = f.readText()
         if ("<kml" in t) { val k = KmlImport.points(t); if (k.size < 3) App.message = "That KML file has no outline in it." else fresh(k) } else App.save(Mission.fromJson(t)) } catch (e: Exception) { App.message = "That file could not be opened." } } }) { Text("Import") } }, { Button({ fresh() }) { Text("Map an area") } })
-    if (all.isEmpty()) Quiet("Plan on the big screen, then send the plan to your phone to fly it.")
+    if (all.isEmpty()) { Quiet("Plan on the big screen, then fly it from your phone:"); listOf("1.  Choose Map an area and draw it.", "2.  Choose Save for phone, and send that file to your phone.", "3.  In Kite, open Mapping and missions, then Plan, choose Import and pick the file.").forEach { Quiet(it) } }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) { items(all) { (f, m) -> Card(Modifier.fillMaxWidth()) { Row(Modifier.padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) { Text(m.name, style = MaterialTheme.typography.titleMedium); Quiet("${if (m.kind == MissionKind.MAPPING) "Map" else "Waypoint route"}, ${Fmt.far(m.length)}") }
         if (m.mapping != null) TextButton({ App.editing = m }) { Text("Edit") }; TextButton({ export(m) }) { Text("Save for phone") }; TextButton({ drop = f to m }) { Text("Delete") } } } } }
@@ -194,14 +231,18 @@ private fun export(m: Mission) { Pick.save("Save the plan for your phone", Libra
 @Composable
 fun Planner(start: Mission) = Row(Modifier.fillMaxSize()) {
     var name by remember { mutableStateOf(start.name) }; var s by remember { mutableStateOf(start.mapping!!) }; var mode by remember { mutableStateOf(if (s.area.isEmpty()) "square" else "") }
-    var ground by remember { mutableStateOf<TerrainGrid?>(null) }; var note by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }
+    var ground by remember { mutableStateOf<TerrainGrid?>(null) }; var note by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }; var more by remember { mutableStateOf(false) }
     val map = remember { MapState() }; LaunchedEffect(Unit) { delay(150); map.show(s.area) }
     // Changing the area makes the downloaded heights wrong for it.
     fun area(a: List<GeoPoint>) { s = s.copy(area = a); ground = null; note = null }
     val plan = remember(s, name, ground) { if (s.area.size < 3) null else MappingPlanner.plan(start.id, name.ifBlank { "Map" }, s, start.plannedTakeoff, ground) }
     MapView(map, Modifier.weight(1f).fillMaxHeight(), s.area, plan?.mission?.waypoints?.map { it.position } ?: emptyList(),
         onDraw = if (mode == "square") { a, b, c -> area(if (c >= 0) s.area.toMutableList().also { it[c] = b } else Areas.rectangle(a, b, 0.0)) } else null, onTap = if (mode == "trace") { p -> area(s.area + p) } else null)
-    Column(Modifier.width(350.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surface).verticalScroll(rememberScrollState()).padding(18.dp), Arrangement.spacedBy(8.dp)) {
+    // Fetches ground heights once the area has stopped changing.
+    var again by remember { mutableIntStateOf(0) }
+    LaunchedEffect(s.area, s.followTerrain, again) { if (!s.followTerrain || s.area.size < 3 || ground != null) return@LaunchedEffect; delay(1200); busy = true; note = null
+        try { val g = withContext(Dispatchers.IO) { try { terrain(s.area) } catch (e: Exception) { null } }; ground = g; note = if (g == null) "Ground heights could not be downloaded." else "Ground heights included." } finally { busy = false } }
+    Column(Modifier.width(350.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surface)) { Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(18.dp), Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(name, { name = it.take(60) }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { FilterChip(mode == "square", { mode = if (mode == "square") "" else "square" }, { Text(if (mode == "square") "Done drawing" else "Draw a square") })
             FilterChip(mode == "trace", { if (mode == "trace") mode = "" else { mode = "trace"; area(emptyList()) } }, { Text(if (mode == "trace") "Done tracing" else "Trace a shape") }) }
@@ -210,13 +251,20 @@ fun Planner(start: Mission) = Row(Modifier.fillMaxSize()) {
         val ready = plan?.mission
         if (ready != null) Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) { Text("${Fmt.area(plan.areaSquareMetres)}, ${plan.photoCount} photos", fontWeight = FontWeight.Bold); Text("About ${(plan.estimate.seconds / 60).roundToInt()} minutes, ${plan.estimate.batteries} ${if (plan.estimate.batteries == 1) "battery" else "batteries"}"); Text("Detail: ${"%.1f".format(plan.detailCm)} cm per pixel") } } else plan?.error?.let { Text(it, color = MaterialTheme.colorScheme.secondary) }
         Slide("Height above ground", s.heightAboveGround, 15.0, 120.0, Fmt::height) { s = s.copy(heightAboveGround = it) }
-        Slide("Front overlap", s.frontOverlap * 100, 60.0, 90.0, { "${it.roundToInt()}%" }) { s = s.copy(frontOverlap = it / 100) }
-        Slide("Side overlap", s.sideOverlap * 100, 50.0, 90.0, { "${it.roundToInt()}%" }) { s = s.copy(sideOverlap = it / 100) }
-        Slide("Top speed", s.maxSpeed, 2.0, 10.0, Fmt::speed) { s = s.copy(maxSpeed = it) }
         Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(s.followTerrain, { s = s.copy(followTerrain = it) }); Text("Follow the ground up and down hills") }
-        if (s.followTerrain) { OutlinedButton({ busy = true; val a = s.area; thread(isDaemon = true) { val g = try { terrain(a) } catch (e: Exception) { null }; if (s.area == a) { ground = g; note = if (g == null) "Ground heights could not be downloaded." else "Ground heights loaded." }; busy = false } }, enabled = !busy && s.area.size > 2) { Text(if (busy) "Downloading…" else "Preview with ground heights (USGS)") }; Quiet("Heights depend on where you take off, so download ground heights again on the phone at the site.") }
-        note?.let { Text(it) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Button({ App.save(ready!!); App.editing = null }, enabled = ready != null) { Text("Save") }; FilledTonalButton({ App.save(ready!!); export(ready) }, enabled = ready != null) { Text("Save for phone") }; TextButton({ App.editing = null }) { Text("Close") } }
+        if (s.followTerrain) { if (busy) Quiet("Getting ground heights from USGS…") else note?.let { Text(it) }; if (!busy && ground == null && note != null) TextButton({ again++ }) { Text("Try again") }
+            if (ground != null) Quiet("Heights depend on where you take off, so the phone checks them again at the site.") }
+        TextButton({ more = !more }) { Text(if (more) "Hide advanced settings" else "Advanced settings") }
+        if (more) {
+            Slide("Front overlap", s.frontOverlap * 100, 60.0, 90.0, { "${it.roundToInt()}%" }) { s = s.copy(frontOverlap = it / 100) }
+            Slide("Side overlap", s.sideOverlap * 100, 50.0, 90.0, { "${it.roundToInt()}%" }) { s = s.copy(sideOverlap = it / 100) }
+            Slide("Top speed", s.maxSpeed, 2.0, 10.0, Fmt::speed) { s = s.copy(maxSpeed = it) }
+        }
+        }
+        HorizontalDivider()
+        val done = plan?.mission
+        Column(Modifier.padding(18.dp, 12.dp), Arrangement.spacedBy(4.dp)) { if (done == null) Quiet("Draw an area on the map to go on.")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Button({ App.save(done!!); export(done) }, enabled = done != null) { Text("Save for phone") }; FilledTonalButton({ App.save(done!!); App.editing = null }, enabled = done != null) { Text("Save") }; TextButton({ App.editing = null }) { Text("Close") } } }
     }
 }
 
@@ -233,9 +281,10 @@ private fun terrain(area: List<GeoPoint>): TerrainGrid? {
 fun SettingsScreen() = Column(Modifier.padding(28.dp).widthIn(max = 640.dp), Arrangement.spacedBy(14.dp)) {
     var a by remember { mutableStateOf(App.address) }; var said by remember { mutableStateOf<String?>(null) }
     Title("Settings"); Row(verticalAlignment = Alignment.CenterVertically) { Switch(App.metric, { App.metric = it }); Spacer(Modifier.width(12.dp)); Text("Use metric units") }
-    Text("Where models are built", style = MaterialTheme.typography.titleMedium); Quiet("Splatter builds everything on this computer. Leave this blank unless you want a faster computer to do it. That computer needs NodeODM.")
+    Text("Files", style = MaterialTheme.typography.titleMedium); Quiet("Everything is kept in ${App.library.root.path}"); OutlinedButton({ openOutside(App.library.root.path) }) { Text("Open folder") }
+    var more by remember { mutableStateOf(App.address.isNotBlank()) }; TextButton({ more = !more }) { Text(if (more) "Hide advanced settings" else "Advanced settings") }; if (!more) return@Column
+    Text("Build on another computer", style = MaterialTheme.typography.titleMedium); Quiet("Splatter builds everything on this computer. Leave this blank unless you want a faster computer to do it. That computer needs NodeODM.")
     OutlinedTextField(a, { a = it }, Modifier.fillMaxWidth(), label = { Text("NodeODM address, such as 192.168.1.20:3000") }, singleLine = true)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Button({ val t = a.trim(); App.address = t; said = if (t.isBlank()) "Using this computer." else "Checking…"; if (t.isNotBlank()) thread(isDaemon = true) { said = try { Node(t).info(); "Connected." } catch (e: Exception) { "Saved, but it is not answering." } } }) { Text("Save") } }
     said?.let { Text(it) }
-    Text("Files", style = MaterialTheme.typography.titleMedium); Quiet("Everything is kept in ${App.library.root.path}"); OutlinedButton({ openOutside(App.library.root.path) }) { Text("Open folder") }
 }

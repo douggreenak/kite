@@ -33,7 +33,8 @@ extension Color {
 /// Waypoints and mapping: planning, watching the mission, records and settings.
 struct Tabs: View {
     let home: () -> Void
-    @State private var tab = 0
+    // Mapping starts with a plan, unless the drone is already up.
+    @State private var tab = Model.shared.inAir ? 0 : 1
     @State private var launch: Mission?
     var body: some View {
         TabView(selection: Binding(get: { tab }, set: { if $0 == 9 { home() } else { tab = $0 } })) {
