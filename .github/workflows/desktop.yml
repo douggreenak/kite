@@ -1,0 +1,29 @@
+name: Desktop
+on:
+  push: { branches: [main], paths: ["desktop/**", "core/**", "*.kts", "gradle/**", ".github/workflows/desktop.yml"] }
+  pull_request: { paths: ["desktop/**", "core/**"] }
+  workflow_dispatch:
+# Mac builders can take a long time to get, so a new push waits instead of losing the place in line.
+concurrency: { group: "desktop-${{ github.ref }}", cancel-in-progress: false }
+permissions: { contents: read }
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, task: packageMsi, file: "msi/*.msi", name: Splatter-Windows }
+          - { os: macos-latest, task: packageDmg, file: "dmg/*.dmg", name: Splatter-Mac-AppleSilicon }
+          - { os: ubuntu-latest, task: packageDeb, file: "deb/*.deb", name: Splatter-Linux }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    env: { KITE_DESKTOP_ONLY: "1" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew :desktop:test :desktop:${{ matrix.task }} --console=plain
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.name }}", path: "desktop/build/compose/binaries/main/${{ matrix.file }}" }

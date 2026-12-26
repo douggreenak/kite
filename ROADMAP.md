@@ -1,8 +1,8 @@
 # Roadmap
 
-Status: planning. No code has been written.
+Status: building. Android and iPhone apps work with a simulated drone. Nothing has flown on a real Mini 2 yet, so every M0 hardware test is still open.
 
-The goal is an Android app that replaces DJI Fly for the DJI Mini 2, adds waypoints and 3D terrain mapping, and hands photos to a desktop companion that builds the 3D model.
+The goal is Kite, an app for Android and iPhone that replaces DJI Fly for the DJI Mini 2, adds waypoints and 3D terrain mapping, and hands photos to a desktop companion that builds the 3D model.
 
 ## What shapes this plan
 
@@ -22,9 +22,10 @@ These are recommendations until the decision issues in M0 are closed.
 
 | Part | Proposal | Why |
 |---|---|---|
-| Flight app | Android, Kotlin, DJI SDK V4 | Newer SDK than iOS (4.18 against 4.16.2), and it builds on Linux |
-| Shared planner | Kotlin module used by phone and desktop | Flight path maths is written and tested once |
-| Companion | Desktop app for Linux and Windows | Same language as the planner |
+| Android app | Kotlin, DJI SDK 4.18 | Builds on Linux |
+| iPhone app | Swift, DJI SDK 4.16.2 | Needs a Mac, so GitHub builds it |
+| Shared planner | Kotlin module used by both phones, and later the desktop | Flight path maths is written and tested once |
+| Companion | Desktop app for Mac, Windows and Linux | Same language as the planner |
 | 3D processing | OpenDroneMap, run through NodeODM | Mature and open source, so no photogrammetry engine to write |
 | Phone to computer | Storage card for photos, local network for missions | No cloud account needed |
 
@@ -199,7 +200,7 @@ Hardening, field testing, documentation and distribution.
 
 - Bypassing geo zones, height limits or radio limits
 - Automated flight out of the pilot's sight
-- Other aircraft or iPhone in version 1
+- Other aircraft in version 1
 - Certified survey results
 
 ## Sources

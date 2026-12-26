@@ -1,0 +1,15 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+*.apk
+*.keystore
+.idea/
+.DS_Store
+ios/*.xcodeproj
+ios/*.xcworkspace
+ios/Pods/
+ios/Podfile.lock
+ios/Generated/
+ios/Secrets.xcconfig
+xcuserdata/

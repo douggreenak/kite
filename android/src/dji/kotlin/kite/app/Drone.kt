@@ -1,0 +1,229 @@
+package kite.app
+
+import android.Manifest
+import android.app.Application
+import android.content.Context
+import android.graphics.SurfaceTexture
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.view.TextureView
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.multidex.MultiDex
+import dji.common.camera.SettingsDefinitions
+import dji.common.error.DJIError
+import dji.common.error.DJISDKError
+import dji.common.flightcontroller.ConnectionFailSafeBehavior
+import dji.common.flightcontroller.FlightMode
+import dji.common.flightcontroller.FlightWindWarning
+import dji.common.flightcontroller.GPSSignalLevel
+import dji.common.flightcontroller.virtualstick.*
+import dji.common.gimbal.Rotation
+import dji.common.gimbal.RotationMode
+import dji.common.util.CommonCallbacks
+import dji.sdk.base.BaseComponent
+import dji.sdk.base.BaseProduct
+import dji.sdk.camera.VideoFeeder
+import dji.sdk.codec.DJICodecManager
+import dji.sdk.products.Aircraft
+import dji.sdk.sdkmanager.DJISDKInitEvent
+import dji.sdk.sdkmanager.DJISDKManager
+import kite.core.*
+import kite.core.Limits
+import kotlin.math.abs
+
+/** Starts DJI's SDK and owns the one real aircraft. */
+object Drone {
+    const val REAL = true
+    var status by mutableStateOf("Starting DJI's SDK…"); private set
+    private val main = Handler(Looper.getMainLooper())
+    private var loaded = false
+    private var started = false
+    private val link = DjiLink()
+
+    fun attach(app: Application) {
+        MultiDex.install(app)
+        // DJI's libraries cannot load on some newer phones. Kite must still open so missions can be planned.
+        try { com.cySdkyc.clx.Helper.install(app); loaded = true }
+        catch (e: Throwable) { status = "DJI's SDK cannot run on this phone (${e.javaClass.simpleName})." }
+    }
+
+    fun permissions(): Array<String> = buildList {
+        add(Manifest.permission.ACCESS_FINE_LOCATION); add(Manifest.permission.READ_PHONE_STATE)
+        if (Build.VERSION.SDK_INT <= 29) add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+    }.toTypedArray()
+
+    fun real(): DroneLink? = link
+
+    fun start(context: Context) {
+        if (!loaded || started) return
+        started = true
+        if (BuildConfig.DEBUG && context.packageManager.getApplicationInfo(context.packageName, 128).metaData?.getString("com.dji.sdk.API_KEY").isNullOrBlank()) {
+            status = "This build has no DJI key, so it cannot connect to a drone."; return
+        }
+        try {
+            DJISDKManager.getInstance().registerApp(context.applicationContext, object : DJISDKManager.SDKManagerCallback {
+                override fun onRegister(e: DJIError?) { main.post {
+                    if (e == DJISDKError.REGISTRATION_SUCCESS) { status = "Ready. Connect the controller."; DJISDKManager.getInstance().startConnectionToProduct() }
+                    else { started = false; status = "DJI did not accept the app key: ${e?.description ?: "unknown error"}. The first start needs internet." }
+                } }
+                override fun onProductDisconnect() { main.post { link.detach(); status = "Drone disconnected." } }
+                override fun onProductConnect(p: BaseProduct?) = connect(p)
+                override fun onProductChanged(p: BaseProduct?) = connect(p)
+                override fun onComponentChange(k: BaseProduct.ComponentKey?, old: BaseComponent?, new: BaseComponent?) = connect(DJISDKManager.getInstance().product)
+                override fun onInitProcess(e: DJISDKInitEvent?, n: Int) = Unit
+                override fun onDatabaseDownloadProgress(a: Long, b: Long) = Unit
+            })
+        } catch (e: Throwable) { status = "DJI's SDK failed to start: ${e.message}" }
+    }
+
+    private fun connect(p: BaseProduct?) { main.post {
+        val a = p as? Aircraft
+        if (a?.flightController != null && a.isConnected) { link.attach(a); status = "Connected to ${a.model?.displayName ?: "drone"}." }
+        else if (p != null) status = "Controller connected. Turn on the drone."
+    } }
+}
+
+/** Translates between Kite and DJI's SDK. DJI calls back on its own threads, so everything hops to the main one. */
+class DjiLink : DroneLink {
+    private val main = Handler(Looper.getMainLooper())
+    private var craft: Aircraft? = null
+    override var telemetry = Telemetry(); private set
+    override var buttons: ButtonListener? = null
+    private var warnings = emptyList<String>()
+
+    private fun update(change: Telemetry.() -> Telemetry) { main.post { if (craft != null) telemetry = telemetry.change() } }
+
+    fun detach() { craft = null; telemetry = Telemetry() }
+
+    fun attach(a: Aircraft) {
+        craft = a
+        val fc = a.flightController
+        fc.setStateCallback { s ->
+            val l = s.aircraftLocation; val h = s.homeLocation
+            fun point(lat: Double, lon: Double) = if (lat.isFinite() && lon.isFinite() && abs(lat) <= 90 && abs(lon) <= 180 && (lat != 0.0 || lon != 0.0)) GeoPoint(lat, lon) else null
+            val auto = s.isGoingHome || s.flightMode in AUTOMATIC
+            update { copy(
+                connected = true, updatedAt = Clock.now(), model = a.model?.displayName ?: "DJI drone",
+                position = l?.let { point(it.latitude, it.longitude) }, home = if (s.isHomeLocationSet) h?.let { point(it.latitude, it.longitude) } else null,
+                height = l?.altitude?.toDouble() ?: 0.0,
+                // DJI reports north, east and down.
+                north = s.velocityX.toDouble(), east = s.velocityY.toDouble(), up = -s.velocityZ.toDouble(),
+                heading = s.attitude.yaw, satellites = s.satelliteCount, gpsGood = s.gpsSignalLevel in GOOD_GPS && s.satelliteCount >= 8,
+                motorsOn = s.areMotorsOn(), flying = s.isFlying, automatic = auto, landingNeedsConfirm = s.isLandingConfirmationNeeded,
+                mode = s.flightModeString ?: "", windWarning = s.flightWindWarning == FlightWindWarning.LEVEL_2, warnings = warnings) }
+        }
+        a.battery?.setStateCallback { b -> update { copy(battery = b.chargeRemainingInPercent, batteryTemp = b.temperature.toDouble()) } }
+        a.gimbal?.setStateCallback { g -> update { copy(gimbalPitch = g.attitudeInDegrees.pitch.toDouble()) } }
+        a.airLink?.setDownlinkSignalQualityCallback { q -> update { copy(signal = q) } }
+        var fnWas = false; var pauseWas = false
+        a.remoteController?.setHardwareStateCallback { r ->
+            // DJI reports the Mini 2 controller's Fn button as C1. The others are watched in case a firmware differs.
+            val fn = listOf(r.c1Button, r.c2Button, r.c3Button, r.functionButton).any { it?.isClicked == true }
+            val pause = r.pauseButton?.isClicked == true || r.goHomeButton?.isClicked == true
+            // Ahead of everything else waiting on the main thread: this may be the pilot avoiding a tree.
+            if (fn && !fnWas) main.postAtFrontOfQueue { buttons?.pressed(RcButton.FUNCTION) }
+            if (pause && !pauseWas) main.postAtFrontOfQueue { buttons?.pressed(RcButton.PAUSE) }
+            fnWas = fn; pauseWas = pause
+            // Full travel is 660. Ignore the small offset of a stick at rest.
+            val moved = listOfNotNull(r.leftStick, r.rightStick).any { abs(it.horizontalPosition) > 60 || abs(it.verticalPosition) > 60 }
+            update { copy(sticksMoved = moved || pause) }
+        }
+        a.camera?.setSystemStateCallback { c -> update { copy(recording = c.isRecording, recordSeconds = c.currentVideoRecordingTimeInSeconds,
+            videoMode = c.mode == SettingsDefinitions.CameraMode.RECORD_VIDEO || c.flatMode == SettingsDefinitions.FlatCameraMode.VIDEO_NORMAL) } }
+        a.camera?.setStorageStateCallBack { s -> update { copy(cardReady = s.isInserted && !s.isFull && !s.hasError() && !s.isReadOnly && !s.isInvalidFormat, photosLeft = s.availableCaptureCount.toInt()) } }
+        a.setDiagnosticsInformationCallback { d -> val w = d.mapNotNull { it.reason }.distinct(); main.post { warnings = w } }
+    }
+
+    override fun poll(now: Long) = Unit
+
+    private inline fun with(done: Done, use: (Aircraft) -> Unit) { val a = craft; if (a == null) done.done("Not connected.") else use(a) }
+    private fun cb(done: Done) = CommonCallbacks.CompletionCallback<DJIError> { e -> main.post { done.done(e?.description) } }
+
+    override fun takeOff(done: Done) = with(done) { it.flightController.startTakeoff(cb(done)) }
+    override fun land(done: Done) = with(done) { it.flightController.startLanding(cb(done)) }
+    override fun confirmLanding(done: Done) = with(done) { it.flightController.confirmLanding(cb(done)) }
+    override fun goHome(done: Done) = with(done) { it.flightController.startGoHome(cb(done)) }
+    override fun cancelAutomatic(done: Done) = with(done) { a ->
+        val fc = a.flightController
+        when (fc.state?.flightMode) {
+            FlightMode.AUTO_TAKEOFF, FlightMode.ASSISTED_TAKEOFF -> fc.cancelTakeoff(cb(done))
+            FlightMode.AUTO_LANDING, FlightMode.CONFIRM_LANDING, FlightMode.ATTI_LANDING -> fc.cancelLanding(cb(done))
+            else -> fc.cancelGoHome(cb(done))
+        }
+    }
+    override fun setHomeHere(done: Done) = with(done) { it.flightController.setHomeLocationUsingAircraftCurrentLocation(cb(done)) }
+
+    override fun applyLimits(limits: Limits, done: Done) = with(done) { a ->
+        val fc = a.flightController; val errors = ArrayList<String>(); var left = 5
+        fun one(what: String) = CommonCallbacks.CompletionCallback<DJIError> { e -> main.post { e?.let { errors += "$what: ${it.description}" }; if (--left == 0) done.done(errors.firstOrNull()) } }
+        fc.setMaxFlightHeight(limits.maxHeight.toInt().coerceIn(20, 500), one("Maximum height"))
+        fc.setMaxFlightRadiusLimitationEnabled(true, one("Distance limit"))
+        fc.setMaxFlightRadius(limits.maxDistance.toInt().coerceIn(15, 8000), one("Maximum distance"))
+        fc.setGoHomeHeightInMeters(limits.returnHeight.toInt().coerceIn(20, 500), one("Return height"))
+        fc.setConnectionFailSafeBehavior(when (limits.linkLoss) { LinkLossAction.HOVER -> ConnectionFailSafeBehavior.HOVER; LinkLossAction.LAND -> ConnectionFailSafeBehavior.LANDING; LinkLossAction.RETURN_HOME -> ConnectionFailSafeBehavior.GO_HOME }, one("Signal loss action"))
+    }
+
+    override fun setControl(enabled: Boolean, done: Done) = with(done) { a ->
+        val fc = a.flightController
+        if (enabled) {
+            fc.rollPitchControlMode = RollPitchControlMode.VELOCITY
+            fc.verticalControlMode = VerticalControlMode.VELOCITY
+            fc.yawControlMode = YawControlMode.ANGLE
+            fc.rollPitchCoordinateSystem = FlightCoordinateSystem.GROUND
+        }
+        fc.setVirtualStickModeEnabled(enabled, cb(done))
+    }
+
+    override fun send(command: StickCommand) {
+        // DJI's naming: in ground coordinates "pitch" is speed along Y (east) and "roll" is speed along X (north).
+        craft?.flightController?.sendVirtualStickFlightControlData(FlightControlData(command.east.toFloat(), command.north.toFloat(), command.heading.toFloat(), command.up.toFloat()), null)
+    }
+
+    override fun setGimbal(pitch: Double, seconds: Double) {
+        craft?.gimbal?.rotate(Rotation.Builder().mode(RotationMode.ABSOLUTE_ANGLE).pitch(pitch.toFloat()).yaw(Rotation.NO_ROTATION).roll(Rotation.NO_ROTATION).time(seconds).build(), null)
+    }
+
+    override fun setVideoMode(video: Boolean, done: Done) = with(done) { a ->
+        val c = a.camera
+        if (c == null) done.done("The camera is not ready.")
+        else if (c.isFlatCameraModeSupported) c.setFlatMode(if (video) SettingsDefinitions.FlatCameraMode.VIDEO_NORMAL else SettingsDefinitions.FlatCameraMode.PHOTO_SINGLE, cb(done))
+        else c.setMode(if (video) SettingsDefinitions.CameraMode.RECORD_VIDEO else SettingsDefinitions.CameraMode.SHOOT_PHOTO, cb(done))
+    }
+    override fun takePhoto(done: Done) = with(done) { it.camera?.startShootPhoto(cb(done)) ?: done.done("The camera is not ready.") }
+    override fun startVideo(done: Done) {
+        if (telemetry.videoMode) with(done) { it.camera?.startRecordVideo(cb(done)) ?: done.done("The camera is not ready.") }
+        else setVideoMode(true) { e -> if (e != null) done.done(e) else with(done) { it.camera?.startRecordVideo(cb(done)) ?: done.done("The camera is not ready.") } }
+    }
+    override fun stopVideo(done: Done) = with(done) { it.camera?.stopRecordVideo(cb(done)) ?: done.done("The camera is not ready.") }
+    override fun lockExposure(locked: Boolean, done: Done) = with(done) { it.camera?.setAELock(locked, cb(done)) ?: done.done("The camera is not ready.") }
+
+    private companion object {
+        val AUTOMATIC = setOf(FlightMode.AUTO_TAKEOFF, FlightMode.ASSISTED_TAKEOFF, FlightMode.AUTO_LANDING, FlightMode.ATTI_LANDING, FlightMode.GO_HOME, FlightMode.CONFIRM_LANDING, FlightMode.MOTORS_JUST_STARTED)
+        val GOOD_GPS = setOf(GPSSignalLevel.LEVEL_4, GPSSignalLevel.LEVEL_5, GPSSignalLevel.LEVEL_6, GPSSignalLevel.LEVEL_7, GPSSignalLevel.LEVEL_8, GPSSignalLevel.LEVEL_9, GPSSignalLevel.LEVEL_10)
+    }
+}
+
+@Composable
+fun RealVideo(modifier: Modifier) = AndroidView(modifier = modifier, factory = { ctx ->
+    TextureView(ctx).apply {
+        surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+            var codec: DJICodecManager? = null
+            val listener = VideoFeeder.VideoDataListener { data, size -> codec?.sendDataToDecoder(data, size) }
+            override fun onSurfaceTextureAvailable(s: SurfaceTexture, w: Int, h: Int) {
+                try { codec = DJICodecManager(ctx, s, w, h); VideoFeeder.getInstance()?.primaryVideoFeed?.addVideoDataListener(listener) } catch (e: Throwable) { }
+            }
+            override fun onSurfaceTextureSizeChanged(s: SurfaceTexture, w: Int, h: Int) { codec?.onSurfaceSizeChanged(w, h, 0) }
+            override fun onSurfaceTextureDestroyed(s: SurfaceTexture): Boolean {
+                VideoFeeder.getInstance()?.primaryVideoFeed?.removeVideoDataListener(listener)
+                codec?.cleanSurface(); codec?.destroyCodec(); codec = null; return true
+            }
+            override fun onSurfaceTextureUpdated(s: SurfaceTexture) = Unit
+        }
+    }
+})

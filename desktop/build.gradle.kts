@@ -1,0 +1,26 @@
+import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+plugins { kotlin("jvm"); kotlin("plugin.compose"); kotlin("plugin.serialization"); id("org.jetbrains.compose") }
+kotlin { jvmToolchain(17) }
+dependencies {
+    implementation(project(":core"))
+    implementation(compose.desktop.currentOs)
+    implementation(compose.material3)
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
+    implementation("com.drewnoakes:metadata-extractor:2.19.0")
+    testImplementation(kotlin("test"))
+}
+tasks.test { testLogging { showStandardStreams = true } }
+compose.desktop.application {
+    mainClass = "kite.desktop.MainKt"
+    jvmArgs("-Xmx2g")
+    nativeDistributions {
+        targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
+        packageName = "Splatter"; packageVersion = "1.0.1"
+        description = "Turn photos into Gaussian splats, 3D models and maps"; vendor = "Splatter"
+        modules("java.net.http", "jdk.httpserver", "jdk.crypto.ec", "jdk.unsupported", "java.naming")
+        macOS { bundleID = "com.bethelfairbanks.splatter"; iconFile.set(project.file("icons/splatter.icns")) }
+        // The same upgrade code as when the app was called Kite, so installing Splatter replaces it. Raise packageVersion for each release.
+        windows { menu = true; menuGroup = "Splatter"; shortcut = true; perUserInstall = true; upgradeUuid = "6c1f0c1e-7f0e-4c0f-9a56-0f2d6a4e7b11"; iconFile.set(project.file("icons/splatter.ico")) }
+        linux { packageName = "splatter"; iconFile.set(project.file("icons/splatter.png")) }
+    }
+}

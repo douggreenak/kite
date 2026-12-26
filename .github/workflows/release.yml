@@ -1,0 +1,74 @@
+name: Release
+# Push a tag such as v1.0.0-beta.1 to build every installer and publish them.
+on: { push: { tags: ["v*"] } }
+permissions: { contents: read }
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+      - env: { KEY: "${{ secrets.ANDROID_KEYSTORE }}", KITE_KEYSTORE_PASS: "${{ secrets.ANDROID_KEYSTORE_PASS }}" }
+        run: |
+          export KITE_KEYSTORE="$RUNNER_TEMP/kite.jks"; printf %s "$KEY" | base64 -d > "$KITE_KEYSTORE"
+          # The library server sometimes refuses GitHub for a minute.
+          for i in 1 2 3; do ./gradlew :android:assembleDemoRelease --console=plain && break; [ $i = 3 ] && exit 1; sleep 60; done
+          rm "$KITE_KEYSTORE"; mkdir out; cp android/build/outputs/apk/demo/release/*.apk out/Kite-Demo-Android.apk
+          "$(ls -d $ANDROID_HOME/build-tools/* | tail -1)/apksigner" verify --print-certs out/Kite-Demo-Android.apk
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Install the signed app and check it stays open
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          script: adb install out/Kite-Demo-Android.apk && adb shell monkey -p com.bethelfairbanks.kite.demo 1 && sleep 15 && adb shell pidof com.bethelfairbanks.kite.demo
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: out }
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, task: packageMsi, from: "msi/*.msi", to: Splatter-Windows.msi }
+          - { os: macos-latest, task: packageDmg, from: "dmg/*.dmg", to: Splatter-Mac-Apple-Silicon.dmg }
+          - { os: macos-15-intel, task: packageDmg, from: "dmg/*.dmg", to: Splatter-Mac-Intel.dmg }
+          - { os: ubuntu-latest, task: packageDeb, from: "deb/*.deb", to: Splatter-Linux.deb }
+    name: ${{ matrix.to }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env: { KITE_DESKTOP_ONLY: "1" }
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: for i in 1 2 3; do ./gradlew :desktop:test :desktop:createDistributable :desktop:${{ matrix.task }} --console=plain && break; [ $i = 3 ] && exit 1; sleep 60; done
+      - name: Check the packaged app
+        run: |
+          cd desktop/build/compose/binaries/main; export KITE_HOME="$RUNNER_TEMP/kite"
+          X=$({ ls app/Splatter.app/Contents/MacOS/Splatter app/*/bin/* app/*/*.exe 2>/dev/null || true; } | head -1); echo "Checking $X"
+          "$X" --check || F=1
+          sleep 2; cat "$KITE_HOME/check.txt"; ! grep -q ^FAIL "$KITE_HOME/check.txt"; [ -z "${F:-}" ]
+      - run: mkdir out && cp desktop/build/compose/binaries/main/${{ matrix.from }} out/${{ matrix.to }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.to }}", path: out }
+  publish:
+    needs: [android, desktop]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: files, merge-multiple: true }
+      - env: { GH_TOKEN: "${{ github.token }}", TAG: "${{ github.ref_name }}" }
+        run: |
+          cd files; sha256sum * > SHA256SUMS.txt; cat SHA256SUMS.txt; test "$(ls | wc -l)" = 6
+          PRE=; case "$TAG" in *-*) PRE=--prerelease ;; esac
+          gh release create "$TAG" * --title "Kite and Splatter ${TAG#v}" --notes-file ../docs/release-notes.md --verify-tag $PRE

@@ -1,0 +1,18 @@
+# Brush trains the Gaussian splats. Its makers publish builds for Windows, Linux and Apple-chip Macs, but not for Intel Macs.
+# Pushing a tag such as "brush-0.3.0" builds that version for Intel Macs, unchanged, and attaches it to a release here.
+name: Splat tool
+on: { push: { tags: ['brush-*'] } }
+permissions: { contents: write }
+jobs:
+  intel-mac:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env: { GH_TOKEN: '${{ github.token }}', MACOSX_DEPLOYMENT_TARGET: '12.0' }
+    steps:
+      - run: git clone --depth 1 --branch "v${GITHUB_REF_NAME#brush-}" https://github.com/ArthurBrussee/brush .
+      - run: rustup toolchain install stable --profile minimal && rustup target add x86_64-apple-darwin
+      - run: cargo build --release --target x86_64-apple-darwin -p brush-app
+      - run: |
+          D=brush-app-x86_64-apple-darwin; mkdir $D; find target/x86_64-apple-darwin/release -maxdepth 1 -type f -perm +111 -name 'brush*' -print -exec cp {} $D/brush_app \;
+          cp LICENSE README.md $D/; file $D/brush_app; codesign -s - -f $D/brush_app; tar cJf $D.tar.xz $D; shasum -a 256 $D.tar.xz | tee $D.tar.xz.sha256
+          gh release create "$GITHUB_REF_NAME" $D.tar.xz $D.tar.xz.sha256 -R "$GITHUB_REPOSITORY" --prerelease --title "Splat tool for Intel Macs" --notes "Brush ${GITHUB_REF_NAME#brush-} by Arthur Brussee and contributors (Apache-2.0), built unchanged for Intel Macs. Kite downloads this by itself. You do not need it."

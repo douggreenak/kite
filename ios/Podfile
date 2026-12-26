@@ -1,0 +1,11 @@
+# Only the real app needs DJI's libraries. KiteDemo builds without them.
+platform :ios, '17.0'
+use_frameworks!
+project 'Kite.xcodeproj'
+target 'Kite' do
+  pod 'DJI-SDK-iOS', '4.16.2'
+  pod 'DJIWidget', '1.6.8'
+end
+post_install do |i|
+  i.pods_project.targets.each { |t| t.build_configurations.each { |c| c.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '17.0' } }
+end
