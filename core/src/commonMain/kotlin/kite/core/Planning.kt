@@ -55,6 +55,9 @@ object Estimator {
 
 data class CheckResult(val errors: List<String>, val warnings: List<String>) { val ok: Boolean get() = errors.isEmpty() }
 
+/** Missions never go above the usual legal height, even if the limit for flying by hand is raised. */
+private const val MISSION_CEILING = 121.0
+
 object MissionChecks {
     const val MAX_WAYPOINTS = 5000
 
@@ -64,6 +67,7 @@ object MissionChecks {
         if (w.isEmpty()) return CheckResult(listOf("The mission has no points."), warn)
         if (w.size > MAX_WAYPOINTS) err += "The mission has too many points."
         val top = w.maxOf { it.height }; val low = w.minOf { it.height }
+        if (top > MISSION_CEILING && limits.maxHeight > MISSION_CEILING) err += "The route climbs to ${top.roundToInt()} m. Missions stay below ${MISSION_CEILING.roundToInt()} m (400 ft)."
         if (top > limits.maxHeight) err += "The route climbs to ${top.roundToInt()} m, above your ${limits.maxHeight.roundToInt()} m limit."
         if (m.plannedTakeoff == null && low < 3) err += "The route drops to ${low.roundToInt()} m. Keep every point at 3 m or higher."
         if (w.any { it.speed !in 0.5..10.0 }) err += "Speeds must be 0.5 to 10 m/s."

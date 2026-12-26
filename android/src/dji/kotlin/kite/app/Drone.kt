@@ -60,6 +60,19 @@ object Drone {
 
     fun real(): DroneLink? = link
 
+    /** Null when nothing is being streamed, otherwise how it is going. */
+    var streaming by mutableStateOf<String?>(null); private set
+    /** Sends the live picture to a streaming service. The address holds a private key, so it is never saved or logged. */
+    fun stream(url: String, say: (String) -> Unit) {
+        val m = DJISDKManager.getInstance().liveStreamManager ?: return say("Live streaming is not ready.")
+        streaming = "Connecting…"
+        kotlin.concurrent.thread {
+            val r = try { if (m.isStreaming) m.stopStream(); m.liveUrl = url; m.setAudioStreamingEnabled(false); m.startStream().also { if (it == 0) m.setStartTime() } } catch (e: Throwable) { -1 }
+            main.post { if (r == 0) streaming = "Live" else { streaming = null; say("The stream did not start (code $r). Check the address and the phone's internet.") } }
+        }
+    }
+    fun stopStream() { streaming = null; kotlin.concurrent.thread { try { DJISDKManager.getInstance().liveStreamManager?.stopStream() } catch (e: Throwable) { } } }
+
     fun start(context: Context) {
         if (!loaded || started) return
         started = true
@@ -96,13 +109,17 @@ class DjiLink : DroneLink {
     override var telemetry = Telemetry(); private set
     override var buttons: ButtonListener? = null
     private var warnings = emptyList<String>()
+    private val settings = DjiOptions { f -> main.post(f) }
+    override val gallery: Gallery = DjiGallery({ craft?.camera }) { f -> main.post(f) }
 
     private fun update(change: Telemetry.() -> Telemetry) { main.post { if (craft != null) telemetry = telemetry.change() } }
 
-    fun detach() { craft = null; telemetry = Telemetry() }
+    fun detach() { craft = null; telemetry = Telemetry(); settings.clear() }
 
     fun attach(a: Aircraft) {
         craft = a
+        // The parts of the aircraft wake up at different times, so ask more than once.
+        for (wait in listOf(500L, 4000L, 10_000L)) main.postDelayed({ if (craft === a) settings.read(a) }, wait)
         val fc = a.flightController
         fc.setStateCallback { s ->
             val l = s.aircraftLocation; val h = s.homeLocation
@@ -116,11 +133,12 @@ class DjiLink : DroneLink {
                 north = s.velocityX.toDouble(), east = s.velocityY.toDouble(), up = -s.velocityZ.toDouble(),
                 heading = s.attitude.yaw, satellites = s.satelliteCount, gpsGood = s.gpsSignalLevel in GOOD_GPS && s.satelliteCount >= 8,
                 motorsOn = s.areMotorsOn(), flying = s.isFlying, automatic = auto, landingNeedsConfirm = s.isLandingConfirmationNeeded,
-                mode = s.flightModeString ?: "", windWarning = s.flightWindWarning == FlightWindWarning.LEVEL_2, warnings = warnings) }
+                mode = s.flightModeString ?: "", windWarning = s.flightWindWarning == FlightWindWarning.LEVEL_2, warnings = warnings, flightLeft = s.goHomeAssessment?.remainingFlightTime?.takeIf { it in 1..7200 } ?: 0) }
         }
-        a.battery?.setStateCallback { b -> update { copy(battery = b.chargeRemainingInPercent, batteryTemp = b.temperature.toDouble()) } }
+        a.battery?.setStateCallback { b -> update { copy(battery = b.chargeRemainingInPercent, batteryTemp = b.temperature.toDouble(), volts = b.voltage / 1000.0) } }
         a.gimbal?.setStateCallback { g -> update { copy(gimbalPitch = g.attitudeInDegrees.pitch.toDouble()) } }
         a.airLink?.setDownlinkSignalQualityCallback { q -> update { copy(signal = q) } }
+        a.airLink?.setUplinkSignalQualityCallback { q -> update { copy(uplink = q) } }
         var fnWas = false; var pauseWas = false
         a.remoteController?.setHardwareStateCallback { r ->
             // DJI reports the Mini 2 controller's Fn button as C1. The others are watched in case a firmware differs.
@@ -134,9 +152,9 @@ class DjiLink : DroneLink {
             val moved = listOfNotNull(r.leftStick, r.rightStick).any { abs(it.horizontalPosition) > 60 || abs(it.verticalPosition) > 60 }
             update { copy(sticksMoved = moved || pause) }
         }
-        a.camera?.setSystemStateCallback { c -> update { copy(recording = c.isRecording, recordSeconds = c.currentVideoRecordingTimeInSeconds,
+        a.camera?.setSystemStateCallback { c -> update { copy(recording = c.isRecording, recordSeconds = c.currentVideoRecordingTimeInSeconds, shooting = c.isShootingIntervalPhoto,
             videoMode = c.mode == SettingsDefinitions.CameraMode.RECORD_VIDEO || c.flatMode == SettingsDefinitions.FlatCameraMode.VIDEO_NORMAL) } }
-        a.camera?.setStorageStateCallBack { s -> update { copy(cardReady = s.isInserted && !s.isFull && !s.hasError() && !s.isReadOnly && !s.isInvalidFormat, photosLeft = s.availableCaptureCount.toInt()) } }
+        a.camera?.setStorageStateCallBack { s -> update { copy(cardReady = s.isInserted && !s.isFull && !s.hasError() && !s.isReadOnly && !s.isInvalidFormat, photosLeft = s.availableCaptureCount.toInt(), videoLeft = s.availableRecordingTimeInSeconds) } }
         a.setDiagnosticsInformationCallback { d -> val w = d.mapNotNull { it.reason }.distinct(); main.post { warnings = w } }
     }
 
@@ -202,6 +220,14 @@ class DjiLink : DroneLink {
     }
     override fun stopVideo(done: Done) = with(done) { it.camera?.stopRecordVideo(cb(done)) ?: done.done("The camera is not ready.") }
     override fun lockExposure(locked: Boolean, done: Done) = with(done) { it.camera?.setAELock(locked, cb(done)) ?: done.done("The camera is not ready.") }
+
+    override val options get() = settings.values
+    override val info get() = settings.info
+    override fun readOptions() { craft?.let(settings::read) }
+    override fun change(setting: Setting, value: String, done: Done) = with(done) { settings.change(it, setting, value, done) }
+    override fun setPhotoMode(mode: PhotoMode, done: Done) = with(done) { a -> a.camera?.let { photoMode(it, mode, cb(done)) } ?: done.done("The camera is not ready.") }
+    override fun stopPhotos(done: Done) = with(done) { it.camera?.stopShootPhoto(cb(done)) ?: done.done("The camera is not ready.") }
+    override fun meterAt(x: Double, y: Double, done: Done) = with(done) { a -> a.camera?.let { meter(it, x, y, cb(done)) } ?: done.done("The camera is not ready.") }
 
     private companion object {
         val AUTOMATIC = setOf(FlightMode.AUTO_TAKEOFF, FlightMode.ASSISTED_TAKEOFF, FlightMode.AUTO_LANDING, FlightMode.ATTI_LANDING, FlightMode.GO_HOME, FlightMode.CONFIRM_LANDING, FlightMode.MOTORS_JUST_STARTED)
