@@ -7,7 +7,9 @@ final class Turning: NSObject, UIApplicationDelegate {
         didSet {
             guard let s = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
             s.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
-            s.requestGeometryUpdate(.iOS(interfaceOrientations: allowed))
+            // On the way out, turn back upright unless the phone really is held sideways.
+            let held = UIDevice.current; held.beginGeneratingDeviceOrientationNotifications()
+            s.requestGeometryUpdate(.iOS(interfaceOrientations: allowed == .landscape || held.orientation.isLandscape ? .landscape : .portrait))
         }
     }
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask { UIDevice.current.userInterfaceIdiom == .pad ? .all : Self.allowed }

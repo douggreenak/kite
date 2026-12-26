@@ -40,7 +40,7 @@ final class FlightUITests: XCTestCase {
         XCTAssert(app.buttons["STOP"].waitForExistence(timeout: 15)); XCTAssert(text(" of 9").waitForExistence(timeout: 10)); sleep(8); shot("25-panorama-flying"); tap("Fn"); XCTAssert(app.buttons["STOP"].waitForNonExistence(timeout: 8))
         tap("Panorama"); tap("QuickShots"); XCTAssert(text("Needs clear air").waitForExistence(timeout: 5)); shot("26-quickshots"); tap("Done")
         tap("Flight settings"); XCTAssert(text("Maximum height").waitForExistence(timeout: 5)); shot("27-safety"); tap("Camera"); sleep(1); shot("28-camera"); tap("Control"); sleep(1); shot("29-control"); tap("About"); XCTAssert(text("Simulated Mini 2").waitForExistence(timeout: 5)); tap("Done")
-        tap("Land"); tap("Land now"); XCTAssert(app.buttons["Take off"].waitForExistence(timeout: 40)); tap("Album"); XCTAssert(app.buttons["DJI_0001.JPG"].waitForExistence(timeout: 8)); shot("30-album")
+        tap("Land"); tap("Land now"); XCTAssert(app.buttons["Take off"].waitForExistence(timeout: 40)); tap("Album"); XCTAssert(app.buttons["DJI_0001.JPG"].waitForExistence(timeout: 8)); sleep(1); let screen = app.windows.firstMatch.frame; XCTAssert(screen.height > screen.width, "still sideways"); shot("30-album")
         tap("Back"); tap("Back"); tap("Find my drone"); XCTAssert(text("Last seen").waitForExistence(timeout: 5)); sleep(3); shot("31-find")
     }
 }
