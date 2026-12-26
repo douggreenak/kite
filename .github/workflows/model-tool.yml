@@ -15,7 +15,10 @@ jobs:
       - name: Build
         run: |
           mkdir triplets; printf '%s\n' 'set(VCPKG_TARGET_ARCHITECTURE x64)' 'set(VCPKG_CRT_LINKAGE dynamic)' 'set(VCPKG_LIBRARY_LINKAGE static)' 'set(VCPKG_CMAKE_SYSTEM_NAME Darwin)' 'set(VCPKG_OSX_ARCHITECTURES x86_64)' 'set(VCPKG_OSX_DEPLOYMENT_TARGET 13.0)' 'set(VCPKG_BUILD_TYPE release)' > triplets/x64-osx-kite.cmake
-          cmake -S mvs -B make -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=$PWD/vcpkg/scripts/buildsystems/vcpkg.cmake -DVCPKG_OVERLAY_TRIPLETS=$PWD/triplets -DVCPKG_TARGET_TRIPLET=x64-osx-kite -DVCPKG_INSTALL_OPTIONS=--clean-after-build -DOpenMVS_USE_CUDA=OFF -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 || { find vcpkg/buildtrees -name '*.log' -newer triplets -size +0 | xargs ls -t | head -3 | xargs tail -40; exit 1; }
+          # Finished libraries are kept, so trying again after a lost connection is quick.
+          set_up() { cmake -S mvs -B make -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=$PWD/vcpkg/scripts/buildsystems/vcpkg.cmake -DVCPKG_OVERLAY_TRIPLETS=$PWD/triplets -DVCPKG_TARGET_TRIPLET=x64-osx-kite -DVCPKG_INSTALL_OPTIONS=--clean-after-build -DOpenMVS_USE_CUDA=OFF -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0; }
+          for i in 1 2 3 4 5; do set_up && break; [ $i = 5 ] || { rm -rf make; sleep 60; }; done
+          [ -f make/build.ninja ] || { find vcpkg/buildtrees -name '*.log' -newer triplets -size +0 | xargs ls -t | head -3 | xargs tail -40; exit 1; }
           cmake --build make --parallel 4 --target InterfaceCOLMAP DensifyPointCloud ReconstructMesh RefineMesh TextureMesh
       - run: |
           D=openmvs-x86_64-apple-darwin; mkdir $D; for x in InterfaceCOLMAP DensifyPointCloud ReconstructMesh RefineMesh TextureMesh; do cp "$(find make -type f -perm +111 -name $x | head -1)" $D/; codesign -s - -f $D/$x; done
