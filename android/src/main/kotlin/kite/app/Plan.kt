@@ -75,8 +75,11 @@ private fun Editor(wide: Boolean, start: Mission, close: () -> Unit, fly: (Missi
         note = "Checking ground heights…"; Model.fetchTerrain(need) { note = it }
     }
 
+    val route = ready?.waypoints?.map { it.position } ?: spots
+    LaunchedEffect(spots, Model.airBusy) { kotlinx.coroutines.delay(1000); Model.fetchAirspace(route.ifEmpty { listOfNotNull(home) }) }
+
     val map: @Composable (Modifier) -> Unit = { mod -> Box(mod) {
-        MapBox(Modifier.fillMaxSize(), handle, MapContent(ready?.waypoints ?: emptyList(), mapping?.area ?: emptyList(), picked, mapping == null),
+        MapBox(Modifier.fillMaxSize(), handle, MapContent(ready?.waypoints ?: emptyList(), mapping?.area ?: emptyList(), if (Model.air) Model.airspace?.zones ?: emptyList() else emptyList(), picked, mapping == null),
             onTap = { p, hit ->
                 if (mapping == null) { if (hit >= 0) picked = hit else { val last = m.waypoints.lastOrNull(); change(m.copy(waypoints = m.waypoints + (last?.copy(position = p, actions = emptyList()) ?: Waypoint(p, 30.0)))); picked = m.waypoints.size - 1 } }
                 else if (outline) change(m.copy(mapping = mapping.copy(area = mapping.area + p)))
@@ -97,6 +100,8 @@ private fun Editor(wide: Boolean, start: Mission, close: () -> Unit, fly: (Missi
         OutlinedTextField(m.name, { m = m.copy(name = it.take(60)) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Name") })
         if (mapping != null) MappingPanel(m, mapping, plan, drawing, outline, { drawing = it; outline = false }, { outline = it; drawing = false; if (it) change(m.copy(mapping = mapping.copy(area = emptyList()))) }) { change(m.copy(mapping = it)) }
         else WaypointPanel(m, picked, { picked = it }) { change(it) }
+        if (ready != null) AirNotes(route, ready.waypoints.maxOf { it.height })
+        Row(verticalAlignment = Alignment.CenterVertically) { Switch(Model.air, { Model.showAir(it) }); Spacer(Modifier.width(10.dp)); Text("Show airspace on the map") }
         note?.let { Text(it, color = MaterialTheme.colorScheme.secondary); if (!Model.terrainBusy) TextButton({ again++ }) { Text("Try again") } }
         Row(verticalAlignment = Alignment.CenterVertically) { Switch(m.finish == FinishAction.RETURN_HOME, { change(m.copy(finish = if (it) FinishAction.RETURN_HOME else FinishAction.HOVER)) }); Spacer(Modifier.width(10.dp)); Text("Return home when finished") }
     } } }
@@ -156,4 +161,13 @@ private fun WaypointPanel(m: Mission, i: Int, pick: (Int) -> Unit, set: (Mission
         TextButton({ set(m.copy(waypoints = m.waypoints.toMutableList().apply { add(i + 1, removeAt(i)) })); pick(i + 1) }, enabled = i < m.waypoints.size - 1) { Text("Later") }
         TextButton({ set(m.copy(waypoints = m.waypoints.filterIndexed { k, _ -> k != i })); pick(-1) }) { Text("Delete point") }
     }
+}
+
+/** What the FAA says about flying here. Red needs special permission, and blue needs an authorization. */
+@Composable
+internal fun AirNotes(route: List<GeoPoint>, height: Double) {
+    if (Model.airBusy && Model.airspace?.near(route) != true) { Text("Checking airspace…", color = MaterialTheme.colorScheme.onSurfaceVariant); return }
+    val l = remember(route, height, Model.airspace, Model.airBusy, Model.metric) { Model.airNotes(route, height) }
+    if (l.isEmpty()) Text("No airspace restrictions found here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    l.forEach { n -> Text(n.text, color = when (n.kind) { ZoneKind.NO_FLY -> MaterialTheme.colorScheme.error; ZoneKind.CONTROLLED -> MaterialTheme.colorScheme.primary; else -> MaterialTheme.colorScheme.secondary }) }
 }

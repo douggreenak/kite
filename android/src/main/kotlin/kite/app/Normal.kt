@@ -74,7 +74,9 @@ fun NormalScreen(back: () -> Unit, album: () -> Unit) {
     var menu by rememberSaveable { mutableStateOf(false) }; var modes by remember { mutableStateOf(false) }; var pro by rememberSaveable { mutableStateOf(false) }; var picking by remember { mutableStateOf<Setting?>(null) }
     var spot by remember { mutableStateOf<Offset?>(null) }
     val handle = rememberMapHandle(); val home = t.home
-    val content = MapContent(track = remember(s.track.size / 5, s.track.size == 0) { s.track.map { GeoPoint(it.lat, it.lon) } })
+    val content = MapContent(track = remember(s.track.size / 5, s.track.size == 0) { s.track.map { GeoPoint(it.lat, it.lon) } }, air = if (Model.air) Model.airspace?.zones ?: emptyList() else emptyList())
+    LaunchedEffect(t.position == null, Model.airBusy) { t.position?.let { Model.fetchAirspace(listOf(it)) } }
+    LiveCopy(t)
     fun fail(what: String) = Done { e -> if (e != null) s.say("$what failed: $e") }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -95,6 +97,7 @@ fun NormalScreen(back: () -> Unit, album: () -> Unit) {
             }
             if (zoom != null && zoom.choices.isNotEmpty()) TextButton({ val i = zoom.choices.indexOfFirst { it.id == zoom.value }; s.change(Setting.ZOOM, zoom.choices[(i + 1) % zoom.choices.size].id) }, Modifier.align(Alignment.CenterEnd).displayCutoutPadding().padding(end = 96.dp).background(Shade, CircleShape), enabled = !busy) { Text(zoom.title, color = Color.White, fontWeight = FontWeight.Bold) }
         }
+        if (Model.bars && !mapBig) Bars(t, Modifier.align(Alignment.TopEnd).displayCutoutPadding().padding(top = 60.dp, end = 110.dp))
         MapBox(if (mapBig) Modifier.fillMaxSize() else small, handle, content)
         if (mapBig) Camera(small, t, grid = false)
         Box(small.clickable(onClickLabel = "Swap map and camera") { mapBig = !mapBig })
@@ -122,7 +125,7 @@ fun NormalScreen(back: () -> Unit, album: () -> Unit) {
             Column(Modifier.align(Alignment.CenterStart).displayCutoutPadding().padding(start = 12.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!t.motorsOn) Button({ val p = s.problemsBeforeTakeoff(); val noGps = !t.gpsGood
                     ask = if (noGps) Ask("Take off without GPS?", "The drone will not know where home is and cannot return by itself. Outdoors, wait for GPS. Indoors, keep the light on and stay low.", "Take off") { s.takeOffWithoutGps() }
-                    else Ask("Take off?", (p + "The drone will rise about 4 feet and hover. Keep people and objects well clear.").joinToString("\n\n"), "Take off") { s.takeOff() } }) { Text("Take off") }
+                    else Ask("Take off?", (Model.airNotes(listOfNotNull(t.position), s.limits.maxHeight).map { it.text } + p + "The drone will rise about 4 feet and hover. Keep people and objects well clear.").joinToString("\n\n"), "Take off") { s.takeOff() } }) { Text("Take off") }
                 else {
                     if (t.landingNeedsConfirm) Button({ s.link.confirmLanding(fail("Landing")) }) { Text("Ground is clear, land") } else SmallButton("Land") { ask = Ask("Land here?", "The drone will come straight down.", "Land") { s.land() } }
                     if (home != null) SmallButton("Home") { ask = Ask("Return home?", "The drone will climb to ${Fmt.height(s.limits.returnHeight)} if it is lower, fly straight back and land. It cannot avoid obstacles.", "Return home") { s.goHome() } }
@@ -205,7 +208,7 @@ private fun ModePanel(s: KiteSession, close: () -> Unit) {
                         Text(quick.note + ".")
                     } else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Panorama.entries.forEach { p -> FilterChip(pano == p, { pano = p; error = null }, { Text(p.title) }) } }
                     if (no == null) plan.subject?.takeIf { isQuick && quick != QuickShot.ROCKET }?.let { p -> Text("Your subject is the spot in the middle of the picture, ${Fmt.far(distance(p, s.telemetry.position ?: p))} away.") }
-                    if (!isQuick) Text("The photos are saved separately. Kite does not join them yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (!isQuick) Text("After you land, open Album to join the photos into one picture.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Press Fn, move a stick or tap STOP to stop at once.")
                 }
             }
@@ -228,10 +231,12 @@ private fun FlightMenu(s: KiteSession, close: () -> Unit) {
         // Every page starts at its top.
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).verticalScroll(remember(page) { ScrollState(0) }).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (page == Page.SAFETY) {
+                Text("Airspace here", fontWeight = FontWeight.Bold); if (t.position != null) AirNotes(listOf(t.position!!), s.limits.maxHeight) else Text("Waiting for GPS."); Toggle("Show airspace on the map", Model.air) { Model.showAir(it) }
                 LimitSettings(s, 500.0, 8000.0)
                 FilledTonalButton({ s.link.setHomeHere { e -> s.say(if (e == null) "Home is now where the drone is." else "Setting home failed: $e") } }, enabled = t.gpsGood) { Text("Set home to where the drone is") }
             }
-            if (page == Page.CAMERA) { Toggle("Grid lines", Model.grid) { Model.showGrid(it) }; Toggle("Centre mark", Model.centre) { Model.showCentre(it) } }
+            if (page == Page.CAMERA) { Toggle("Grid lines", Model.grid) { Model.showGrid(it) }; Toggle("Centre mark", Model.centre) { Model.showCentre(it) }; Toggle("Histogram", Model.bars) { Model.showBars(it) }; Toggle("Save the live picture while recording", Model.keepLive) { Model.keepLive(it) }
+                Text("Keeps a small copy of each video on this phone, ready to share before you copy the full one from the drone.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
             if (page == Page.CONTROL) { FnSettings(); FilledTonalButton({ s.link.setGimbal(if (t.gimbalPitch < -45) 0.0 else -90.0, 1.0) }) { Text("Camera down or level") } }
             Setting.entries.filter { it.page == page }.forEach { k -> o[k]?.let { v ->
                 val can = !(k.onGround && t.motorsOn) && !s.missionActive && !(t.recording && k.page == Page.CAMERA)
@@ -284,5 +289,28 @@ fun FindScreen(back: () -> Unit) {
                 if (t.connected && Setting.FRONT_LIGHT in s.link.options) FilledTonalButton({ s.change(Setting.FRONT_LIGHT, "on") }) { Text("Turn on its lights") }
             }
         }
+    }
+}
+
+/** How bright the picture is. Bars piled up at either end mean lost detail in the shadows or the sky. */
+@Composable
+private fun Bars(t: Telemetry, m: Modifier) {
+    var h by remember { mutableStateOf<FloatArray?>(null) }
+    LaunchedEffect(Unit) { while (true) { livePicture(Model.session?.telemetry ?: t, 96)?.let { b -> val p = IntArray(b.width * b.height); b.getPixels(p, 0, b.width, 0, 0, b.width, b.height); h = histogram(p) }; kotlinx.coroutines.delay(400) } }
+    h?.let { v -> Canvas(m.size(120.dp, 52.dp).background(Shade, RoundedCornerShape(6.dp)).padding(6.dp).semantics { contentDescription = "Histogram" }) { val w = size.width / v.size; v.forEachIndexed { i, x -> drawRect(if (i == 0 || i == v.size - 1) Color(0xFFFFC857) else Color.White, Offset(i * w, size.height * (1 - x)), androidx.compose.ui.geometry.Size(w, size.height * x)) } } }
+}
+
+/** What the camera sees now, about [width] across, or null if there is no picture. */
+internal suspend fun livePicture(t: Telemetry, width: Int): android.graphics.Bitmap? = if (!Model.simulated) Drone.picture(width) else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { val p = simPicture(t, width); android.graphics.Bitmap.createBitmap(p.argb, p.width, p.height, android.graphics.Bitmap.Config.ARGB_8888) }
+
+/** Saves a small copy of the live picture to the phone for as long as the drone is recording. */
+@Composable
+private fun LiveCopy(t: Telemetry) {
+    val c = LocalContext.current.applicationContext
+    LaunchedEffect(t.recording && Model.keepLive) { if (!t.recording || !Model.keepLive) return@LaunchedEffect
+        val f = java.io.File(c.cacheDir, "LIVE_${java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())}.mp4"); val r = try { VideoWriter(f, 960, 540) } catch (e: Exception) { Model.session?.say("The live picture could not be saved."); return@LaunchedEffect }
+        try { while (true) { livePicture(Model.session?.telemetry ?: t, if (Model.simulated) 320 else 960)?.let { b -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { r.add(b) } }; kotlinx.coroutines.delay(60) } }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { }
+        finally { kotlin.concurrent.thread { if (r.finish()) Phone.keep(c, f) else f.delete() } }
     }
 }
