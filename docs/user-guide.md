@@ -52,11 +52,15 @@ Kite opens with two choices. **Normal flying** is for flying and filming by hand
 | Change the corner to a dial, or clear it | Tap **Dial**, **Hide** or **Map** in the corner |
 | Open every other setting | Tap the three dots |
 
+![The direction dial in the corner](images/android-dial.jpg)
+
 **The dial** shows the drone around you. The arrow points the way the drone faces, H is home, and the top is the way your phone faces. If the phone does not know where you are, the middle is home instead. If it has no compass, the top is north.
 
 **Spoken alerts** tell you about the home point, low battery, weak or lost signal, wind and your limits, so you can watch the drone. Turn them off in **Safety**.
 
 **Low battery:** when the battery is only just enough to get home, the drone counts down from 10 and then returns. Tap **Return now** or **Stay here**.
+
+![Kite asking whether to return home on a low battery](images/android-return.jpg)
 
 **Camera modes:** single photo, bracketed photos, timed photos, video, QuickShots and panoramas. Single and bracketed photos can use a 3, 5 or 10 second timer.
 
