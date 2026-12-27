@@ -102,4 +102,14 @@ class FlightUiTest {
         look(By.descStartsWith("LIVE_"), "live copy", 10).click(); find("Save as a new video"); Thread.sleep(2500); shot("37-video"); tap("Play"); Thread.sleep(1500)
         val r = desc("Part to keep").visibleBounds; d.swipe(r.left + 30, r.centerY(), r.centerX(), r.centerY(), 40); Thread.sleep(800); shot("38-video-trimmed"); tap("Save as a new video"); starts("Your new video is saved", 30); look(By.descStartsWith("EDIT_"), "trimmed video", 10); shot("39-phone-album")
     }
+
+    /** How much work the flying screen makes for the phone while the drone hovers. Written down, not judged, because test machines differ. */
+    @Test fun a3_effort() {
+        tap("Normal flying"); find("SIMULATOR"); tap("Take off"); d.findObjects(By.text("Take off")).last().click(); find("Land", 15); gone("STOP", 15); Thread.sleep(3000)
+        d.executeShellCommand("dumpsys gfxinfo ${inst.targetContext.packageName} reset"); val cpu = android.os.Process.getElapsedCpuTime(); val at = android.os.SystemClock.elapsedRealtime()
+        var main = 0L; inst.runOnMainSync { main = android.os.SystemClock.currentThreadTimeMillis() }; Thread.sleep(20_000); inst.runOnMainSync { main = android.os.SystemClock.currentThreadTimeMillis() - main }
+        val sec = (android.os.SystemClock.elapsedRealtime() - at) / 1000.0
+        val frames = d.executeShellCommand("dumpsys gfxinfo ${inst.targetContext.packageName}").lines().filter { Regex("Total frames|Janky frames:|50th|90th|99th").containsMatchIn(it) && "gpu" !in it }.take(5).joinToString("; ") { it.trim() }
+        File(shots, "effort.txt").writeText("All threads %.0f%% of one core, main thread %.0f%%. %s\n".format((android.os.Process.getElapsedCpuTime() - cpu) / sec / 10, main / sec / 10, frames))
+    }
 }

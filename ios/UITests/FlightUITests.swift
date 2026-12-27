@@ -3,7 +3,7 @@ import XCTest
 /// Drives the real screens in the simulator, flying the simulated drone.
 final class FlightUITests: XCTestCase {
     let app = XCUIApplication()
-    override func setUp() { continueAfterFailure = false; app.launch(); if !name.contains("test4") && !name.contains("test5") { tap("Mapping and missions") } }
+    override func setUp() { continueAfterFailure = false; app.launch(); if !["test4", "test5", "test6"].contains(where: name.contains) { tap("Mapping and missions") } }
     private func shot(_ n: String) { let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = n; a.lifetime = .keepAlways; add(a) }
     private func tap(_ n: String, _ wait: Double = 10) { let b = app.buttons[n].firstMatch; XCTAssert(b.waitForExistence(timeout: wait), "no button \(n)"); b.tap() }
     private func text(_ part: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch }
@@ -85,5 +85,11 @@ final class FlightUITests: XCTestCase {
         // Apple's picker belongs to another app, so its pictures can only be touched by place. Its button has had two names.
         v.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).tap(); sleep(1); let add = app.navigationBars["Videos"].buttons.matching(NSPredicate(format: "label IN {'Add', 'Done'}")).firstMatch; XCTAssert(add.waitForExistence(timeout: 5)); add.tap()
         let from = app.sliders["Start"]; XCTAssert(from.waitForExistence(timeout: 20)); sleep(2); from.adjust(toNormalizedSliderPosition: 0.4); sleep(1); shot("39-trim"); tap("Save"); XCTAssert(text("Your new video is in Photos").waitForExistence(timeout: 30)); shot("40-trimmed")
+    }
+    /// How much work the flying screen makes for the phone while the drone hovers. Written down, not judged, because test machines differ.
+    func test6Effort() {
+        tap("Normal flying"); tap("Take off"); tap("Take off now"); XCTAssert(app.buttons["Land"].waitForExistence(timeout: 15)); XCTAssert(app.buttons["STOP"].waitForNonExistence(timeout: 12))
+        let o = XCTMeasureOptions(); o.iterationCount = 3
+        measure(metrics: [XCTCPUMetric(application: app)], options: o) { sleep(6) }
     }
 }
