@@ -152,7 +152,7 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
         add(Check("Picture signal", "${t.signal}%", t.signal < 40)); if (t.uplink > 0) add(Check("Control signal", "${t.uplink}%", t.uplink < 40))
         add(Check("Wind", if (t.windWarning) "Strong" else "Normal", t.windWarning))
         add(Check("Memory card", if (!t.cardReady) "Missing, full or not usable" else "Room for ${t.photosLeft} photos" + if (t.videoLeft >= 60) " or ${t.videoLeft / 60} minutes of video" else "", !t.cardReady))
-    }
+    }.sortedBy { !it.bad } // problems first, so none hides below the edge of a small screen
 
     fun lockExposure(on: Boolean) { if (missionActive) return; link.lockExposure(on) { e -> if (e == null) { exposureLocked = on; say(if (on) "Brightness locked." else "Brightness is automatic again.") } else say("Brightness lock failed: $e") } }
     /** Sets the brightness for one spot, and holds it there if [lock] is set. */

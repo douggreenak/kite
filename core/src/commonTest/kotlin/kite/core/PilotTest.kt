@@ -70,7 +70,7 @@ class PilotTest {
     }
     @Test fun checksAndWarnings() {
         val r = up(); assertTrue(r.s.checks().none { it.bad }, r.s.checks().filter { it.bad }.toString()); assertNull(r.s.warning)
-        r.sim.weakGps = true; r.sim.battery = 18.0; r.run(0.5); assertEquals(setOf("Battery", "GPS"), r.s.checks().filter { it.bad }.map { it.name }.toSet()); assertEquals("Battery low. Land now.", r.s.warning)
+        r.sim.weakGps = true; r.sim.battery = 18.0; r.run(0.5); assertEquals(setOf("Battery", "GPS"), r.s.checks().filter { it.bad }.map { it.name }.toSet()); assertEquals(listOf(true, true, false), r.s.checks().take(3).map { it.bad }, "problems come first"); assertEquals("Battery low. Land now.", r.s.warning)
         assertEquals("Not connected", KiteSession(SimDrone(O), null, true).checks()[0].value)
     }
     @Test fun leansTheWayItGoes() { val r = up(0.0); r.sim.pilot = Vec2(0.0, 8.0); r.run(0.3); assertTrue(r.s.telemetry.pitch < -3, "nose down to go forward: ${r.s.telemetry.pitch}"); r.run(6.0); near(r.s.telemetry.pitch, 0.0, 1.0) }

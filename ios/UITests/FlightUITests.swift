@@ -97,10 +97,10 @@ final class FlightUITests: XCTestCase {
         tap("How to fly"); XCTAssert(text("Before you go").waitForExistence(timeout: 5)); shot("50-guide"); tap("Back")
         tap("Normal flying"); tap("Take off"); tap("Take off now"); XCTAssert(app.buttons["Land"].waitForExistence(timeout: 15)); XCTAssert(app.buttons["STOP"].waitForNonExistence(timeout: 12)); tap("Up"); sleep(3)
         tap("Show the dial"); let dial = app.otherElements.matching(NSPredicate(format: "label BEGINSWITH 'Direction dial'")).firstMatch; XCTAssert(dial.waitForExistence(timeout: 5)); sleep(1); shot("51-dial"); tap("Hide this"); shot("52-hidden"); tap("Show the map")
-        text("SIMULATOR").tap(); XCTAssert(text("Compass and motion sensors").waitForExistence(timeout: 5)); shot("53-status"); tap("Done")
+        text("SIMULATOR").tap(); XCTAssert(text("Needed to get home").waitForExistence(timeout: 5)); shot("53-status"); scrollTo(text("Compass and motion sensors")); tap("Done")
         tap("Lock brightness"); tap("Unlock brightness"); XCTAssert(app.buttons["Lock brightness"].waitForExistence(timeout: 5))
         let w = app.windows.firstMatch; w.coordinate(withNormalizedOffset: .init(dx: 0.45, dy: 0.5)).press(forDuration: 1.2); XCTAssert(app.buttons["Unlock brightness"].waitForExistence(timeout: 5), "holding did not lock"); shot("54-held-to-lock"); tap("Unlock brightness")
         tap("Swap map and camera"); tap("Street map"); sleep(3); shot("55-map"); tap("Satellite"); tap("Swap map and camera"); XCTAssert(app.buttons["Satellite"].waitForNonExistence(timeout: 5))
-        tap("Land"); tap("Land now"); XCTAssert(app.buttons["Take off"].waitForExistence(timeout: 60)); sleep(4); tap("Back"); tap("Flight records"); text("photos, simulator").tap(); let m = app.sliders["Moment of the flight"]; XCTAssert(m.waitForExistence(timeout: 10)); m.adjust(toNormalizedSliderPosition: 0.6); sleep(3); shot("56-replay")
+        tap("Land"); tap("Land now"); XCTAssert(app.buttons["Take off"].waitForExistence(timeout: 60)); sleep(4); tap("Back"); tap("Flight records"); let row = text("photos, simulator"); XCTAssert(row.waitForExistence(timeout: 10)); row.tap(); let m = app.sliders["Moment of the flight"]; XCTAssert(m.waitForExistence(timeout: 10)); m.adjust(toNormalizedSliderPosition: 0.6); sleep(3); shot("56-replay")
     }
 }
