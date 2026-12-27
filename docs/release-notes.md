@@ -9,6 +9,7 @@
 - **Panoramas:** the album joins the photos into one wide or 360° picture
 - **Videos:** play them from the drone, then trim and join them on your phone
 - **Live streaming on iPhone.** Android already had it
+- **STOP acts the moment you touch it,** instead of when your finger lifts
 - A histogram, an overexposure warning, and a small copy of each video saved to your phone while the drone records
 
 **New in Splatter**
