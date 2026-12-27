@@ -22,6 +22,9 @@ import dji.common.flightcontroller.ConnectionFailSafeBehavior
 import dji.common.flightcontroller.FlightMode
 import dji.common.flightcontroller.FlightWindWarning
 import dji.common.flightcontroller.GPSSignalLevel
+import dji.common.flightcontroller.SmartRTHState
+import dji.common.flightcontroller.imu.CalibrationState
+import dji.common.flightcontroller.imu.SensorState
 import dji.common.flightcontroller.virtualstick.*
 import dji.common.gimbal.Rotation
 import dji.common.gimbal.RotationMode
@@ -111,13 +114,13 @@ class DjiLink : DroneLink {
     private var craft: Aircraft? = null
     override var telemetry = Telemetry(); private set
     override var buttons: ButtonListener? = null
-    private var warnings = emptyList<String>()
+    private var warnings = emptyList<String>(); private var sensors = ""
     private val settings = DjiOptions { f -> main.post(f) }
     override val gallery: Gallery = DjiGallery({ craft?.camera }) { f -> main.post(f) }
 
     private fun update(change: Telemetry.() -> Telemetry) { main.post { if (craft != null) telemetry = telemetry.change() } }
 
-    fun detach() { craft = null; telemetry = Telemetry(); settings.clear() }
+    fun detach() { craft = null; telemetry = Telemetry(); sensors = ""; settings.clear() }
 
     fun attach(a: Aircraft) {
         craft = a
@@ -127,6 +130,8 @@ class DjiLink : DroneLink {
         fc.setStateCallback { s ->
             val l = s.aircraftLocation; val h = s.homeLocation
             fun point(lat: Double, lon: Double) = if (lat.isFinite() && lon.isFinite() && abs(lat) <= 90 && abs(lon) <= 180 && (lat != 0.0 || lon != 0.0)) GeoPoint(lat, lon) else null
+            val g = s.goHomeAssessment
+            val sensor = if (a.flightController?.compass?.hasError() == true) "Compass error. Move away from metal, or calibrate it in Safety." else sensors
             val auto = s.isGoingHome || s.flightMode in AUTOMATIC
             update { copy(
                 connected = true, updatedAt = Clock.now(), model = a.model?.displayName ?: "DJI drone",
@@ -136,10 +141,19 @@ class DjiLink : DroneLink {
                 north = s.velocityX.toDouble(), east = s.velocityY.toDouble(), up = -s.velocityZ.toDouble(),
                 heading = s.attitude.yaw, satellites = s.satelliteCount, gpsGood = s.gpsSignalLevel in GOOD_GPS && s.satelliteCount >= 8,
                 motorsOn = s.areMotorsOn(), flying = s.isFlying, automatic = auto, landingNeedsConfirm = s.isLandingConfirmationNeeded,
-                mode = s.flightModeString ?: "", windWarning = s.flightWindWarning == FlightWindWarning.LEVEL_2, warnings = warnings, flightLeft = s.goHomeAssessment?.remainingFlightTime?.takeIf { it in 1..7200 } ?: 0) }
+                mode = s.flightModeString ?: "", windWarning = s.flightWindWarning == FlightWindWarning.LEVEL_2, warnings = warnings, flightLeft = g?.remainingFlightTime?.takeIf { it in 1..7200 } ?: 0,
+                roll = s.attitude.roll, pitch = s.attitude.pitch, returning = s.isGoingHome, sensorProblem = sensor, returnBattery = g?.batteryPercentageNeededToGoHome?.takeIf { it in 1..99 } ?: 0,
+                returnCountdown = if (g?.smartRTHState == SmartRTHState.COUNTING_DOWN) g.smartRTHCountdown.coerceIn(1, 60) else 0) }
         }
-        a.battery?.setStateCallback { b -> update { copy(battery = b.chargeRemainingInPercent, batteryTemp = b.temperature.toDouble(), volts = b.voltage / 1000.0) } }
-        a.gimbal?.setStateCallback { g -> update { copy(gimbalPitch = g.attitudeInDegrees.pitch.toDouble()) } }
+        fc.setIMUStateCallback { i -> val bad = listOf(i.gyroscopeState, i.accelerometerState) + (i.subIMUState?.flatMap { listOf(it.gyroscopeState, it.accelerometerState) } ?: emptyList())
+            val w = when {
+                i.calibrationState == CalibrationState.CALIBRATING -> "Calibrating the motion sensors, ${i.calibrationProgress.coerceIn(0, 100)}%."
+                bad.any { it == SensorState.CALIBRATION_FAILED || it == SensorState.DATA_EXCEPTION || it == SensorState.LARGE_BIAS } -> "The motion sensors need calibrating, in Safety."
+                bad.any { it == SensorState.WARMING_UP } -> "The motion sensors are warming up. Wait before you take off."
+                else -> "" }
+            main.post { sensors = w } }
+        a.battery?.setStateCallback { b -> update { copy(cycles = b.numberOfDischarges.coerceIn(0, 5000), battery = b.chargeRemainingInPercent, batteryTemp = b.temperature.toDouble(), volts = b.voltage / 1000.0) } }
+        a.gimbal?.setStateCallback { g -> gimbalMode = g.mode; update { copy(gimbalPitch = g.attitudeInDegrees.pitch.toDouble()) } }
         a.airLink?.setDownlinkSignalQualityCallback { q -> update { copy(signal = q) } }
         a.airLink?.setUplinkSignalQualityCallback { q -> update { copy(uplink = q) } }
         var fnWas = false; var pauseWas = false
@@ -179,6 +193,9 @@ class DjiLink : DroneLink {
         }
     }
     override fun setHomeHere(done: Done) = with(done) { it.flightController.setHomeLocationUsingAircraftCurrentLocation(cb(done)) }
+
+    override fun setHome(place: GeoPoint, done: Done) = with(done) { it.flightController.setHomeLocation(dji.common.model.LocationCoordinate2D(place.lat, place.lon), cb(done)) }
+    override fun answerReturn(yes: Boolean, done: Done) = with(done) { it.flightController.confirmSmartReturnToHomeRequest(yes, cb(done)) }
 
     override fun applyLimits(limits: Limits, done: Done) = with(done) { a ->
         val fc = a.flightController; val errors = ArrayList<String>(); var left = 5

@@ -64,6 +64,8 @@ struct AlbumView: View {
     @ViewBuilder private func bar(_ l: [CardFile]) -> some View {
         if let saving { HStack { Text(saving); ProgressView(value: part); Button("Cancel") { self.saving = nil; gallery.cancelDownload() } }.padding(14) } else if !l.isEmpty {
             HStack { Button("Save to phone") { save(l, l.count) }.buttonStyle(.borderedProminent).foregroundStyle(.black); Button("Delete") { remove = l }.buttonStyle(.bordered); if l.count > 1, !l.contains(where: \.video) { Button("Join panorama") { join(l.sorted { $0.name < $1.name }) }.buttonStyle(.bordered) }; Text("\(l.count) selected, \(l.reduce(0) { $0 + $1.bytes } / 1_000_000) MB").font(.footnote) }.padding(14)
+        } else { let new = (files ?? []).filter { !model.copied.contains(Model.copyKey($0)) }
+            if !new.isEmpty { Button("Save \(new.count) new to phone, \(new.reduce(0) { $0 + $1.bytes } / 1_000_000) MB") { save(new, new.count) }.buttonStyle(.bordered).padding(14) }
         }
     }
 
@@ -82,7 +84,7 @@ struct AlbumView: View {
         gallery.download(file: f, path: to.path, progress: Part { part = $0 }, done: Reply { e in
             if saving == nil { return }
             if let e { saving = nil; note = e; return }
-            Task { let e = await Phone.keep(to, video: f.video); try? FileManager.default.removeItem(at: to); if let e { saving = nil; note = e } else if saving != nil { save(Array(l.dropFirst()), all) } }
+            Task { let e = await Phone.keep(to, video: f.video); try? FileManager.default.removeItem(at: to); if let e { saving = nil; note = e } else if saving != nil { model.rememberCopied(f); save(Array(l.dropFirst()), all) } }
         })
     }
 

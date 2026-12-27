@@ -29,9 +29,13 @@ enum class Setting(val title: String, val page: Page, val kind: OptionKind, val 
     LOW_BATTERY("Low battery warning", Page.SAFETY, OptionKind.CHOICE),
     SMART_RETURN("Return home when the battery is only enough for that", Page.SAFETY, OptionKind.SWITCH),
     FRONT_LIGHT("Drone lights", Page.SAFETY, OptionKind.SWITCH, "Turning them on can help you find the drone."),
+    PROP_GUARD("Propeller guard fitted", Page.SAFETY, OptionKind.SWITCH, "Only for DJI's own guard. The drone flies slower and lands sooner.", "Turn this on only while the guard is fitted. The drone then stops checking its propellers and the wind.", true),
+    LANDING_CHECK("Check the ground when landing", Page.SAFETY, OptionKind.SWITCH, "The drone looks for flat ground and asks you if it is not sure."),
+    BEEP("Beep to help find the drone", Page.SAFETY, OptionKind.SWITCH, "The motors make a sound. Only works while the drone is on and in range.", onGround = true),
     COMPASS("Calibrate compass", Page.SAFETY, OptionKind.ACTION, "Only when Kite asks, or far from where you last flew.", "Go outside, away from metal and cars. After you start: hold the drone level and turn it all the way round, then point its nose down and turn it round again.", true),
     IMU("Calibrate IMU", Page.SAFETY, OptionKind.ACTION, "The sensors that keep the drone level.", "Take off the propellers. Put the drone on a flat, still table and do not touch it. It takes about 5 minutes. The drone may ask you to place it on each side.", true),
 
+    GIMBAL_MODE("Camera movement", Page.CONTROL, OptionKind.CHOICE, "Follow keeps the horizon level. FPV tips with the drone, like looking out of a plane."),
     GIMBAL_UP("Let the camera tilt above level", Page.CONTROL, OptionKind.SWITCH, "Up to 20° up. The propellers may show in the picture."),
     GIMBAL_SPEED("Camera tilt speed", Page.CONTROL, OptionKind.CHOICE),
     GIMBAL_SMOOTH("Camera tilt smoothness", Page.CONTROL, OptionKind.CHOICE),
@@ -41,7 +45,8 @@ enum class Setting(val title: String, val page: Page, val kind: OptionKind, val 
     PAIR("Pair a controller", Page.CONTROL, OptionKind.ACTION, "Only for a new or repaired controller.", "Kite loses contact with the drone until pairing is done. Hold the drone's power button for 4 seconds until it beeps.", true),
 
     BAND("Radio band", Page.TRANSMISSION, OptionKind.CHOICE, "Automatic suits nearly every place."),
-    CHANNEL_MODE("Channel", Page.TRANSMISSION, OptionKind.CHOICE);
+    CHANNEL_MODE("Channel", Page.TRANSMISSION, OptionKind.CHOICE),
+    CHANNEL("Channel to stay on", Page.TRANSMISSION, OptionKind.CHOICE, "Used only when Channel is not automatic.");
 
     /** Ask first, because the change is hard to undo or alters how the aircraft flies. */
     val needsAsking: Boolean get() = ask != null

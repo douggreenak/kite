@@ -24,10 +24,13 @@ struct FlightView: View {
     @State private var track: [GeoPoint] = []
     @State private var csv: URL?
     @State private var gpx: URL?
+    @State private var moment = 0.0
     var body: some View {
         VStack {
             if let l = log {
-                MapCard(ticker: model.slow, content: MapContentData(track: track), focus: track.first)
+                let x = l.samples.isEmpty ? nil : l.samples[min(l.samples.count - 1, max(0, Int(moment)))]
+                MapCard(ticker: model.slow, content: MapContentData(track: track, then: x), focus: track.first)
+                if let x, l.samples.count > 1 { VStack(alignment: .leading) { Text("\(model.time(Double(x.time - l.samples[0].time) / 1000))   \(model.height(x.height)) high   \(model.speed(x.speed))   battery \(x.battery)%").font(.footnote).monospacedDigit(); Slider(value: $moment, in: 0...Double(l.samples.count - 1)).accessibilityLabel("Moment of the flight") }.padding(.horizontal, 16) }
                 List {
                     Text("\(model.time(Double(l.seconds))) minutes, \(model.far(l.metres)), top height \(model.height(l.topHeight)), \(l.photos.count) photos" + (l.simulated ? " (simulator)" : ""))
                     if let csv { ShareLink("Share CSV", item: csv) }
@@ -46,6 +49,7 @@ struct SettingsView: View {
     @EnvironmentObject var model: Model
     var back: (() -> Void)?
     @EnvironmentObject var drone: Drone
+    @AppStorage("voice") private var voice = true
     var body: some View {
         NavigationStack {
             Form {
@@ -55,7 +59,7 @@ struct SettingsView: View {
                 }
                 LimitSettings()
                 FnSettings()
-                Section { Toggle("Metric units", isOn: $model.metric) } footer: { Text("Kite \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""). Not affiliated with DJI. Ground height comes from USGS and maps from Apple, which see the area you look at.") }
+                Section { Toggle("Metric units", isOn: $model.metric); Toggle("Spoken alerts while flying", isOn: $voice) } footer: { Text("Kite \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""). Not affiliated with DJI. Ground height comes from USGS and maps from Apple, which see the area you look at.") }
             }.navigationTitle("Settings").toolbar { if let back { ToolbarItem(placement: .cancellationAction) { Button("Back", action: back) } } }
         }
     }
@@ -80,7 +84,8 @@ struct FnSettings: View {
     @EnvironmentObject var model: Model
     var body: some View {
                 Section {
-                    Picker("When flying by hand", selection: $model.fnAction) { ForEach(FnAction.entries, id: \.self) { Text($0 == .cameraTilt ? "Camera down or level" : $0 == .photo ? "Take a photo" : $0 == .video ? "Start or stop video" : "Nothing").tag($0) } }
-                } header: { Text("Fn button on the controller") } footer: { Text("Fn always stops the drone during a mission, takeoff, landing or return home. One press is enough.") }
+                    Picker("When flying by hand", selection: $model.fnAction) { ForEach(FnAction.entries, id: \.self) { Text($0.title).tag($0) } }
+                    Picker("Two quick presses", selection: $model.fnTwice) { ForEach(FnAction.entries, id: \.self) { Text($0.title).tag($0) } }
+                } header: { Text("Fn button on the controller") } footer: { Text("Fn always stops the drone during a mission, takeoff, landing or return home. One press is enough." + (model.fnTwice == .nothing ? "" : " When you fly by hand, a single press waits a third of a second to see if there is a second one. Stopping never waits.")) }
     }
 }

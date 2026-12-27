@@ -3,7 +3,7 @@ import XCTest
 /// Drives the real screens in the simulator, flying the simulated drone.
 final class FlightUITests: XCTestCase {
     let app = XCUIApplication()
-    override func setUp() { continueAfterFailure = false; app.launch(); if !["test4", "test5", "test6"].contains(where: name.contains) { tap("Mapping and missions") } }
+    override func setUp() { continueAfterFailure = false; app.launch(); if !["test4", "test5", "test6", "test7"].contains(where: name.contains) { tap("Mapping and missions") } }
     private func shot(_ n: String) { let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = n; a.lifetime = .keepAlways; add(a) }
     private func tap(_ n: String, _ wait: Double = 10) { let b = app.buttons[n].firstMatch; XCTAssert(b.waitForExistence(timeout: wait), "no button \(n)"); b.tap() }
     private func text(_ part: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch }
@@ -91,5 +91,16 @@ final class FlightUITests: XCTestCase {
         tap("Normal flying"); tap("Take off"); tap("Take off now"); XCTAssert(app.buttons["Land"].waitForExistence(timeout: 15)); XCTAssert(app.buttons["STOP"].waitForNonExistence(timeout: 12))
         let o = XCTMeasureOptions(); o.iterationCount = 3
         measure(metrics: [XCTCPUMetric(application: app)], options: o) { sleep(6) }
+    }
+    /// The guide, dial, drone status, brightness lock, large map and a flight played back.
+    func test7DialAndStatus() {
+        tap("How to fly"); XCTAssert(text("Before you go").waitForExistence(timeout: 5)); shot("50-guide"); tap("Back")
+        tap("Normal flying"); tap("Take off"); tap("Take off now"); XCTAssert(app.buttons["Land"].waitForExistence(timeout: 15)); XCTAssert(app.buttons["STOP"].waitForNonExistence(timeout: 12)); tap("Up"); sleep(3)
+        tap("Show the dial"); let dial = app.otherElements.matching(NSPredicate(format: "label BEGINSWITH 'Direction dial'")).firstMatch; XCTAssert(dial.waitForExistence(timeout: 5)); sleep(1); shot("51-dial"); tap("Hide this"); shot("52-hidden"); tap("Show the map")
+        text("SIMULATOR").tap(); XCTAssert(text("Compass and motion sensors").waitForExistence(timeout: 5)); shot("53-status"); tap("Done")
+        tap("Lock brightness"); tap("Unlock brightness"); XCTAssert(app.buttons["Lock brightness"].waitForExistence(timeout: 5))
+        let w = app.windows.firstMatch; w.coordinate(withNormalizedOffset: .init(dx: 0.45, dy: 0.5)).press(forDuration: 1.2); XCTAssert(app.buttons["Unlock brightness"].waitForExistence(timeout: 5), "holding did not lock"); shot("54-held-to-lock"); tap("Unlock brightness")
+        tap("Swap map and camera"); tap("Street map"); sleep(3); shot("55-map"); tap("Satellite"); tap("Swap map and camera"); XCTAssert(app.buttons["Satellite"].waitForNonExistence(timeout: 5))
+        tap("Land"); tap("Land now"); XCTAssert(app.buttons["Take off"].waitForExistence(timeout: 60)); sleep(4); tap("Back"); tap("Flight records"); text("photos, simulator").tap(); let m = app.sliders["Moment of the flight"]; XCTAssert(m.waitForExistence(timeout: 10)); m.adjust(toNormalizedSliderPosition: 0.6); sleep(3); shot("56-replay")
     }
 }

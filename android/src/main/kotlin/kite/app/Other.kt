@@ -7,6 +7,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kite.core.*
@@ -25,7 +27,12 @@ fun FlightsScreen(back: (() -> Unit)? = null) {
         val handle = rememberMapHandle(); val track = remember(l) { l.samples.map { GeoPoint(it.lat, it.lon) } }
         LaunchedEffect(l) { kotlinx.coroutines.delay(400); track.firstOrNull()?.let { handle.center(it, 16.0) } }
         Column(Modifier.fillMaxSize()) {
-            MapBox(Modifier.weight(1f).fillMaxWidth(), handle, MapContent(track = track))
+            var i by remember(l) { mutableIntStateOf(0) }; val x = l.samples.getOrNull(i); val content = remember(track) { MapContent(track = track) }
+            MapBox(Modifier.weight(1f).fillMaxWidth(), handle, content.copy(then = x))
+            if (x != null && l.samples.size > 1) Column(Modifier.padding(horizontal = 16.dp).padding(top = 8.dp)) {
+                Text("${Fmt.time((x.time - l.samples[0].time) / 1000.0)}   ${Fmt.height(x.height)} high   ${Fmt.speed(x.speed)}   battery ${x.battery}%   ${x.satellites} satellites")
+                Slider(i.toFloat(), { i = it.toInt().coerceIn(l.samples.indices) }, Modifier.semantics { contentDescription = "Moment of the flight" }, valueRange = 0f..(l.samples.size - 1).toFloat())
+            }
             Column(Modifier.padding(16.dp).heightIn(max = 260.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(DateFormat.getDateTimeInstance().format(Date(l.start)) + if (l.simulated) " (simulator)" else "", fontWeight = FontWeight.Bold)
                 Text("${Fmt.time(l.seconds.toDouble())} minutes, ${Fmt.far(l.metres)}, top height ${Fmt.height(l.topHeight)}, ${l.photos.size} photos")
@@ -64,7 +71,7 @@ fun SettingsScreen(back: (() -> Unit)? = null) {
         HorizontalDivider()
         FnSettings()
         HorizontalDivider()
-        Row(verticalAlignment = Alignment.CenterVertically) { Switch(Model.metric, { Model.chooseMetric(it) }); Spacer(Modifier.width(10.dp)); Text("Metric units") }
+        Toggle("Metric units", Model.metric) { Model.chooseMetric(it) }; Toggle("Spoken alerts while flying", Model.voice) { Model.speak(it) }
         HorizontalDivider()
         Text("Kite ${BuildConfig.VERSION_NAME}. Not affiliated with DJI. Maps and ground height come from USGS and OpenFreeMap, which see the area you look at.", color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -92,6 +99,23 @@ internal fun LimitSettings(s: KiteSession, top: Double, far: Double) {
 internal fun FnSettings() = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Text("Fn button on the controller", fontWeight = FontWeight.Bold)
     Text("Always stops the drone during a mission, takeoff, landing or return home. One press is enough.")
-    Text("When you fly by hand it does this:")
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { FnAction.entries.forEach { a -> FilterChip(Model.fnAction == a, { Model.chooseFn(a) }, { Text(when (a) { FnAction.CAMERA_TILT -> "Camera down or level"; FnAction.PHOTO -> "Take a photo"; FnAction.VIDEO -> "Start or stop video"; FnAction.NOTHING -> "Nothing" }) }) } }
+    Text("When you fly by hand, one press does this:")
+    FnChoice(Model.fnAction, false) { Model.chooseFn(it) }
+    Text("Two quick presses do this:")
+    FnChoice(Model.fnTwice, true) { Model.chooseFnTwice(it) }
+    if (Model.fnTwice != FnAction.NOTHING) Text("A single press then waits a third of a second, to see if there is a second one. Stopping never waits.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+}
+@Composable private fun FnChoice(now: FnAction, second: Boolean, pick: (FnAction) -> Unit) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { FnAction.entries.sortedBy { it == FnAction.NOTHING }.forEach { a -> FilterChip(now == a, { pick(a) }, { Text(a.title) }, Modifier.semantics { if (second) contentDescription = "Two presses: ${a.title}" }) } }
+
+/** A short course for a new pilot. */
+@Composable
+fun GuideScreen(back: () -> Unit) {
+    BackHandler { back() }; var open by rememberSaveable { mutableIntStateOf(0) }
+    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp).widthIn(max = 640.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        TextButton(back) { Text("‹ Back") }; Text("How to fly", style = MaterialTheme.typography.headlineMedium)
+        Guide.lessons.forEachIndexed { i, l -> Card({ open = if (open == i) -1 else i }, Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("${i + 1}. ${l.title}", fontWeight = FontWeight.Bold)
+            if (open == i) l.steps.forEach { Row { Text("•  "); Text(it) } } } } }
+        Text("Try all of it with the simulated drone first. Choose it in App settings.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }

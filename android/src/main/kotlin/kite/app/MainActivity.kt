@@ -36,7 +36,7 @@ val Colors = darkColorScheme(primary = Color(0xFF5BC8FF), onPrimary = Color(0xFF
 private val tabs = listOf("Home" to Icons.Default.Home, "Fly" to Icons.Default.PlayArrow, "Plan" to Icons.Default.Edit, "Flights" to Icons.Default.Menu, "Settings" to Icons.Default.Settings)
 
 /** HOME is the start. NORMAL is flying by hand. MAPPING has its own tabs. */
-enum class Place { HOME, NORMAL, MAPPING, ALBUM, FIND, FLIGHTS, SETTINGS }
+enum class Place { HOME, NORMAL, MAPPING, ALBUM, FIND, FLIGHTS, SETTINGS, GUIDE }
 
 @Composable
 fun App() {
@@ -50,6 +50,7 @@ fun App() {
         Place.FIND -> FindScreen(home)
         Place.FLIGHTS -> FlightsScreen(home)
         Place.SETTINGS -> SettingsScreen(home)
+        Place.GUIDE -> GuideScreen(home)
     } }
 }
 

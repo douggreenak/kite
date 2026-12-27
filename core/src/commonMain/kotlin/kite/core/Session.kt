@@ -75,6 +75,18 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
     private var lastAutomatic = -10_000L; private var cancelUntil = 0L; private var cancelAt = 0L
     /** What Fn does in manual flight. */
     var fnAction = FnAction.CAMERA_TILT
+    /** What a quick second press does. With NOTHING here, a single press acts at once instead of waiting to see. */
+    var fnTwice = FnAction.NOTHING
+    private var fnWaiting = 0L
+    /** Goes up each time Fn asks to swap the map and the picture. */
+    var swaps = 0; private set
+    var exposureLocked = false; private set
+    /** Says important things out loud, if the pilot wants it. */
+    var voice: Voice? = null
+        set(v) { if (field == null || v == null) announcer = Announcer(); field = v }
+    private var announcer = Announcer()
+    private var wasVideo: Boolean? = null
+    private var pathFrom = 0
 
     init { link.buttons = ButtonListener(::pressed) }
 
@@ -96,6 +108,67 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
     var panoramaPhotos = 0; private set
     val missionPaused: Boolean get() = engine?.state == EngineState.PAUSED
     val track: List<LogSample> get() = samples
+    /** The line on the map. The pilot can clear it without losing the flight record. */
+    val path: List<LogSample> get() = if (pathFrom == 0) samples else samples.subList(pathFrom.coerceAtMost(samples.size), samples.size)
+    fun clearPath() { pathFrom = samples.size }
+
+    /** The most urgent thing wrong right now. */
+    val warning: String? get() { val t = telemetry; return when {
+        !t.connected -> null
+        stale -> "Signal lost. These numbers are old."
+        t.battery in 1..10 -> "Battery almost empty. Land now."
+        t.flying && t.returnBattery > 0 && t.battery < t.returnBattery && !t.returning -> "The battery may not last to the home point. Land somewhere safe nearby."
+        t.battery in 1..20 -> "Battery low. Land now."
+        t.warnings.isNotEmpty() -> t.warnings[0]
+        t.sensorProblem.isNotEmpty() -> t.sensorProblem
+        t.windWarning -> "Strong wind."
+        t.flying && t.returnBattery > 0 && t.battery < t.returnBattery + 5 && !t.returning -> "Time to go home. The battery is nearly down to what the trip needs."
+        t.flying && t.uplink > 30 && t.signal == 0 -> "No picture from the drone. Tap Home if you cannot see it."
+        t.flying && limits.maxHeight - t.height < 3 -> "At your height limit."
+        t.flying && (t.distanceHome ?: 0.0) > limits.maxDistance - 15 -> "At your distance limit."
+        else -> null
+    } }
+
+    /** Changes whenever something the screens show has changed enough to see. The iPhone redraws only then. */
+    fun look(): Int { val t = telemetry; fun k(v: Double, by: Double) = (v * by).roundToInt()
+        return listOf(t.connected, stale, t.mode, k(t.height, 4.0), k(t.groundSpeed, 10.0), k(t.up, 10.0), k(t.gimbalPitch, 1.0), k(t.heading, .5), k(t.roll, 1.0), k(t.pitch, 1.0), t.position?.let { k(it.lat, 1e6) }, t.position?.let { k(it.lon, 1e6) }, t.home,
+            t.battery, t.flightLeft, t.signal, t.uplink, t.satellites, t.gpsGood, t.motorsOn, t.flying, t.recording, t.recordSeconds, t.shooting, t.photosLeft, t.videoLeft, t.videoMode, t.cardReady, t.landingNeedsConfirm, t.returnCountdown, t.windWarning, t.sensorProblem, t.warnings,
+            capture, automated, missionActive, launching, countdown, exposureLocked, swaps, delay, messageAt, message != null && now - messageAt < 6000, message != null && now - messageAt < 8000, engine?.state, engine?.fraction, engine?.photos, shot?.photos, shot?.running, photoFailures, nextStep, path.size / 5, link.options).hashCode() }
+
+    /** Everything about the aircraft's health, for the panel behind the status bar. */
+    fun checks(): List<Check> = buildList {
+        val t = telemetry
+        if (!t.connected) { add(Check("Drone", "Not connected", true)); return@buildList }
+        add(Check("Drone", if (stale) "Signal lost" else t.mode.ifEmpty { "Connected" }, stale))
+        t.warnings.forEach { add(Check("Warning", it, true)) }
+        add(Check("Battery", "${t.battery}%" + (if (t.volts > 0) ", ${(t.volts * 10).roundToInt() / 10.0} V" else "") + (if (t.batteryTemp != 0.0) ", ${t.batteryTemp.roundToInt()} °C" else ""), t.battery <= 25))
+        if (t.returnBattery > 0 && t.flying) add(Check("Needed to get home", "${t.returnBattery}%", t.battery < t.returnBattery + 5))
+        if (t.cycles > 0) add(Check("Battery charges used", "${t.cycles}", t.cycles > 200))
+        add(Check("GPS", "${t.satellites} satellites" + if (t.gpsGood) "" else ", still searching", !t.gpsGood))
+        add(Check("Home point", if (t.home != null) "Recorded" else "Not recorded yet", t.home == null))
+        add(Check("Compass and motion sensors", t.sensorProblem.ifEmpty { "Normal" }, t.sensorProblem.isNotEmpty()))
+        add(Check("Picture signal", "${t.signal}%", t.signal < 40)); if (t.uplink > 0) add(Check("Control signal", "${t.uplink}%", t.uplink < 40))
+        add(Check("Wind", if (t.windWarning) "Strong" else "Normal", t.windWarning))
+        add(Check("Memory card", if (!t.cardReady) "Missing, full or not usable" else "Room for ${t.photosLeft} photos" + if (t.videoLeft >= 60) " or ${t.videoLeft / 60} minutes of video" else "", !t.cardReady))
+    }
+
+    fun lockExposure(on: Boolean) { if (missionActive) return; link.lockExposure(on) { e -> if (e == null) { exposureLocked = on; say(if (on) "Brightness locked." else "Brightness is automatic again.") } else say("Brightness lock failed: $e") } }
+    /** Sets the brightness for one spot, and holds it there if [lock] is set. */
+    fun meter(x: Double, y: Double, lock: Boolean) {
+        if (missionActive) return
+        val set = { link.meterAt(x, y) { e -> if (e != null) say("Setting brightness failed: $e") else if (lock) lockExposure(true) } }
+        // The camera ignores a new spot while it is locked.
+        if (exposureLocked) link.lockExposure(false) { e -> if (e == null) exposureLocked = false; set() } else set()
+    }
+    /** The aircraft wants to go home because of its battery. It will unless told not to. */
+    fun answerReturn(yes: Boolean) { if (yes) stopMission("Returning home."); link.answerReturn(yes) { e -> say(if (e != null) "That did not reach the drone: $e" else if (yes) "Returning home." else "Not returning. Watch the battery and land soon.") } }
+    fun setHome(place: GeoPoint) { link.setHome(place) { e -> say(if (e == null) "Home is now where you are." else "Setting home failed: $e") } }
+    /** Puts back everything that is safe to change without asking about each one. */
+    fun resetSettings() {
+        applyLimits(Limits()); fnAction = FnAction.CAMERA_TILT; fnTwice = FnAction.NOTHING
+        for ((s, v) in link.options.toList()) when (s) { Setting.RESET_CAMERA -> change(s, ""); Setting.GIMBAL_UP, Setting.BEGINNER, Setting.BEEP -> if (v.on) change(s, "off"); Setting.SMART_RETURN, Setting.LANDING_CHECK -> if (!v.on) change(s, "on"); else -> Unit }
+        say("Settings are back to how they came.")
+    }
     private var seen: MissionEngine? = null
     /** What to do with the photos, once a mapping flight has finished and landed. */
     val nextStep: String? get() { val e = engine ?: return null; if (e.state != EngineState.FINISHED || e.mission.mapping == null || telemetry.motorsOn || seen === e) return null
@@ -142,7 +215,9 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
             // Stopping always comes first, whatever Fn is set to. The two seconds after automatic flight count too,
             // so pressing twice in a hurry cannot set off something else.
             automated -> stopNow()
-            else -> manual(fnAction)
+            fnTwice == FnAction.NOTHING -> manual(fnAction)
+            fnWaiting != 0L -> { fnWaiting = 0; manual(fnTwice) }
+            else -> fnWaiting = now
         }
     }
 
@@ -159,19 +234,30 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
             }
             FnAction.VIDEO -> if (t.recording) link.stopVideo(report("Stop recording")) else link.startVideo(report("Recording"))
             FnAction.NOTHING -> Unit
+            FnAction.SWAP_MAP -> swaps++
+            FnAction.LOCK_EXPOSURE -> lockExposure(!exposureLocked)
+            FnAction.ZOOM -> zoom()
+            FnAction.LIGHTS -> link.options[Setting.FRONT_LIGHT]?.let { change(Setting.FRONT_LIGHT, if (it.on) "off" else "on") } ?: say("This drone's lights cannot be changed.")
         }
+    }
+
+    /** The next zoom step, then back to the start. A step the video size does not allow goes back to the start too. */
+    fun zoom() {
+        val z = link.options[Setting.ZOOM] ?: return; if (z.choices.isEmpty()) return
+        val next = z.choices[(z.choices.indexOfFirst { it.id == z.value } + 1) % z.choices.size].id
+        link.change(Setting.ZOOM, next) { e -> if (e != null) { if (z.value != z.choices[0].id) link.change(Setting.ZOOM, z.choices[0].id, report("Zoom")) else say("Zoom failed: $e") } }
     }
 
     /** Stops everything automatic and leaves the aircraft hovering under the pilot's sticks. */
     fun stopNow() {
-        launching = false; shootAt = 0
+        launching = false; shootAt = 0; fnWaiting = 0
         engine?.pause("Stopped.")
         endShot("Stopped.")
         release()
         if (telemetry.automatic || now - lastAutomatic < 2000) cancelUntil = now + 2000
         if (telemetry.automatic) cancel()
         saveProgress()
-        say("Stopped. You have control.")
+        say("Stopped. You have control."); voice?.say("Stopped. You have control.")
     }
 
     private fun cancel() {
@@ -289,7 +375,7 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
         controlling = false; requested = false; request++
         halting = true; toldBack = false
         brake(); handBack()
-        link.lockExposure(false) { }
+        link.lockExposure(false) { }; exposureLocked = false
     }
 
     /** Stand still. Sent at once, because the aircraft may act on its last command for a moment after control ends. */
@@ -313,7 +399,7 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
         this.now = now
         link.poll(now)
         val t = telemetry
-        if (!t.connected) limitsSent = false
+        if (!t.connected) { limitsSent = false; wasVideo = null; exposureLocked = false }
         else if (!limitsSent) { 
             limitsSent = true; link.applyLimits(limits, report("Setting flight limits"))
             // If the app was restarted in the middle of a mission, make sure the controller's sticks work.
@@ -324,6 +410,13 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
         // A stop pressed just as takeoff, landing or return home began may have come too early for the aircraft.
         if (now < cancelUntil && t.automatic && now - cancelAt >= 500) cancel()
         record(t)
+        voice?.let { v -> announcer.tick(now, t, stale, limits, v::say) }
+        if (t.connected && !stale) {
+            // The controller has its own photo and video button. Follow it.
+            if (wasVideo != t.videoMode && !missionActive) { if (t.videoMode) { if (capture != Capture.VIDEO && (wasVideo != null || capture == Capture.PHOTO)) capture = Capture.VIDEO } else if (capture == Capture.VIDEO) capture = Capture.PHOTO }
+            wasVideo = t.videoMode
+        }
+        if (fnWaiting != 0L && now - fnWaiting >= 350) { fnWaiting = 0; if (!automated) manual(fnAction) }
         if (shootAt != 0L && now >= shootAt) { shootAt = 0; if (t.connected && !stale) shoot() }
         if (launching) launch(t)
         val x = shot
@@ -394,6 +487,6 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
     fun finishLog() {
         if (samples.isEmpty()) return
         store?.saveLog(FlightLog("flight-${samples[0].time}", samples[0].time, simulated, samples, marks, events))
-        samples = ArrayList(); marks = ArrayList(); events = ArrayList()
+        pathFrom = 0; samples = ArrayList(); marks = ArrayList(); events = ArrayList()
     }
 }

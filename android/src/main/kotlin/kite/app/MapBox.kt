@@ -31,6 +31,8 @@ import org.maplibre.geojson.*
 data class MapContent(
     val route: List<Waypoint> = emptyList(), val area: List<GeoPoint> = emptyList(),
     val air: List<Zone> = emptyList(), val selected: Int = -1, val numbered: Boolean = false, val track: List<GeoPoint> = emptyList(),
+    /** A moment of an old flight, shown in place of the live drone. */
+    val then: LogSample? = null,
 )
 
 // USGS has no satellite pictures of Alaska at levels 9 to 11, so a stretched level 8 sits underneath.
@@ -80,8 +82,9 @@ fun MapBox(modifier: Modifier, handle: MapHandle, content: MapContent, onTap: ((
         view.getMapAsync { m -> m.setStyle(if (Model.satellite) Style.Builder().fromJson(IMAGERY) else Style.Builder().fromUri(STREETS)) { s -> addLayers(s); style = s } }
     }
     LaunchedEffect(style, content) { style?.takeIf { it.isFullyLoaded }?.let { drawContent(it, content) } }
-    val frame = Model.frame
-    LaunchedEffect(style, frame) { style?.takeIf { it.isFullyLoaded }?.let(::drawDrone) }
+    val spots = live { val t = Model.session?.telemetry; val w = now.then
+        if (w != null) Spots(GeoPoint(w.lat, w.lon), null, w.heading.toInt(), null) else Spots(t?.position, t?.home, t?.heading?.toInt() ?: 0, Here.place) }
+    LaunchedEffect(style, spots) { style?.let { while (!it.isFullyLoaded) kotlinx.coroutines.delay(100); drawDrone(it, spots) } }
 
     Box(modifier) {
         AndroidView({ view }, Modifier.fillMaxSize())
@@ -116,7 +119,7 @@ private val Int.dp get() = androidx.compose.ui.unit.Dp(this.toFloat())
 private fun dist(m: MapLibreMap, p: GeoPoint, s: PointF): Float { val q = m.projection.toScreenLocation(LatLng(p.lat, p.lon)); return kotlin.math.hypot(q.x - s.x, q.y - s.y) }
 
 private fun addLayers(s: Style) {
-    for (id in listOf("air-caution", "air-controlled", "air-no", "area", "corners", "route", "track", "home", "drone", "nose")) s.addSource(GeoJsonSource("k-$id"))
+    for (id in listOf("air-caution", "air-controlled", "air-no", "area", "corners", "route", "track", "home", "me", "drone", "nose")) s.addSource(GeoJsonSource("k-$id"))
     for ((id, c, o) in listOf(Triple("caution", "#FFC857", .10f), Triple("controlled", "#4A9BFF", .13f), Triple("no", "#FF3B3B", .26f))) {
         s.addLayer(FillLayer("k-air-$id", "k-air-$id").withProperties(fillColor(c), fillOpacity(o))); s.addLayer(LineLayer("k-air-$id-line", "k-air-$id").withProperties(lineColor(c), lineWidth(1.3f), lineOpacity(.8f))) }
     s.addLayer(FillLayer("k-area", "k-area").withProperties(fillColor("#FFC857"), fillOpacity(0.22f)))
@@ -126,6 +129,7 @@ private fun addLayers(s: Style) {
     s.addLayer(LineLayer("k-route", "k-route").withProperties(lineColor("#5BC8FF"), lineWidth(2.5f)))
     s.addLayer(CircleLayer("k-corners", "k-corners").withProperties(circleRadius(9f), circleColor("#FFC857"), circleStrokeColor("#FFFFFF"), circleStrokeWidth(2f)))
     s.addLayer(CircleLayer("k-home", "k-home").withProperties(circleRadius(9f), circleColor("#2E9E5B"), circleStrokeColor("#FFFFFF"), circleStrokeWidth(2f)))
+    s.addLayer(CircleLayer("k-me", "k-me").withProperties(circleRadius(6f), circleColor("#5BC8FF"), circleStrokeColor("#FFFFFF"), circleStrokeWidth(2f)))
     s.addLayer(LineLayer("k-nose", "k-nose").withProperties(lineColor("#FFFFFF"), lineWidth(4f), lineCap(Property.LINE_CAP_ROUND)))
     s.addLayer(CircleLayer("k-drone", "k-drone").withProperties(circleRadius(8f), circleColor("#E5383B"), circleStrokeColor("#FFFFFF"), circleStrokeWidth(2.5f)))
 }
@@ -140,8 +144,9 @@ private fun drawContent(s: Style, c: MapContent) {
     s.put("route", line(c.route.map { it.position })); s.put("track", line(c.track))
 }
 
-private fun drawDrone(s: Style) {
-    val t = Model.session?.telemetry ?: return
-    s.put("home", t.home?.let(::pt)); s.put("drone", t.position?.let(::pt))
-    s.put("nose", t.position?.let { p -> val a = t.heading * Math.PI / 180; line(listOf(p, LocalFrame(p).toGeo(Vec2(Math.sin(a) * 25, Math.cos(a) * 25)))) })
+/** What moves on the map. It is drawn again only when one of these changes. */
+private data class Spots(val drone: GeoPoint?, val home: GeoPoint?, val heading: Int, val pilot: GeoPoint?)
+private fun drawDrone(s: Style, t: Spots) {
+    s.put("home", t.home?.let(::pt)); s.put("me", t.pilot?.let(::pt)); s.put("drone", t.drone?.let(::pt))
+    s.put("nose", t.drone?.let { p -> val a = t.heading * Math.PI / 180; line(listOf(p, LocalFrame(p).toGeo(Vec2(Math.sin(a) * 25, Math.cos(a) * 25)))) })
 }
