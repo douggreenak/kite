@@ -129,7 +129,7 @@ class FlightUiTest {
         inst.runOnMainSync { Model.chooseFnTwice(kite.core.FnAction.SWAP_MAP); Model.chooseFn(kite.core.FnAction.NOTHING); Model.pressFn(); Model.pressFn() }; gone("Satellite", 5); gone("Street map", 5)
         inst.runOnMainSync { Model.chooseFnTwice(kite.core.FnAction.NOTHING); Model.chooseFn(kite.core.FnAction.CAMERA_TILT); sim.battery = 9.0 }
         find("Return now", 5); shot("46-return-question"); tap("Stay here"); gone("Return now", 3); inst.runOnMainSync { sim.battery = 100.0 }; land()
-        d.pressBack(); tap("Flight records"); find("Flight records"); Thread.sleep(1500); d.findObjects(By.textContains("photos, simulator")).first().click(); desc("Moment of the flight"); Thread.sleep(2500)
+        d.pressBack(); tap("Flight records"); find("Flight records"); Thread.sleep(1500); look(By.textContains("photos, simulator"), "flight in the list", 15).click(); desc("Moment of the flight"); Thread.sleep(2500)
         val r = desc("Moment of the flight").visibleBounds; d.click(r.centerX(), r.centerY()); Thread.sleep(800); shot("47-replay")
     }
 }

@@ -11,6 +11,8 @@ Use a large open field in calm weather, with propeller guards if you have them. 
 - [ ] The camera picture appears
 - [ ] Battery, satellites and heading look right. Turn the drone by hand and watch the heading change
 - [ ] Photo, video and camera tilt work
+- [ ] Tap the top bar. **Drone status** shows the battery, sensors and GPS correctly
+- [ ] In **Safety**, the beeper turns on and off. **Leave the propellers off for this**
 - [ ] **Press Fn once. The camera tilts down, and level on the next press.** If nothing happens, Fn does not work with your controller and cannot stop a mission. Rely on the sticks, and report it
 - [ ] The shutter button on the controller takes a photo. If it does not, set Fn to do that
 - [ ] Record the phone model, Android or iOS version and drone firmware
@@ -29,6 +31,11 @@ Use a large open field in calm weather, with propeller guards if you have them. 
 - [ ] In **Normal flying**, every page of the settings opens and the values look right
 - [ ] Changing ISO, shutter speed and video size changes them on the drone
 - [ ] Tap the picture. The brightness changes to suit that spot
+- [ ] Hold your finger on the picture. The brightness locks, then **AE Locked** unlocks it
+- [ ] The dial points to the drone as you turn around
+- [ ] Spoken alerts are loud enough to hear
+- [ ] Walk 20 m from the takeoff spot and tap **Set home to where I am** in **Safety**. The H on the map moves to you
+- [ ] Use the photo and video button on the controller. Kite's mode changes with it
 - [ ] After landing, the album lists the card's photos. Save one photo and one video, and check that both open
 - [ ] Play a video from the drone in the album, then stop it
 - [ ] The camera picture comes back after closing the album
