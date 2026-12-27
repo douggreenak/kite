@@ -71,7 +71,7 @@ final class FlightUITests: XCTestCase {
 
     /// A live stream, a saved copy of the live picture, a whole panorama joined into one, then trimming a video.
     func test5PanoramaStreamAndVideo() {
-        tap("Normal flying"); XCTAssert(text("SIMULATOR").waitForExistence(timeout: 10)); tap("Flight settings"); XCTAssert(text("Airspace here").waitForExistence(timeout: 5) || text("AIRSPACE HERE").exists); XCTAssert(text("Controlled airspace at").waitForExistence(timeout: 30), "no airspace"); shot("32-airspace")
+        tap("Normal flying"); XCTAssert(text("SIMULATOR").waitForExistence(timeout: 10)); tap("Flight settings"); XCTAssert(text("Airspace here").waitForExistence(timeout: 5) || text("AIRSPACE HERE").exists); XCTAssert(text("Controlled airspace at").waitForExistence(timeout: 60), "no airspace"); shot("32-airspace")
         tap("Camera"); let bars = app.switches["Histogram"].firstMatch; scrollTo(bars); bars.switches.firstMatch.tap(); let keep = app.switches["Save the live picture while recording"].firstMatch; scrollTo(keep); keep.switches.firstMatch.tap(); allowPhotos(); sleep(1); shot("33-camera-options")
         tap("Signal"); let live = app.buttons["Live stream…"].firstMatch; scrollTo(live); live.tap(); let a = app.secureTextFields.firstMatch; XCTAssert(a.waitForExistence(timeout: 5)); a.tap(); a.typeText("rtmp://127.0.0.1/live/test"); shot("34-live-question"); tap("Go live"); XCTAssert(app.buttons["Stop live stream"].waitForExistence(timeout: 10)); tap("Done")
         XCTAssert(text("LIVE").waitForExistence(timeout: 40), "not streaming")

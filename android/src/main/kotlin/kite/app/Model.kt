@@ -166,12 +166,15 @@ object Model : SessionStore {
         if (airBusy || points.isEmpty() || !Airspace.covered(points[0]) || airspace?.fits(points, Clock.now()) == true || (!again && Clock.now() - airTried < 60_000 && airspace?.near(points) != false)) return
         airBusy = true; airTried = Clock.now()
         thread {
-            val r = AirspaceRequest(points)
-            (0 until r.parts).map { i -> thread {
-                // The FAA's servers sometimes fail once and then answer.
-                for (wait in longArrayOf(0, 1000, 3000)) try { Thread.sleep(wait); val c = URL(r.url(i)).openConnection() as HttpURLConnection; c.connectTimeout = 10_000; c.readTimeout = 20_000; val s = c.inputStream.bufferedReader().readText(); if (synchronized(r) { r.accept(i, s) }) break } catch (e: Exception) { }
-            } }.forEach { it.join() }
-            val a = r.result(Clock.now()); main.post { airBusy = false; if (a.complete || airspace?.near(points) != true) airspace = a }
+            val r = AirspaceRequest(points); val left = (0 until r.parts).toMutableSet()
+            // Whatever arrives is shown after the first try. The FAA's servers are sometimes slow, or fail once and then answer, so the rest is asked for again.
+            for ((wait, patience) in listOf(0L to 8_000, 1000L to 20_000, 3000L to 20_000)) { if (left.isEmpty()) break
+                Thread.sleep(wait); val had = left.size
+                left.toList().map { i -> thread { try { val c = URL(r.url(i)).openConnection() as HttpURLConnection; c.connectTimeout = 8_000; c.readTimeout = patience; val s = c.inputStream.bufferedReader().readText(); synchronized(r) { if (r.accept(i, s)) left.remove(i) } } catch (e: Exception) { } } }.forEach { it.join() }
+                // Never swap a full answer for a partial one.
+                if (left.size < had) { val a = r.result(Clock.now()); main.post { if (a.complete || airspace?.near(points) != true || airspace?.complete == false) airspace = a } }
+            }
+            main.post { airBusy = false }
         }
     }
     /** What to tell the pilot about flying through [points] up to [height]. */
