@@ -67,6 +67,33 @@ class PlanTest {
         }
     }
 
+    @Test fun aMapIsQuickerButCoversEverything() {
+        val shapes = listOf(square(200.0), square(400.0), Areas.rectangle(O, at(150.0, 420.0), 25.0), listOf(at(0.0, 0.0), at(300.0, 0.0), at(300.0, 300.0)), Areas.rectangle(O, at(12.0, 300.0), 0.0))
+        for (area in shapes) for (brg in listOf(null, 33.0)) {
+            val s = mappingFor(MappingPreset.QUICK_MAP, area).copy(lineBearing = brg); val r = MappingPlanner.plan("a", "A", s, area[0], null); assertNull(r.error); val m = r.mission!!
+            assertTrue(m.waypoints.all { it.gimbalPitch == -90.0 }, "the camera looks straight down")
+            val f = LocalFrame(O); val c = area.map(f::toLocal); val mid = c.reduce { a, b -> a + b } * (1.0 / c.size)
+            // The corners, the middle of each edge, and places inside.
+            for (i in c.indices) for (p in listOf(c[i], (c[i] + c[(i + 1) % c.size]) * 0.5, (c[i] + mid) * 0.5, mid)) assertTrue(views(m, p, -90.0) >= if (p in c) 4 else 5, "$brg at $p: ${views(m, p, -90.0)}")
+            val model = MappingPlanner.secondsFor3D(s, area[0], null)!!
+            println("map ${r.estimate.seconds.toInt()} s, ${r.photoCount} photos; 3D ${model.toInt()} s")
+            if (brg == null && r.areaSquareMetres > 30_000) assertTrue(r.estimate.seconds < model * 0.6, "${r.estimate.seconds} against $model")
+        }
+    }
+
+    @Test fun theChosenDirectionIsTheQuickest() {
+        for (area in listOf(Areas.rectangle(O, at(150.0, 420.0), 25.0), listOf(at(0.0, 0.0), at(300.0, 0.0), at(300.0, 300.0)))) {
+            fun time(b: Double?) = MappingPlanner.plan("a", "A", mappingFor(MappingPreset.QUICK_MAP, area).copy(lineBearing = b), O, null).estimate.seconds
+            val best = (0..179 step 5).minOf { time(it.toDouble()) }; assertTrue(time(null) <= best * 1.05, "${time(null)} against $best")
+        }
+    }
+
+    @Test fun changingTheGoalKeepsWhatThePilotSet() {
+        val s = mappingFor(MappingPreset.TERRAIN_3D, square(100.0)).copy(heightAboveGround = 45.0); val m = s.withGoal(MappingPreset.QUICK_MAP)
+        assertEquals(45.0, m.heightAboveGround); assertEquals(0.75, m.frontOverlap); assertEquals(10.0, m.maxSpeed); assertEquals(s, m.withGoal(MappingPreset.TERRAIN_3D))
+        assertEquals(MappingSettings(square(100.0)), mappingFor(MappingPreset.TERRAIN_3D, square(100.0)))
+    }
+
     @Test fun linesRunAlongTheArea() {
         val turned = Areas.rectangle(O, at(100.0, 170.0), 20.0)
         for ((area, edge) in listOf(square(100.0) to 0.0, turned to 20.0)) {

@@ -1,6 +1,7 @@
 package kite.app
 
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material3.*
@@ -8,12 +9,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import kite.core.*
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private val Panel = Color(0xCC0F1720)
 
@@ -27,7 +31,8 @@ fun FlyScreen(wide: Boolean, launch: Mission?, onLaunchDone: () -> Unit) {
     val handle = rememberMapHandle()
     val route = s.engine?.takeIf { s.missionActive || s.missionPaused }?.mission ?: launch
     val content = MapContent(route = route?.waypoints ?: emptyList(), numbered = route?.kind == MissionKind.WAYPOINTS, area = route?.mapping?.area ?: emptyList(),
-        track = remember(s.track.size / 5, s.track.size == 0) { s.track.map { GeoPoint(it.lat, it.lon) } })
+        track = remember(s.track.size / 5, s.track.size == 0) { s.track.map { GeoPoint(it.lat, it.lon) } }, air = if (Model.air) Model.airspace?.zones ?: emptyList() else emptyList())
+    LaunchedEffect(t.position == null, Model.airBusy) { t.position?.let { Model.fetchAirspace(listOf(it)) } }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // The map stays in one place in the tree so swapping does not reload it.
@@ -75,12 +80,12 @@ private fun StatusBar(s: KiteSession, t: Telemetry) {
 @Composable
 internal fun Camera(modifier: Modifier, t: Telemetry, grid: Boolean = true) {
     if (!Model.simulated && t.connected) { RealVideo(modifier); return }
-    // A plain horizon stands in for video, tilting with the pretend gimbal.
-    Canvas(modifier.background(Color(0xFF17303F))) {
-        val y = size.height * (0.5f + (t.gimbalPitch / 90 * 0.9).toFloat())
-        drawRect(Brush.verticalGradient(listOf(Color(0xFF2F6D92), Color(0xFF9CCBE0)), endY = y.coerceAtLeast(1f)), size = androidx.compose.ui.geometry.Size(size.width, y.coerceAtLeast(0f)))
-        drawRect(Brush.verticalGradient(listOf(Color(0xFF5E7F56), Color(0xFF2C4630)), startY = y), topLeft = androidx.compose.ui.geometry.Offset(0f, y.coerceAtLeast(0f)))
-        if (grid) for (i in 1..2) { drawLine(Color.White.copy(.25f), androidx.compose.ui.geometry.Offset(size.width * i / 3, 0f), androidx.compose.ui.geometry.Offset(size.width * i / 3, size.height)); drawLine(Color.White.copy(.25f), androidx.compose.ui.geometry.Offset(0f, size.height * i / 3), androidx.compose.ui.geometry.Offset(size.width, size.height * i / 3)) }
+    // A pretend landscape stands in for video. It is drawn small and in the background, so it never slows the flying.
+    var b by remember { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(Unit) { while (true) { val now = Model.session?.telemetry ?: t; b = withContext(Dispatchers.Default) { val p = simPicture(now, 320); android.graphics.Bitmap.createBitmap(p.argb, p.width, p.height, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap() }; kotlinx.coroutines.delay(120) } }
+    Box(modifier.background(Color(0xFF17303F))) {
+        b?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop) }
+        if (grid) Canvas(Modifier.fillMaxSize()) { for (i in 1..2) { drawLine(Color.White.copy(.25f), androidx.compose.ui.geometry.Offset(size.width * i / 3, 0f), androidx.compose.ui.geometry.Offset(size.width * i / 3, size.height)); drawLine(Color.White.copy(.25f), androidx.compose.ui.geometry.Offset(0f, size.height * i / 3), androidx.compose.ui.geometry.Offset(size.width, size.height * i / 3)) } }
     }
 }
 
@@ -100,7 +105,7 @@ private fun CameraControls(s: KiteSession, t: Telemetry) {
         TextButton({ s.link.setGimbal(-45.0, 1.0) }, enabled = !busy) { Text("45°") }
         TextButton({ s.link.setGimbal(-90.0, 1.0) }, enabled = !busy) { Text("Down") }
     }
-    if (Model.simulated) FilledTonalButton({ Model.pressFn() }) { Text("Fn") }
+    if (Model.simulated) InstantButton("Fn", Color(0xFF243442), Modifier.height(40.dp)) { Model.pressFn() }
 }
 
 @Composable
@@ -122,7 +127,7 @@ private fun FlightControls(s: KiteSession, t: Telemetry, launch: Mission?, ask: 
                 else FilledTonalButton({ ask(Ask("Land here?", "The drone will come straight down.", "Land") { s.land() }) }) { Text("Land") }
                 FilledTonalButton({ ask(Ask("Return home?", "The drone will climb to ${Fmt.height(s.limits.returnHeight)} if it is lower, fly straight back and land. It cannot avoid obstacles.", "Return home") { s.goHome() }) }) { Text("Home") }
                 // Never needs confirming: stopping must take one tap.
-                Button({ s.stopNow() }, Modifier.height(56.dp), colors = ButtonDefaults.buttonColors(Color(0xFFE5383B), Color.White)) { Text("STOP", fontSize = 18.sp, fontWeight = FontWeight.Black) }
+                InstantButton("STOP", Color(0xFFE5383B), Modifier.height(56.dp)) { s.stopNow() }
             }
         }
     }
@@ -140,6 +145,9 @@ private fun LaunchSheet(s: KiteSession, m: Mission, close: () -> Unit) {
     var carryOn by remember(chosen) { mutableStateOf(saved != null) }
     val check = remember(chosen, from == null, Model.terrain, s.limits) { MissionChecks.check(chosen, from, Model.terrain, s.limits) }
     var error by remember(chosen) { mutableStateOf<String?>(null) }
+    val route = remember(chosen, from == null) { chosen.waypoints.map { it.position } + listOfNotNull(from?.takeIf { distance(it, chosen.waypoints[0].position) < 5000 }) }; val top = chosen.waypoints.maxOf { it.height }
+    LaunchedEffect(route, Model.airBusy) { Model.fetchAirspace(route) }
+    val barred = remember(route, Model.airspace, Model.airBusy) { Model.airNotes(route, top).any { it.kind == ZoneKind.NO_FLY } }; var allowed by remember(chosen) { mutableStateOf(false) }
     // The plan may have been opened and flown before its ground heights arrived.
     LaunchedEffect(m, from == null) { while (Model.terrainBusy) kotlinx.coroutines.delay(300); val need = m.waypoints.map { it.position } + listOfNotNull(from?.takeIf { distance(it, m.waypoints[0].position) < 5000 }); if (Model.terrain?.covers(need) != true) Model.fetchTerrain(need) { } }
     ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(true)) {
@@ -153,9 +161,18 @@ private fun LaunchSheet(s: KiteSession, m: Mission, close: () -> Unit) {
             check.errors.forEach { Text("✕ $it", color = MaterialTheme.colorScheme.error) }
             if (Model.terrainBusy) Text("Checking ground heights…", color = MaterialTheme.colorScheme.onSurfaceVariant)
             check.warnings.forEach { Text("! $it", color = MaterialTheme.colorScheme.secondary) }
+            AirNotes(route, top)
+            if (barred) Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(allowed, { allowed = it }); Text("I have permission to fly here") }
             Text("Keep the drone in sight and your hands on the controller. Press Fn, move a stick or tap STOP to take over.")
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold) }
-            Button({ error = s.startMission(chosen, if (carryOn) saved else null, Model.terrain); if (error == null) close() }, Modifier.fillMaxWidth(), enabled = check.ok && t.connected) { Text(if (t.flying) "Start mission" else "Take off and start") }
+            Button({ error = s.startMission(chosen, if (carryOn) saved else null, Model.terrain); if (error == null) close() }, Modifier.fillMaxWidth(), enabled = check.ok && t.connected && (!barred || allowed)) { Text(if (t.flying) "Start mission" else "Take off and start") }
         }
     }
+}
+
+/** A button that acts the moment it is touched. Ordinary ones wait for the finger to lift and lose the press if it slides, which is not good enough for stopping a drone. */
+@Composable internal fun InstantButton(n: String, c: Color, m: Modifier = Modifier, act: () -> Unit) {
+    val now by rememberUpdatedState(act)
+    Box(m.clip(CircleShape).background(c).pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false).consume(); now() } }
+        .semantics(mergeDescendants = true) { role = Role.Button; onClick { now(); true } }.padding(horizontal = 24.dp), contentAlignment = Alignment.Center) { Text(n, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black) }
 }

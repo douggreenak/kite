@@ -70,6 +70,8 @@ class ShotTest {
             val r = ready(); val from = r.local(); val had = r.sim.photos.size; assertNull(r.s.startShot(ShotPlan.panorama(p, r.sim.telemetry)))
             assertTrue(r.until(400.0) { r.s.shot!!.stage == ShotEngine.Stage.DONE }); assertTrue("done" in r.s.shot!!.reason!!, r.s.shot!!.reason); r.run(3.0)
             assertEquals(n, r.sim.photos.size - had); assertTrue((r.local() - from).length < 1); assertFalse(r.s.automated); assertTrue(abs(r.sim.telemetry.gimbalPitch) < 1)
+            // Joining offers the newest photos, so it must stop offering once there is a newer one.
+            assertEquals(n, r.s.panoramaPhotos); r.s.choose(Capture.PHOTO); r.s.shutter(); assertEquals(0, r.s.panoramaPhotos)
         }
     }
 

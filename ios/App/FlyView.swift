@@ -18,7 +18,7 @@ struct FlyView: View {
     static func question(_ a: Ask, _ model: Model) -> Alert {
         let s = model.session!
         switch a {
-            case .takeOff: return Alert(title: Text("Take off?"), message: Text((s.problemsBeforeTakeoff() + ["The drone will rise about 4 feet and hover. Keep people and objects well clear."]).joined(separator: "\n\n")), primaryButton: .default(Text("Take off now")) { s.takeOff() }, secondaryButton: .cancel())
+            case .takeOff: return Alert(title: Text("Take off?"), message: Text((model.airNotes([s.telemetry.position].compactMap { $0 }, s.limits.maxHeight).map(\.text) + s.problemsBeforeTakeoff() + ["The drone will rise about 4 feet and hover. Keep people and objects well clear."]).joined(separator: "\n\n")), primaryButton: .default(Text("Take off now")) { s.takeOff() }, secondaryButton: .cancel())
             case .land: return Alert(title: Text("Land here?"), message: Text("The drone will come straight down."), primaryButton: .default(Text("Land now")) { s.land() }, secondaryButton: .cancel())
             case .home: return Alert(title: Text("Return home?"), message: Text("The drone will climb to \(model.height(s.limits.returnHeight)) if it is lower, fly straight back and land. It cannot avoid obstacles."), primaryButton: .default(Text("Return now")) { s.goHome() }, secondaryButton: .cancel())
             }
@@ -36,6 +36,7 @@ struct FlyMap: View {
         // A long flight has thousands of points. The map only needs a few hundred.
         let all = s.track, every = max(3, all.count / 300)
         MapCard(ticker: ticker, content: MapContentData(route: route?.waypoints ?? [], area: route?.mapping?.area ?? [], numbered: route?.kind == .waypoints, track: stride(from: 0, to: all.count, by: every).map { GeoPoint(lat: all[$0].lat, lon: all[$0].lon) }))
+            .task(id: s.telemetry.position == nil) { if let p = s.telemetry.position { await model.fetchAirspace([p]) } }
     }
 }
 
@@ -118,7 +119,7 @@ struct FlyLive: View {
                 }.accessibilityLabel(t.recording ? "Stop recording" : t.videoMode ? "Record video" : "Take photo")
                 VStack(spacing: 14) { ForEach([("Level", 0.0), ("45°", -45), ("Down", -90)], id: \.0) { n, p in Button(n) { s.link.setGimbal(pitch: p, seconds: 1) }.foregroundStyle(Color.sky) } }.padding(12).background(Color.night.opacity(0.8), in: RoundedRectangle(cornerRadius: 10))
             }.disabled(busy).opacity(busy ? 0.4 : 1)
-            if model.simulated { Button("Fn") { model.pressFn() }.buttonStyle(.borderedProminent).tint(.night) }
+            if model.simulated { InstantButton(title: "Fn", color: .night, size: 17) { model.pressFn() }.frame(width: 48, height: 38) }
         }
     }
 
@@ -144,7 +145,7 @@ struct FlyLive: View {
                         Button("Home") { ask = .home }
                     }.buttonStyle(.borderedProminent).tint(.night)
                     // Never needs confirming: stopping must take one tap.
-                    Button { s.stopNow() } label: { Text("STOP").font(.title3.weight(.black)).frame(width: 150, height: 40) }.buttonStyle(.borderedProminent).tint(.stop)
+                    InstantButton(title: "STOP", color: .stop, size: 20) { s.stopNow() }.frame(width: 174, height: 54)
                 }
             }
         }
@@ -155,14 +156,7 @@ struct CameraPicture: View {
     @EnvironmentObject var model: Model
     let t: Telemetry
     var body: some View {
-        if !model.simulated && t.connected { RealVideo() } else {
-            // A plain horizon stands in for video, tilting with the pretend gimbal.
-            Canvas { c, size in
-                let y = size.height * (0.5 + t.gimbalPitch / 90 * 0.9)
-                c.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: max(0, y))), with: .linearGradient(Gradient(colors: [Color(red: 0.18, green: 0.43, blue: 0.57), Color(red: 0.61, green: 0.8, blue: 0.88)]), startPoint: .zero, endPoint: CGPoint(x: 0, y: max(1, y))))
-                c.fill(Path(CGRect(x: 0, y: max(0, y), width: size.width, height: size.height)), with: .linearGradient(Gradient(colors: [Color(red: 0.37, green: 0.5, blue: 0.34), Color(red: 0.17, green: 0.27, blue: 0.19)]), startPoint: CGPoint(x: 0, y: y), endPoint: CGPoint(x: 0, y: size.height)))
-            }
-        }
+        if !model.simulated && t.connected { RealVideo() } else { SimCamera() }
     }
 }
 
@@ -174,6 +168,7 @@ struct LaunchSheet: View {
     @State private var part = 0
     @State private var carryOn = true
     @State private var error: String?
+    @State private var allowed = false
 
     var body: some View {
         let s = model.session!, t = s.telemetry
@@ -183,6 +178,8 @@ struct LaunchSheet: View {
         let saved = model.progress(m.id)
         let check = MissionChecks.shared.check(m: m, home: from, terrain: model.terrain, limits: s.limits)
         let est = Estimator.shared.estimate(m: m, home: from)
+        let route = m.waypoints.map(\.position) + [from].compactMap { $0 }.filter { GeoKt.distance(a: $0, b: m.waypoints[0].position) < 5000 }, top = m.waypoints.map(\.height).max() ?? 0
+        let barred = model.airNotes(route, top).contains { $0.kind == .noFly }
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
@@ -193,10 +190,12 @@ struct LaunchSheet: View {
                     ForEach(check.errors, id: \.self) { Label($0, systemImage: "xmark.octagon.fill").foregroundStyle(Color.stop) }
                     if model.terrainBusy { Label("Checking ground heights…", systemImage: "mountain.2").foregroundStyle(.secondary) }
                     ForEach(check.warnings, id: \.self) { Label($0, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color.sun) }
+                    AirNotes(route: route, height: top)
+                    if barred { Toggle("I have permission to fly here", isOn: $allowed) }
                     Text("Keep the drone in sight and your hands on the controller. Press Fn, move a stick or tap STOP to take over.")
                     if let error { Text(error).bold().foregroundStyle(Color.stop) }
                     Button { error = s.startMission(m: m, resume: carryOn ? saved : nil, terrain: model.terrain); if error == nil { close() } } label: { Text(t.flying ? "Start mission" : "Take off and start").frame(maxWidth: .infinity) }
-                        .buttonStyle(.borderedProminent).controlSize(.large).disabled(!check.ok || !t.connected)
+                        .buttonStyle(.borderedProminent).controlSize(.large).disabled(!check.ok || !t.connected || (barred && !allowed))
                 }.padding(20)
             }.navigationTitle(mission.name).navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: close) } }
         }.presentationDetents([.large])
@@ -207,4 +206,23 @@ struct LaunchSheet: View {
             if !Task.isCancelled, model.terrain?.covers(points: need) != true { _ = await model.fetchTerrain(need) }
         }
     }
+}
+
+/// A button that acts the moment it is touched. SwiftUI's wait for the finger to lift, and can lose the press if the
+/// screen redraws or the finger slides meanwhile, which is not good enough for stopping a drone.
+struct InstantButton: UIViewRepresentable {
+    let title: String, color: Color, size: CGFloat, act: () -> Void
+    final class Pressed: UIButton {
+        var act = {}
+        // VoiceOver and Voice Control press without touching.
+        override func accessibilityActivate() -> Bool { act(); return true }
+    }
+    func makeUIView(context: Context) -> Pressed {
+        var c = UIButton.Configuration.filled(); c.cornerStyle = .capsule; c.baseBackgroundColor = UIColor(color); c.baseForegroundColor = .white; c.contentInsets = .zero
+        c.attributedTitle = AttributedString(title, attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: size, weight: .black)]))
+        let b = Pressed(configuration: c); b.accessibilityLabel = title
+        b.addAction(UIAction { [weak b] _ in b?.act() }, for: .touchDown); return b
+    }
+    func updateUIView(_ b: Pressed, context: Context) { b.act = act }
+    func sizeThatFits(_ p: ProposedViewSize, uiView: Pressed, context: Context) -> CGSize? { p.replacingUnspecifiedDimensions() }
 }

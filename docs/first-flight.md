@@ -30,9 +30,12 @@ Use a large open field in calm weather, with propeller guards if you have them. 
 - [ ] Changing ISO, shutter speed and video size changes them on the drone
 - [ ] Tap the picture. The brightness changes to suit that spot
 - [ ] After landing, the album lists the card's photos. Save one photo and one video, and check that both open
+- [ ] Play a video from the drone in the album, then stop it
 - [ ] The camera picture comes back after closing the album
 - [ ] At 15 m or higher with clear space all round, run a **Dronie** at the shortest distance. **Press Fn halfway.** The drone stops and filming ends
-- [ ] Let one Dronie finish, then one wide panorama. Count the photos
+- [ ] Let one Dronie finish, then one wide panorama. After landing, join it in the album
+- [ ] Turn on the histogram and **Save the live picture while recording**, then record a short video. The copy on the phone plays
+- [ ] Live stream to a private or unlisted video for a minute
 
 ## Taking over (most important)
 

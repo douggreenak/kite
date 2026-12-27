@@ -28,6 +28,7 @@ object App {
     /** Goes up when files change, so lists read the disk again. */
     var changed by mutableIntStateOf(0)
     var message by mutableStateOf<String?>(null)
+    var pano by mutableStateOf<Pano?>(null)
     private var metricNow by mutableStateOf(prefs.getBoolean("metric", false))
     var metric: Boolean get() = metricNow; set(v) { metricNow = v; prefs.putBoolean("metric", v) }
     private var addressNow by mutableStateOf(prefs.get("node", ""))
@@ -47,7 +48,8 @@ object App {
     fun rename(dir: File, name: String) { library.rename(dir, name); changed++ }
     fun delete(dir: File, name: String) { if (open == dir) open = null; thread(isDaemon = true) { message = if (library.delete(dir)) { imports.remove(dir); builds.remove(dir); "$name was moved to the recycle bin." } else "$name could not be moved to the recycle bin. Open its folder to delete it yourself."; changed++ } }
     /** Photos dropped anywhere on the window go to the open project, or start a new one. */
-    fun drop(files: List<File>) { val o = open.takeIf { screen == "Projects" }
+    fun drop(files: List<File>) { if (screen == "Panorama") { if (pano?.running == true) message = "Splatter is still joining the last panorama." else pano = Pano(files); return }
+        val o = open.takeIf { screen == "Projects" }
         if (o == null) begin(files) else if (imports[o]?.running != true && builds[o]?.running != true) Import(o, files, false) else message = "Splatter is busy with this project. Try again when it finishes." }
 
     fun node(j: Job) = Node(j.node)
@@ -112,24 +114,25 @@ class Build(val dir: File) {
     /** Makes the map and model, then the splat. */
     fun startBoth(q: Quality, sq: SplatQuality, photos: List<File>) { both = true; App.change(dir) { it.copy(next = SplatJob(sq, photos.map { f -> f.name })) }; start(q, photos) }
 
-    fun start(q: Quality, photos: List<File>) = work {
-        if (App.address.isBlank()) { val names = photos.map { it.name }; App.change(dir) { it.copy(job = Job(Here.NODE, "", q, names)) }; here(q, names); return@work }
+    /** [flat] makes only the aerial map, without the 3D model. */
+    fun start(q: Quality, photos: List<File>, flat: Boolean = false) = work {
+        if (App.address.isBlank()) { val names = photos.map { it.name }; App.change(dir) { it.copy(job = Job(Here.NODE, "", q, names, flat)) }; here(q, names, flat); return@work }
         val at = App.address
         step = "Sending photos…"; part = 0f
-        val id = Node(at).start(dir.name, photos, q, { part = it.toFloat() / photos.size; step = "Sending photos: $it of ${photos.size}" }) { stop }
-        val j = Job(at, id, q); App.change(dir) { it.copy(job = j) }; watch(j)
+        val id = Node(at).start(dir.name, photos, q, { part = it.toFloat() / photos.size; step = "Sending photos: $it of ${photos.size}" }, flat) { stop }
+        val j = Job(at, id, q, flat = flat); App.change(dir) { it.copy(job = j) }; watch(j)
     }
     fun follow(j: Job) = work {
-        if (j.node == Here.NODE) here(j.quality, j.photos) else watch(j)
+        if (j.node == Here.NODE) here(j.quality, j.photos, j.flat) else watch(j)
     }
     /** True while this app does the work itself, so it must stay open. */
     var local by mutableStateOf(false); private set
 
-    /** Builds the map and model inside this app. */
-    private fun here(q: Quality, names: List<String>) { local = true; val work = File(dir, "model-work")
+    /** Builds the map, and the model unless it is [flat], inside this app. */
+    private fun here(q: Quality, names: List<String>, flat: Boolean) { local = true; val work = File(dir, "model-work")
         val (find, detail) = when (q) { Quality.PREVIEW -> "low" to "low"; Quality.TERRAIN -> "medium" to "medium"; Quality.HIGH -> "high" to "high" }
         try {
-            val out = engine(work, names, true, find, detail) { f, t -> part = f; step = "Building: $t" }
+            val out = engine(work, names, if (flat) "map" else "model", find, detail) { f, t -> part = f; step = "Building: $t" }
             step = "Saving the results…"; part = null; App.library.load(dir)?.next?.let { if (it.photos.sorted() == names.sorted()) handOver(out, it) }; Results.keep(out, File(dir, "results")); App.change(dir) { it.copy(built = true) }; Here.wipe(work)
         } finally { App.change(dir) { it.copy(job = null) }; if (stop) Here.wipe(work) }
     }
@@ -138,9 +141,9 @@ class Build(val dir: File) {
         File(out, CAMERAS).copyTo(File(w, "cameras.json"), true); val c = File(w, "cloud.ply"); c.delete(); File(out, CLOUD).takeIf { it.exists() }?.copyTo(c); key.writeText(sameKey(n)) }
     /** Changes when the camera positions would. */
     private fun sameKey(s: SplatJob) = s.photos.sorted().joinToString("\n") + (if (s.quality == SplatQuality.PREVIEW) "\nquick" else "\nfull")
-    private fun engine(work: File, names: List<String>, model: Boolean, find: String, detail: String, say: (Float, String) -> Unit): File {
+    private fun engine(work: File, names: List<String>, task: String, find: String, detail: String, say: (Float, String) -> Unit): File {
         val p = App.library.load(dir) ?: throw EngineError("The project could not be read."); val use = p.photos.filter { it.name in names }.ifEmpty { names.map { Photo(it) } }; val t0 = System.nanoTime()
-        return Here.run(work, use, File(dir, "photos"), p.mode, model, find, detail, { stop }) { f, t, l -> log = l; val min = ((System.nanoTime() - t0) / 60e9).toInt(); say(f, t + if (min > 0) " ($min min so far)" else "") }
+        return Here.run(work, use, File(dir, "photos"), p.mode, task, find, detail, { stop }) { f, t, l -> log = l; val min = ((System.nanoTime() - t0) / 60e9).toInt(); say(f, t + if (min > 0) " ($min min so far)" else "") }
     }
     private fun watch(j: Job) = watch(j, { App.change(dir) { it.copy(job = null) } }) { n ->
         step = "Saving the results…"; part = null; n.fetch(j.id, File(dir, "results")); App.change(dir) { it.copy(job = null, built = true) }
@@ -181,7 +184,7 @@ class Build(val dir: File) {
             var j = s.job
             val here = App.address
             if (j == null && here.isBlank()) { key.delete(); val area = File(work, "engine")
-                val out = engine(area, s.photos, false, if (q == SplatQuality.PREVIEW) "low" else "medium", if (q == SplatQuality.PREVIEW) "low" else "medium") { f, t -> part = f; step = "Step 1 of 3: $t" }
+                val out = engine(area, s.photos, "splat", if (q == SplatQuality.PREVIEW) "low" else "medium", if (q == SplatQuality.PREVIEW) "low" else "medium") { f, t -> part = f; step = "Step 1 of 3: $t" }
                 keepCameras(out, found, cloud); Here.wipe(area); key.writeText(same)
             } else { if (j == null) {
                 step = "Sending photos…"; part = 0f
@@ -278,11 +281,11 @@ private val colors = darkColorScheme(primary = Color(0xFF5BC8FF), onPrimary = Co
 fun Root() = MaterialTheme(colors) { Surface(Modifier.fillMaxSize().takesFiles(), color = MaterialTheme.colorScheme.background) { Row {
     NavigationRail(Modifier.width(112.dp), containerColor = MaterialTheme.colorScheme.surface) {
         Text("Splatter", Modifier.padding(vertical = 20.dp), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.secondary)
-        for (s in listOf("Projects", "Plan", "Settings")) NavigationRailItem(App.screen == s, { App.close(); App.screen = s; App.editing = null }, { Text(when (s) { "Projects" -> "▦"; "Plan" -> "✎"; else -> "⚙" }, fontSize = 22.sp) }, label = { Text(s) })
+        for (s in listOf("Projects", "Panorama", "Plan", "Settings")) NavigationRailItem(App.screen == s, { App.close(); App.screen = s; App.editing = null }, { Text(when (s) { "Projects" -> "▦"; "Panorama" -> "◎"; "Plan" -> "✎"; else -> "⚙" }, fontSize = 22.sp) }, label = { Text(s) })
     }
     Box(Modifier.fillMaxSize()) {
         val o = App.open; val e = App.editing
-        when (App.screen) { "Projects" -> if (o != null) key(o) { ProjectScreen(o) } else ProjectList(); "Plan" -> if (e != null) key(e.id) { Planner(e) } else PlanList(); else -> SettingsScreen() }
+        when (App.screen) { "Projects" -> if (o != null) key(o) { ProjectScreen(o) } else ProjectList(); "Panorama" -> PanoramaScreen(); "Plan" -> if (e != null) key(e.id) { Planner(e) } else PlanList(); else -> SettingsScreen() }
         App.message?.let { Snackbar(Modifier.align(Alignment.BottomCenter).padding(20.dp), action = { TextButton({ App.message = null }) { Text("OK") } }) { Text(it) } }
     }
 } } }

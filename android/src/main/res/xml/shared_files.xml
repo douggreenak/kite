@@ -1,1 +1,1 @@
-<paths><cache-path name="shared" path="shared/" /></paths>
+<paths><cache-path name="shared" path="shared/" /><external-files-path name="album" path="album/" /></paths>

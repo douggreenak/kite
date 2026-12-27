@@ -20,6 +20,11 @@ enum class Quality(val title: String, val about: String) {
     HIGH("High detail", "Sharpest result. Several times slower and needs much more memory."),
 }
 
+/** What each level means for a map alone. */
+fun aboutMap(q: Quality) = when (q) { Quality.PREVIEW -> "Rough map to check the flight worked. Fastest."; Quality.TERRAIN -> "As sharp as the photos, with height maps. Right for most."; Quality.HIGH -> "Finer height maps. Several times slower, and needs more memory." }
+
+fun options(q: Quality, flat: Boolean): Map<String, JsonPrimitive> = if (!flat) options(q) else (options(q) - "gltf" - "mesh-size" - "mesh-octree-depth") + ("skip-3dmodel" to JsonPrimitive(true)) + (if (q == Quality.PREVIEW) mapOf("fast-orthophoto" to JsonPrimitive(true)) else emptyMap())
+
 fun options(q: Quality): Map<String, JsonPrimitive> {
     val both = mapOf("auto-boundary" to JsonPrimitive(true), "gltf" to JsonPrimitive(true), "orthophoto-png" to JsonPrimitive(true), "dsm" to JsonPrimitive(true))
     return both + when (q) {
@@ -30,7 +35,7 @@ fun options(q: Quality): Map<String, JsonPrimitive> {
 }
 
 /** Rough memory need in GB. OpenDroneMap's own guide suggests 16 GB for about 250 photos. */
-fun memoryNeeded(photos: Int, q: Quality) = 2 + photos * when (q) { Quality.PREVIEW -> 0.025; Quality.TERRAIN -> 0.056; Quality.HIGH -> 0.12 }
+fun memoryNeeded(photos: Int, q: Quality, flat: Boolean = false) = 2 + (if (flat) 0.4 else 1.0) * photos * when (q) { Quality.PREVIEW -> 0.025; Quality.TERRAIN -> 0.056; Quality.HIGH -> 0.12 }
 
 data class Status(val code: Int, val progress: Double, val error: String?, val millis: Long) {
     val finished get() = code >= 30
@@ -61,7 +66,7 @@ class Node(address: String, private val token: String = "") {
     fun info(): JsonObject = call(HttpRequest.newBuilder(uri("/info")), 5).jsonObject
 
     /** Sends the photos and starts the job. Returns its id. */
-    fun start(name: String, photos: List<File>, q: Quality, progress: (Int) -> Unit, stopped: () -> Boolean = { false }) = begin(name, photos, options(q), emptyList(), progress, stopped)
+    fun start(name: String, photos: List<File>, q: Quality, progress: (Int) -> Unit, flat: Boolean = false, stopped: () -> Boolean = { false }) = begin(name, photos, options(q, flat), emptyList(), progress, stopped)
 
     /** Only works out where each photo was taken, for a splat. */
     fun startCameras(name: String, photos: List<File>, q: SplatQuality, progress: (Int) -> Unit, stopped: () -> Boolean = { false }) = begin(name, photos, cameraOptions(q), listOf(CAMERAS, CLOUD), progress, stopped)
@@ -134,6 +139,8 @@ class Results(val dir: File) {
         fun keep(new: File, into: File) {
             if (Results(new).isEmpty) throw EngineError("Processing finished but produced nothing usable.")
             val old = File(into.parentFile, "results (previous)")
+            // A new map does not take away a 3D model made before.
+            if (Results(new).let { it.model == null && it.obj == null }) File(into, "odm_texturing").takeIf { it.isDirectory }?.copyRecursively(File(new, "odm_texturing"), true)
             if (into.exists()) { old.deleteRecursively(); Files.move(into.toPath(), old.toPath()) }
             Files.move(new.toPath(), into.toPath())
         }
@@ -181,10 +188,10 @@ object Here {
      * Works in [work], which keeps finished steps, so the same job carries on after Splatter was closed.
      * [say] gets how far it is (0 to 1), what it is doing and the last lines of the log. Returns the folder of results.
      */
-    fun run(work: File, photos: List<Photo>, from: File, mode: Mode, model: Boolean, quality: String, detail: String, stopped: () -> Boolean, say: (Float, String, List<String>) -> Unit): File {
+    fun run(work: File, photos: List<Photo>, from: File, mode: Mode, task: String, quality: String, detail: String, stopped: () -> Boolean, say: (Float, String, List<String>) -> Unit): File {
         val d = folder ?: throw EngineError("The engine is missing from this copy of Splatter. Install it again.")
         val job = buildJsonObject {
-            put("mode", mode.name); put("task", if (model) "model" else "splat"); put("quality", quality); put("detail", detail)
+            put("mode", mode.name); put("task", task); put("quality", quality); put("detail", detail)
             // Plain numbered copies, because the tools cannot open every kind of file name.
             putJsonArray("photos") { photos.forEachIndexed { i, p -> addJsonObject { put("name", "%05d.jpg".format(i + 1)); put("real", p.name); put("size", File(from, p.name).length()); if (p.lat != null && p.lon != null) { put("lat", p.lat); put("lon", p.lon); p.height?.let { put("alt", it) } } } } }
         }.toString()

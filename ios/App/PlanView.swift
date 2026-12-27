@@ -10,24 +10,26 @@ struct PlanView: View {
     @State private var error: String?
     @State private var remove: Mission?
 
-    private func blank(_ mapping: Bool) -> Mission {
-        let n = model.missions.filter { ($0.kind == .mapping) == mapping }.count + 1
-        return ForSwiftKt.blankMission(id: "m\(Clock.now())", name: (mapping ? "Map " : "Route ") + "\(n)", mapping: mapping)
+    /// A map or 3D model when there is a goal, otherwise a waypoint route.
+    private func blank(_ goal: MappingPreset?) -> Mission {
+        let n = model.missions.filter { $0.mapping?.preset.flat == goal?.flat }.count + 1
+        return ForSwiftKt.blankMission(id: "m\(Clock.now())", name: (goal == nil ? "Route " : goal!.flat ? "Map " : "3D model ") + "\(n)", goal: goal)
     }
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    Button { editing = blank(true) } label: { Label("Map an area", systemImage: "square.dashed") }
-                    Button { editing = blank(false) } label: { Label("Waypoint route", systemImage: "point.topleft.down.to.point.bottomright.curvepath") }
+                    Button { editing = blank(.quickMap) } label: { Label("Make a map", systemImage: "map") }
+                    Button { editing = blank(.terrain3d) } label: { Label("Make a 3D model", systemImage: "cube") }
+                    Button { editing = blank(nil) } label: { Label("Waypoint route", systemImage: "point.topleft.down.to.point.bottomright.curvepath") }
                     Button { importing = true } label: { Label("Import a mission or KML", systemImage: "square.and.arrow.down") }
                     if let error { Text(error).foregroundStyle(Color.stop) }
                 }
                 Section("Saved") {
                     if model.missions.isEmpty {
-                        Text("Make a map or 3D model").bold()
-                        ForEach(["1.  Choose Map an area and draw a square around it.", "2.  Look over the plan, then tap Fly. The drone takes the photos and comes home.", "3.  Put its memory card in your computer and open Splatter."], id: \.self) { Text($0).foregroundStyle(.secondary) }
+                        Text("A map or a 3D model?").bold()
+                        ForEach(["A map is a flat picture from straight above. It is much quicker to fly.", "A 3D model shows hills, buildings and trees from every side.", "1.  Choose one and draw a square around the area.", "2.  Look over the plan, then tap Fly. The drone takes the photos and comes home.", "3.  Put its memory card in your computer and open Splatter."], id: \.self) { Text($0).foregroundStyle(.secondary) }
                         Text("Or choose Waypoint route to fly from point to point, for video or inspections.").foregroundStyle(.secondary)
                     }
                     ForEach(model.missions) { m in
@@ -47,7 +49,7 @@ struct PlanView: View {
             guard let text = try? String(contentsOf: u, encoding: .utf8) else { error = "Could not read that file."; return }
             if text.contains("<kml") {
                 let p = KmlImport.shared.points(kml: text)
-                if p.count < 3 { error = "That KML file has no outline in it." } else { let b = blank(true); error = nil; editing = b.withMapping(settings: b.mapping!.withArea(points: p)) }
+                if p.count < 3 { error = "That KML file has no outline in it." } else { let b = blank(.quickMap); error = nil; editing = b.withMapping(settings: b.mapping!.withArea(points: p)) }
             } else { do { model.save(try Mission.companion.fromJson(text: text)); error = nil } catch let e { error = e.localizedDescription } }
         }
         .alert("Delete \(remove?.name ?? "")?", isPresented: Binding(get: { remove != nil }, set: { if !$0 { remove = nil } })) { Button("Delete", role: .destructive) { if let r = remove { model.delete(r) } }; Button("Cancel", role: .cancel) {} } message: { Text("This cannot be undone.") }
@@ -67,6 +69,7 @@ struct Editor: View {
     @State private var note: String?
     @State private var again = 0
     @State private var more = false
+    @AppStorage("air") private var air = true
     private struct Spots: Equatable { let points: [GeoPoint]; let again: Int }
     private var spots: [GeoPoint] { m.mapping?.area ?? m.waypoints.map(\.position) }
 
@@ -92,6 +95,7 @@ struct Editor: View {
         }
         .onAppear { drawing = m.mapping?.area.isEmpty == true; replan() }
         .task(id: Spots(points: spots, again: again)) { await ground() }
+        .task { await model.fetchAirspace(spots.isEmpty ? [model.here].compactMap { $0 } : spots) }
         .onChange(of: m) { replan() }.onChange(of: model.terrain) { replan() }
     }
 
@@ -124,6 +128,8 @@ struct Editor: View {
                 TextField("Name", text: Binding(get: { m.name }, set: { m = m.renamed(to: String($0.prefix(60))) }))
                 if let s = m.mapping { mapping(s) } else { waypoint }
                 if let note { Text(note).foregroundStyle(Color.sun); if !model.terrainBusy { Button("Try again") { again += 1 } } }
+                if let r = ready { AirNotes(route: r.waypoints.map(\.position), height: r.waypoints.map(\.height).max() ?? 0) }
+                Toggle("Show airspace on the map", isOn: $air)
                 Toggle("Return home when finished", isOn: Binding(get: { m.finish == .returnHome }, set: { change(m.finishing(home: $0)) }))
             }
         }.background(Color.night)
@@ -136,12 +142,14 @@ struct Editor: View {
                 Button(drawing ? "Done drawing" : "Draw a square") { drawing.toggle(); tracing = false }; Spacer()
                 Button(tracing ? "Done tracing" : "Trace a shape") { tracing.toggle(); drawing = false; if tracing { set(s.withArea(points: [])) } }
             }.buttonStyle(.borderless)
-            Picker("Goal", selection: Binding(get: { s.preset }, set: { set(s.withPreset(p: $0)) })) { ForEach(MappingPreset.entries, id: \.self) { Text($0.title).tag($0) } }
+            Picker("Make", selection: Binding(get: { s.preset.flat }, set: { set(s.withGoal(goal: $0 ? .quickMap : .terrain3d)) })) { Text("Map").tag(true); Text("3D model").tag(false) }.pickerStyle(.segmented)
+            if !s.preset.flat { Picker("Best for", selection: Binding(get: { s.preset }, set: { set(s.withGoal(goal: $0)) })) { ForEach(MappingPreset.entries.filter { !$0.flat }, id: \.self) { Text($0.title).tag($0) } } }
             Text(s.preset.summary).font(.footnote).foregroundStyle(.secondary)
             if let p = plan, p.mission != nil {
                 VStack(alignment: .leading) {
                     Text("\(model.area(p.areaSquareMetres)), \(p.photoCount) photos").bold()
                     Text("About \(Int((p.estimate.seconds / 60).rounded())) minutes, \(p.estimate.batteries) \(p.estimate.batteries == 1 ? "battery" : "batteries")")
+                    if let solid = MappingPlanner.shared.secondsFor3D(s: s, takeoff: nil, terrain: model.terrain), solid.doubleValue > p.estimate.seconds { Text("As a 3D model: \(Int((solid.doubleValue / 60).rounded())) minutes").foregroundStyle(.secondary) }
                     Text(String(format: "Detail: %.1f cm per pixel", p.detailCm))
                 }
             } else if let e = plan?.error { Text(e).foregroundStyle(Color.sun) }

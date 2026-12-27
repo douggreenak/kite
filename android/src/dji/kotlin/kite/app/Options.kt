@@ -152,6 +152,9 @@ internal class DjiGallery(private val camera: () -> Camera?, private val post: (
             override fun onFailure(e: DJIError?) { to.parentFile?.listFiles()?.filter { it.nameWithoutExtension == stem }?.forEach { it.delete() }; post { busy = null; done.done(e?.description ?: "The download stopped.") } }
         })
     }
+    override fun play(file: CardFile, done: Done) { val f = files[file.id]; val c = camera(); val m = c?.mediaManager
+        if (f == null || m == null) done.done("The camera is not ready.") else if (!m.isVideoPlaybackSupported) done.done("This drone cannot do it.") else m.playVideoMediaFile(f, cb(done)) }
+    override fun stopPlaying(done: Done) { camera()?.mediaManager?.stop(cb(done)) ?: done.done(null) }
     override fun cancelDownload() { busy?.stopFetchingFileData(null); busy = null }
     override fun delete(files: List<CardFile>, done: Done) {
         val m = camera()?.mediaManager; val l = files.mapNotNull { this.files[it.id] }

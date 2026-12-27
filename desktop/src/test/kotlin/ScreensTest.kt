@@ -5,6 +5,7 @@ import java.io.File
 import kite.core.*
 import kite.desktop.*
 import kotlin.test.Test
+import kotlin.test.assertTrue
 
 /** Draws every screen to a picture. Set KITE_SHOTS to a folder and KITE_OUT to a project with photos and results. */
 @OptIn(ExperimentalComposeUiApi::class)
@@ -29,6 +30,27 @@ class ScreensTest {
         File(d, "s").renameTo(sp); File(d, "r").renameTo(File(d, "results")); App.change(d) { it.copy(built = true) }; App.open = null; draw(out, "1b-projects-both") { Root() }; App.begin(emptyList(), Mode.DJI); draw(out, "1c-new-dji") { Root() }; App.close()
         shot(out, "4-plans") { App.open = null; App.screen = "Plan" }; shot(out, "5-planner") { App.editing = m }; shot(out, "6-settings") { App.screen = "Settings" }
         for (z in listOf(9.0, 10.0, 11.0, 13.0)) draw(out, "7-alaska-zoom-${z.toInt()}") { MapView(MapState(GeoPoint(64.8378, -147.7164), z), Modifier) }
+    }
+    /** The screens that need no sample project. */
+    @Test fun drawPanoramaAndAirspace() {
+        val out = File(System.getenv("KITE_SHOTS") ?: return).apply { mkdirs() }; App.library = Library(File(out, "library2").apply { deleteRecursively() }); Tiles.folder = File(out, "tiles")
+        val pan = Panorama.HALF.aims.mapIndexed { i, (y, q) -> val v = SimScene.photo(1600, 1200, 20 + y, q, Vec2(0.0, 0.0), 40.0); val b = java.awt.image.BufferedImage(1600, 1200, 1); b.setRGB(0, 0, 1600, 1200, v.argb, 0, 1600); File(out, "pano/DJI_${1000 + i}.JPG").also { f -> f.parentFile.mkdirs(); Cameras.jpeg(b, f); f.writeBytes(PhotoTags.aimed(f.readBytes(), wrapDeg(20 + y), q)) } }
+        shot(out, "8-panorama-start") { App.open = null; App.screen = "Panorama" }; shot(out, "8b-panorama") { App.pano = Pano(pan); while (App.pano!!.running) Thread.sleep(100) }
+        val at = GeoPoint(64.8378, -147.7164); val m = MappingPlanner.plan("a", "Riverside", MappingSettings(Areas.rectangle(at, LocalFrame(at).toGeo(Vec2(260.0, 200.0)), 0.0)), null, null).mission!!
+        shot(out, "9-airspace") { App.screen = "Plan"; App.editing = m }; App.editing = null
+        AirspaceRequest(listOf(at)).let { r -> for (i in 0 until r.parts) try { r.accept(i, java.net.URI(r.url(i)).toURL().readText()) } catch (e: Exception) { }; val z = r.result(System.currentTimeMillis()).zones; draw(out, "9b-airspace-wide") { MapView(MapState(at, 12.5), Modifier, air = z) } }
+    }
+    /** Planning a map, building only a map, and its results. */
+    @Test fun drawMapMode() {
+        val out = File(System.getenv("KITE_SHOTS") ?: return).apply { mkdirs() }; val lib = Library(File(out, "library3").apply { deleteRecursively() }); App.library = lib; Tiles.folder = File(out, "tiles")
+        val at = GeoPoint(64.8455, -147.75); val area = Areas.rectangle(at, LocalFrame(at).toGeo(Vec2(260.0, 200.0)), 0.0); fun plan(g: MappingPreset, n: String) = MappingPlanner.plan(n, n, mappingFor(g, area), at, null).mission!!
+        val map = plan(MappingPreset.QUICK_MAP, "Map 1"); val solid = plan(MappingPreset.TERRAIN_3D, "3D model 1"); App.open = null; App.screen = "Plan"; shot(out, "10-plans-empty") {}; App.save(solid); App.save(map); shot(out, "10-plans") {}
+        shot(out, "10b-plan-map") { App.editing = map }; App.editing = null; shot(out, "10c-plan-model") { App.editing = solid }; App.editing = null
+        val d = lib.create("Riverside map"); val photos = (0 until 24).map { i -> val e = (i % 6) * 40.0; val n = i / 6 * 55.0; val v = SimScene.photo(800, 600, 0.0, -90.0, Vec2(e, n), 80.0); val b = java.awt.image.BufferedImage(800, 600, 1); b.setRGB(0, 0, 800, 600, v.argb, 0, 800); val f = "DJI_%04d.JPG".format(i + 1); Cameras.jpeg(b, File(d, "photos/$f"))
+            LocalFrame(at).toGeo(Vec2(e, n)).let { Photo(f, it.lat, it.lon, 80.0, 0.0, -90.0, camera = "FC7303", sharpness = 9.0) } }
+        assertTrue(forMap(photos)); App.change(d) { it.copy(photos = photos, area = area) }; App.screen = "Projects"; App.open = d; draw(out, "11-map-build", "2. Build") { Root() }
+        val r = File(d, "results/odm_orthophoto").apply { mkdirs() }; System.getenv("KITE_MAP")?.let { File(it).copyTo(File(r, "odm_orthophoto.png")) } ?: File(d, "photos/DJI_0001.JPG").copyTo(File(r, "odm_orthophoto.png")); File(r, "odm_orthophoto.tif").writeBytes(ByteArray(5_000_000)); File(d, "results/odm_dem").mkdirs(); File(d, "results/odm_dem/dsm.tif").writeBytes(ByteArray(900_000))
+        App.change(d) { it.copy(built = true) }; App.open = null; App.changed++; App.open = d; draw(out, "12-map-results") { Root() }; App.open = null; App.screen = "Projects"; draw(out, "12b-projects") { Root() }
     }
     private fun shot(out: File, name: String, set: () -> Unit) {
         set(); if (name == "3-results") App.open = App.library.list().first()

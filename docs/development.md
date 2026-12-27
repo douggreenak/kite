@@ -61,6 +61,7 @@ export KITE_DESKTOP_ONLY=1
 |---|---|
 | `KITE_LIVE=1` | A check against the real USGS height service |
 | `SPLATTER_ENGINE`, `KITE_HERE_PHOTOS`, `KITE_HERE_OUT` | A real map and model from your photos, with the built-in engine |
+| `SPLATTER_ENGINE`, `KITE_MAP_PHOTOS`, `KITE_MAP_OUT` | A real map alone |
 | `KITE_NODE`, `KITE_PHOTOS`, `KITE_OUT` | The same on another computer that runs NodeODM |
 | `SPLATTER_ENGINE` or `KITE_NODE`, `KITE_SPLAT_PHOTOS`, `KITE_SPLAT_OUT` | A real splat. `KITE_SPLAT_MODE` is `DJI` or `OTHER`, `KITE_SPLAT_QUALITY` is `PREVIEW`, `STANDARD` or `HIGH` |
 | `KITE_SHOTS`, `KITE_OUT` | A picture of every desktop screen |
@@ -73,7 +74,7 @@ GitHub also drives the Android and iPhone screens in emulators.
 
 ## The engine inside Splatter
 
-`desktop/engine/engine.py` finds the camera positions with [COLMAP](https://github.com/colmap/colmap), then runs [OpenMVS](https://github.com/cdcseacave/openMVS) for the points and surface. `surface.py` makes the maps. They write the same files as OpenDroneMap, so the app reads both alike.
+`desktop/engine/engine.py` finds the camera positions with [COLMAP](https://github.com/colmap/colmap), then runs [OpenMVS](https://github.com/cdcseacave/openMVS) for the points and surface. `surface.py` makes the 3D model and cuts the maps from it. `flat.py` makes a map alone, from the points and the photos. They write the same files as OpenDroneMap, so the app reads both alike.
 
 ```
 bash desktop/get-engine.sh                                             # gathers it for this kind of computer
@@ -86,6 +87,10 @@ Installers include that folder. Every download has a fixed checksum in `get-engi
 
 1. Update the version in `android/build.gradle.kts` (raise `versionCode` too), `desktop/build.gradle.kts` and `ios/project.yml`.
 2. Update `docs/release-notes.md`.
-3. Push a tag: `git tag v1.0.0-beta.2 && git push origin v1.0.0-beta.2`.
+3. Push a tag: `git tag v1.0.1 && git push origin v1.0.1`.
 
-GitHub builds, checks and publishes every installer. A tag containing a dash is marked as a pre-release. The Android signing key is in the repository's secrets. Without the same key, phones cannot update an installed copy.
+GitHub builds, checks and publishes every installer. A tag containing a dash is marked as a pre-release.
+
+To publish the Android app that flies a real drone, `Kite-Android.apk`, save your DJI key once as a repository secret: `gh secret set DJI_KEY_ANDROID`. Later releases then include it.
+
+The Android signing key is in the repository's secrets. Without the same key, phones cannot update an installed copy.

@@ -16,6 +16,7 @@ object Drone {
     val streaming: String? get() = null
     fun stream(url: String, say: (String) -> Unit) = say("The demo has no real camera to stream.")
     fun stopStream() = Unit
+    fun picture(width: Int): android.graphics.Bitmap? = null
     val status: String get() = "Demo build: simulated drone only."
 }
 

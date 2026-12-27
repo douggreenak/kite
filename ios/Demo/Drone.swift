@@ -8,6 +8,7 @@ import SwiftUI
     @Published var status = "Demo build: simulated drone only."
     var link: DroneLink? { nil }
     func start() {}
+    var frame: CVPixelBuffer? { nil }
 }
 
 struct RealVideo: View { var body: some View { Color.black } }

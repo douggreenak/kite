@@ -153,8 +153,9 @@ def find_cameras(job, folder):
     say(0, "looking at the photos"); look(cm, photos, folder, s)
     say(.15, "comparing the photos"); m = cm.SiftMatchingOptions(); m.use_gpu = False; m.num_threads = cpu
     placed = [p for p in photos if p.get("lat") is not None]
-    if n > 120 and len(placed) > n * .9:
-        o = cm.SpatialMatchingOptions(); o.max_num_neighbors = 40; o.max_distance = 1e4; o.ignore_z = True; cm.match_spatial("db.db", sift_options=m, matching_options=o, device=cm.Device.cpu)
+    flat = job["task"] == "map"  # straight-down photos only share ground with their close neighbours
+    if n > (40 if flat else 120) and len(placed) > n * .9:
+        o = cm.SpatialMatchingOptions(); o.max_num_neighbors = 24 if flat else 40; o.max_distance = 1e4; o.ignore_z = True; cm.match_spatial("db.db", sift_options=m, matching_options=o, device=cm.Device.cpu)
     elif n > 300:
         o = cm.SequentialMatchingOptions(); o.overlap = 20; o.quadratic_overlap = True; cm.match_sequential("db.db", sift_options=m, matching_options=o, device=cm.Device.cpu)
     else: cm.match_exhaustive("db.db", sift_options=m, device=cm.Device.cpu)
@@ -196,16 +197,18 @@ def tool(name, *args):
 def dense(job, folder):
     if os.path.exists("dense.done"): return
     import pycolmap as cm
-    say(.62, "straightening the photos"); shutil.rmtree("dense", True); o = cm.UndistortCameraOptions(); o.max_image_size = {"low": 1600, "medium": 2400, "high": 4000}[job["detail"]]
+    say(.62, "straightening the photos"); shutil.rmtree("dense", True); o = cm.UndistortCameraOptions(); o.max_image_size = ({"low": 1600, "medium": 4000, "high": 5500} if job["task"] == "map" else {"low": 1600, "medium": 2400, "high": 4000})[job["detail"]]  # a map takes its colour from these
     cm.undistort_images("dense", "model", folder, undistort_options=o)
+    # A map only needs heights good to a few centimetres. These settings are more than twice as quick and gave the same heights to 1 cm for most of the ground.
+    light = ["--number-views", 4, "--geometric-iters", 0, "--iters", 2, "--sub-resolution-levels", 1] if job["task"] == "map" and job["detail"] != "high" else []
     tool("InterfaceCOLMAP", "-i", "dense", "-o", "scene.mvs", "--image-folder", "images")
-    say(.66, "making detailed 3D points"); tool("DensifyPointCloud", "scene.mvs", "-o", "dense.mvs", "--resolution-level", {"low": 1, "medium": 1, "high": 1}[job["detail"]], "--min-resolution", 320, "--crop-to-roi", 0, "--max-threads", max(1, (os.cpu_count() or 2) - 1))
+    say(.66, "making detailed 3D points"); tool("DensifyPointCloud", "scene.mvs", "-o", "dense.mvs", "--resolution-level", 2 if job["task"] == "map" and job["detail"] == "medium" else 1, "--min-resolution", 320, "--crop-to-roi", 0, "--max-threads", max(1, (os.cpu_count() or 2) - 1), *light)
     open("dense.done", "w").close()
 
 
 def check():
     """Starts every part once."""
-    import pycolmap, PIL
+    import pycolmap, PIL, surface, flat
     for t in ("InterfaceCOLMAP", "DensifyPointCloud", "ReconstructMesh", "TextureMesh"):
         r = subprocess.run([os.path.join(os.environ["SPLATTER_TOOLS"], t + (".exe" if os.name == "nt" else "")), "--help"], capture_output=True, cwd=__import__("tempfile").mkdtemp())
         if r.returncode not in (0, 1): fail(f"{t} does not start here ({r.returncode}): {(r.stderr or r.stdout)[-400:]}")
@@ -218,9 +221,13 @@ if __name__ == "__main__":
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); sys.modules.setdefault("engine", sys.modules["__main__"])
     if "--check" in sys.argv: check(); sys.exit()
     with open("job.json", encoding="utf-8") as f: job = json.load(f)
-    folder = pictures(job); where = find_cameras(job, folder); dense(job, folder); p, c = read_points("dense.ply")
+    folder = pictures(job); where = find_cameras(job, folder)
+    if job["task"] == "map" and not where: fail("These photos do not say where they were taken, so they cannot be made into a map. Try a splat.")
+    dense(job, folder); p, c = read_points("dense.ply")
     if not len(p): fail("No 3D points could be made from these photos. They need more overlap.")
     os.makedirs("out/odm_filterpoints", exist_ok=True); write_points("out/odm_filterpoints/point_cloud.ply", p, c); print(len(p), "points", flush=True)
     if job["task"] == "model":
         import surface; surface.build(job, where, p, c, tool)
+    elif job["task"] == "map":
+        import flat; flat.build(where, p, c)
     say(1, "done")

@@ -33,7 +33,7 @@ data class Photo(
     val point: GeoPoint? get() = if (lat != null && lon != null) GeoPoint(lat, lon) else null }
 
 /** [photos] is only kept for jobs this app does itself. */
-@Serializable data class Job(val node: String, val id: String, val quality: Quality, val photos: List<String> = emptyList())
+@Serializable data class Job(val node: String, val id: String, val quality: Quality, val photos: List<String> = emptyList(), /** Only the aerial map, without a 3D model. */ val flat: Boolean = false)
 
 /** A splat being made. [job] is set while the engine finds the camera positions. */
 @Serializable data class SplatJob(val quality: SplatQuality, val photos: List<String>, val job: Job? = null)

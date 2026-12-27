@@ -18,8 +18,9 @@ fun PlanScreen(wide: Boolean, editing: Mission?, edit: (Mission?) -> Unit, fly: 
     if (editing == null) MissionList(edit) else Editor(wide, editing, { edit(null) }, fly)
 }
 
-private fun blank(kind: MissionKind) = Mission(id = "m${Clock.now()}", name = (if (kind == MissionKind.MAPPING) "Map " else "Route ") + (Model.missions.count { it.kind == kind } + 1), kind = kind, waypoints = emptyList(),
-    mapping = if (kind == MissionKind.MAPPING) MappingSettings(emptyList()) else null)
+/** A map or 3D model when there is a [goal], otherwise a waypoint route. */
+private fun blank(goal: MappingPreset?) = Mission(id = "m${Clock.now()}", name = (if (goal == null) "Route " else if (goal.flat) "Map " else "3D model ") + (Model.missions.count { it.mapping?.preset?.flat == goal?.flat } + 1),
+    kind = if (goal != null) MissionKind.MAPPING else MissionKind.WAYPOINTS, waypoints = emptyList(), mapping = goal?.let { mappingFor(it) })
 
 @Composable
 private fun MissionList(open: (Mission) -> Unit) {
@@ -28,19 +29,20 @@ private fun MissionList(open: (Mission) -> Unit) {
     val import = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) error = try {
             val text = context.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() }
-            if ("<kml" in text) { val p = KmlImport.points(text); if (p.size < 3) "That KML file has no outline in it." else { open(blank(MissionKind.MAPPING).let { it.copy(mapping = it.mapping!!.copy(area = p)) }); null } }
+            if ("<kml" in text) { val p = KmlImport.points(text); if (p.size < 3) "That KML file has no outline in it." else { open(blank(MappingPreset.QUICK_MAP).let { it.copy(mapping = it.mapping!!.copy(area = p)) }); null } }
             else { val m = Mission.fromJson(text); Model.save(m); null }
         } catch (e: Exception) { e.message ?: "Could not read that file." }
     }
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Plan", style = MaterialTheme.typography.headlineMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button({ open(blank(MissionKind.MAPPING)) }) { Text("Map an area") }
-            FilledTonalButton({ open(blank(MissionKind.WAYPOINTS)) }) { Text("Waypoint route") }
+            Button({ open(blank(MappingPreset.QUICK_MAP)) }) { Text("Make a map") }
+            Button({ open(blank(MappingPreset.TERRAIN_3D)) }) { Text("Make a 3D model") }
+            FilledTonalButton({ open(blank(null)) }) { Text("Waypoint route") }
             TextButton({ import.launch("*/*") }) { Text("Import") }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        if (Model.missions.isEmpty()) { Text("Make a map or 3D model", fontWeight = FontWeight.Bold); listOf("1.  Choose Map an area and draw a square around it.", "2.  Look over the plan, then tap Fly. The drone takes the photos and comes home.", "3.  Put its memory card in your computer and open Splatter.").forEach { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }; Text("Or choose Waypoint route to fly from point to point, for video or inspections.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (Model.missions.isEmpty()) { Text("A map or a 3D model?", fontWeight = FontWeight.Bold); listOf("A map is a flat picture from straight above. It is much quicker to fly.", "A 3D model shows hills, buildings and trees from every side.", "1.  Choose one and draw a square around the area.", "2.  Look over the plan, then tap Fly. The drone takes the photos and comes home.", "3.  Put its memory card in your computer and open Splatter.").forEach { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }; Text("Or choose Waypoint route to fly from point to point, for video or inspections.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         Model.missions.forEach { m -> Card(Modifier.fillMaxWidth().clickable { open(m) }) { Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { Text(m.name, fontWeight = FontWeight.Bold)
                 Text((if (m.kind == MissionKind.MAPPING) m.mapping?.preset?.title ?: "Map" else "${m.waypoints.size} waypoints") + ", " + Fmt.far(m.length), color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -75,8 +77,11 @@ private fun Editor(wide: Boolean, start: Mission, close: () -> Unit, fly: (Missi
         note = "Checking ground heights…"; Model.fetchTerrain(need) { note = it }
     }
 
+    val route = ready?.waypoints?.map { it.position } ?: spots
+    LaunchedEffect(spots, Model.airBusy) { kotlinx.coroutines.delay(1000); Model.fetchAirspace(route.ifEmpty { listOfNotNull(home) }) }
+
     val map: @Composable (Modifier) -> Unit = { mod -> Box(mod) {
-        MapBox(Modifier.fillMaxSize(), handle, MapContent(ready?.waypoints ?: emptyList(), mapping?.area ?: emptyList(), picked, mapping == null),
+        MapBox(Modifier.fillMaxSize(), handle, MapContent(ready?.waypoints ?: emptyList(), mapping?.area ?: emptyList(), if (Model.air) Model.airspace?.zones ?: emptyList() else emptyList(), picked, mapping == null),
             onTap = { p, hit ->
                 if (mapping == null) { if (hit >= 0) picked = hit else { val last = m.waypoints.lastOrNull(); change(m.copy(waypoints = m.waypoints + (last?.copy(position = p, actions = emptyList()) ?: Waypoint(p, 30.0)))); picked = m.waypoints.size - 1 } }
                 else if (outline) change(m.copy(mapping = mapping.copy(area = mapping.area + p)))
@@ -97,6 +102,8 @@ private fun Editor(wide: Boolean, start: Mission, close: () -> Unit, fly: (Missi
         OutlinedTextField(m.name, { m = m.copy(name = it.take(60)) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Name") })
         if (mapping != null) MappingPanel(m, mapping, plan, drawing, outline, { drawing = it; outline = false }, { outline = it; drawing = false; if (it) change(m.copy(mapping = mapping.copy(area = emptyList()))) }) { change(m.copy(mapping = it)) }
         else WaypointPanel(m, picked, { picked = it }) { change(it) }
+        if (ready != null) AirNotes(route, ready.waypoints.maxOf { it.height })
+        Row(verticalAlignment = Alignment.CenterVertically) { Switch(Model.air, { Model.showAir(it) }); Spacer(Modifier.width(10.dp)); Text("Show airspace on the map") }
         note?.let { Text(it, color = MaterialTheme.colorScheme.secondary); if (!Model.terrainBusy) TextButton({ again++ }) { Text("Try again") } }
         Row(verticalAlignment = Alignment.CenterVertically) { Switch(m.finish == FinishAction.RETURN_HOME, { change(m.copy(finish = if (it) FinishAction.RETURN_HOME else FinishAction.HOVER)) }); Spacer(Modifier.width(10.dp)); Text("Return home when finished") }
     } } }
@@ -119,11 +126,16 @@ private fun MappingPanel(m: Mission, s: MappingSettings, plan: MappingPlan?, dra
         FilterChip(drawing, { draw(!drawing) }, { Text(if (drawing) "Done drawing" else "Draw a square") })
         FilterChip(outline, { trace(!outline) }, { Text(if (outline) "Done tracing" else "Trace a shape") })
     }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { MappingPreset.entries.forEach { p -> FilterChip(s.preset == p, { set(s.copy(preset = p)) }, { Text(p.title) }) } }
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        SegmentedButton(s.preset.flat, { set(s.withGoal(MappingPreset.QUICK_MAP)) }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Map") }
+        SegmentedButton(!s.preset.flat, { if (s.preset.flat) set(s.withGoal(MappingPreset.TERRAIN_3D)) }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("3D model") }
+    }
+    if (!s.preset.flat) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { MappingPreset.entries.filter { !it.flat }.forEach { p -> FilterChip(s.preset == p, { set(s.withGoal(p)) }, { Text(p.title) }) } }
     Text(s.preset.summary, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (plan?.mission != null) Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
         Text("${Fmt.area(plan.areaSquareMetres)}, ${plan.photoCount} photos", fontWeight = FontWeight.Bold)
-        Text("About ${(plan.estimate.seconds / 60).roundToInt()} minutes, ${plan.estimate.batteries} ${if (plan.estimate.batteries == 1) "battery" else "batteries"}")
+        val solid = remember(s, Model.terrain) { MappingPlanner.secondsFor3D(s, null, Model.terrain) }?.takeIf { it > plan.estimate.seconds }
+        Text("About ${(plan.estimate.seconds / 60).roundToInt()} minutes, ${plan.estimate.batteries} ${if (plan.estimate.batteries == 1) "battery" else "batteries"}" + (solid?.let { ". As a 3D model: ${(it / 60).roundToInt()} minutes" } ?: ""))
         Text("Detail: ${"%.1f".format(plan.detailCm)} cm per pixel")
     } } else plan?.error?.let { Text(it, color = MaterialTheme.colorScheme.secondary) }
     Slide("Height above ground", s.heightAboveGround, 15.0..120.0, 1.0, Fmt::height) { set(s.copy(heightAboveGround = it)) }
@@ -156,4 +168,13 @@ private fun WaypointPanel(m: Mission, i: Int, pick: (Int) -> Unit, set: (Mission
         TextButton({ set(m.copy(waypoints = m.waypoints.toMutableList().apply { add(i + 1, removeAt(i)) })); pick(i + 1) }, enabled = i < m.waypoints.size - 1) { Text("Later") }
         TextButton({ set(m.copy(waypoints = m.waypoints.filterIndexed { k, _ -> k != i })); pick(-1) }) { Text("Delete point") }
     }
+}
+
+/** What the FAA says about flying here. Red needs special permission, and blue needs an authorization. */
+@Composable
+internal fun AirNotes(route: List<GeoPoint>, height: Double) {
+    if (Model.airBusy && Model.airspace?.near(route) != true) { Text("Checking airspace…", color = MaterialTheme.colorScheme.onSurfaceVariant); return }
+    val l = remember(route, height, Model.airspace, Model.airBusy, Model.metric) { Model.airNotes(route, height) }
+    if (l.isEmpty()) Text("No airspace restrictions found here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    l.forEach { n -> Text(n.text, color = when (n.kind) { ZoneKind.NO_FLY -> MaterialTheme.colorScheme.error; ZoneKind.CONTROLLED -> MaterialTheme.colorScheme.primary; else -> MaterialTheme.colorScheme.secondary }) }
 }

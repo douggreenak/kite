@@ -71,6 +71,9 @@ object Drone {
             main.post { if (r == 0) streaming = "Live" else { streaming = null; say("The stream did not start (code $r). Check the address and the phone's internet.") } }
         }
     }
+    /** The view that shows the live video, so the histogram and the saved copy can look at it. */
+    internal var screen: java.lang.ref.WeakReference<TextureView>? = null
+    fun picture(width: Int): android.graphics.Bitmap? = try { screen?.get()?.takeIf { it.isAvailable }?.getBitmap(width, width * 9 / 16) } catch (e: Throwable) { null }
     fun stopStream() { streaming = null; kotlin.concurrent.thread { try { DJISDKManager.getInstance().liveStreamManager?.stopStream() } catch (e: Throwable) { } } }
 
     fun start(context: Context) {
@@ -238,6 +241,7 @@ class DjiLink : DroneLink {
 @Composable
 fun RealVideo(modifier: Modifier) = AndroidView(modifier = modifier, factory = { ctx ->
     TextureView(ctx).apply {
+        Drone.screen = java.lang.ref.WeakReference(this)
         surfaceTextureListener = object : TextureView.SurfaceTextureListener {
             var codec: DJICodecManager? = null
             val listener = VideoFeeder.VideoDataListener { data, size -> codec?.sendDataToDecoder(data, size) }

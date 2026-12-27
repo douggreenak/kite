@@ -28,6 +28,14 @@ class DesktopTest {
     @Test fun viewerNeedsTheSecret() { val f = File(tmp, "m.glb").apply { writeText("model") }; val u = Viewer.address(f); assertTrue("Measure" in URI(u).toURL().readText())
         assertEquals("model", URI(u.replace("index.html?model=", "model/")).toURL().readText()); assertFails { URI(u.replace(Regex("(:\\d+/)[^/]+"), "$1wrong")).toURL().readText() } }
 
+    /** Writes a panorama as a DJI drone would, then joins the files. */
+    @Test fun joinsPanoramaFiles() {
+        val l = Panorama.WIDE.aims.mapIndexed { i, (y, q) -> val p = SimScene.photo(1000, 750, 20 + y, q, Vec2(0.0, 0.0), 40.0); val b = BufferedImage(1000, 750, BufferedImage.TYPE_INT_RGB); b.setRGB(0, 0, 1000, 750, p.argb, 0, 1000)
+            File(tmp, "DJI_00${10 + i}.JPG").also { f -> Cameras.jpeg(b, f); f.writeBytes(PhotoTags.aimed(f.readBytes(), wrapDeg(20 + y), q)) } }
+        val r = Pano.files(l, 3000) {}; assertNull(r.problem); val to = File(tmp, "out/joined.jpg").apply { parentFile.mkdirs() }; Pano.save(r, to); val i = ImageIO.read(to); assertTrue(i.width > 1200 && i.width > i.height, "${i.width} x ${i.height}")
+        assertNotNull(Pano.files(listOf(photo(File(tmp, "a.jpg"), 1), photo(File(tmp, "b.jpg"), 2)), 3000) {}.problem)
+    }
+
     // ---- Splats and the two modes ----
     private fun lens(kind: String, vararg v: Pair<String, Double>, w: Int = 400, h: Int = 300) = Lens(kotlinx.serialization.json.buildJsonObject { put("projection_type", kotlinx.serialization.json.JsonPrimitive(kind)); put("width", kotlinx.serialization.json.JsonPrimitive(w)); put("height", kotlinx.serialization.json.JsonPrimitive(h)); v.forEach { put(it.first, kotlinx.serialization.json.JsonPrimitive(it.second)) } })
 
@@ -151,6 +159,22 @@ class DesktopTest {
         assertNull(b.error); assertTrue(carried, "It started again from the beginning."); val r = Results(File(d, "results")); println(r.exports.map { "${it.first} ${it.second.length() / 1000}kB" }); for (x in listOf(r.model, r.points, r.ortho, r.picture, r.surface)) assertNotNull(x); assertTrue(lib.load(d)!!.built); assertFalse(File(d, "model-work").exists())
         val c = Build(d); c.start(Quality.PREVIEW, p.map { File(d, "photos/${it.name}") }); Thread.sleep(8000); assertTrue(c.running); c.cancel(); repeat(100) { if (c.running) Thread.sleep(200) }
         assertFalse(c.running); assertNull(c.error); assertNull(lib.load(d)!!.job); assertFalse(File(d, "model-work").exists()); assertNotNull(Results(File(d, "results")).model)
+    }
+
+    @Test fun aNewMapKeepsTheOldModel() {
+        val t = kotlin.io.path.createTempDirectory().toFile(); fun put(p: String, s: String) = File(t, p).apply { parentFile.mkdirs() }.writeText(s)
+        put("results/odm_texturing/odm_textured_model_geo.glb", "model"); put("results/odm_orthophoto/odm_orthophoto.tif", "old"); put("new/odm_orthophoto/odm_orthophoto.tif", "newer"); Results.keep(File(t, "new"), File(t, "results"))
+        val r = Results(File(t, "results")); assertEquals("model", r.model!!.readText()); assertEquals("newer", r.ortho!!.readText()); assertTrue(File(t, "results (previous)").exists())
+        assertTrue("skip-3dmodel" in options(Quality.TERRAIN, true)); assertFalse("skip-3dmodel" in options(Quality.TERRAIN, false)); t.deleteRecursively()
+        val down = (1..20).map { Photo("$it.jpg", pitch = -90.0) }; assertTrue(forMap(down)); assertFalse(forMap(down + down.map { it.copy(pitch = -65.0) })); assertFalse(forMap(listOf(Photo("a.jpg"))))
+    }
+
+    /** Makes only a map, with the engine inside the app. */
+    @Test fun buildsAMapAlone() {
+        val from = File(System.getenv("KITE_MAP_PHOTOS") ?: return); val lib = Library(File(System.getenv("KITE_MAP_OUT"))); App.library = lib; App.address = ""
+        val d = lib.create("Map test"); PhotoImport.copy(PhotoImport.find(from), File(d, "photos")) {}; val p = fromTheDrone(PhotoImport.readAll(PhotoImport.find(File(d, "photos")), emptyMap()) {}, Mode.DJI); App.change(d) { it.copy(photos = p) }; val t0 = System.nanoTime()
+        val b = Build(d); b.start(Quality.valueOf(System.getenv("KITE_QUALITY") ?: "TERRAIN"), p.map { File(d, "photos/${it.name}") }, true); var last = ""; while (b.running) { if (b.step != last) { last = b.step; println(last) }; Thread.sleep(200) }
+        assertNull(b.error); val r = Results(File(d, "results")); println("${(System.nanoTime() - t0) / 1_000_000_000} s, " + r.exports.map { "${it.first} ${it.second.length() / 1000}kB" }); for (x in listOf(r.ortho, r.picture, r.surface, r.ground, r.points)) assertNotNull(x); assertNull(r.model); assertTrue(lib.load(d)!!.built)
     }
 
     /** Builds a real model from real drone photos on a computer that runs NodeODM. */

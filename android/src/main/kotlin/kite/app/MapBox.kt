@@ -30,7 +30,7 @@ import org.maplibre.geojson.*
 /** What the map draws besides the drone. */
 data class MapContent(
     val route: List<Waypoint> = emptyList(), val area: List<GeoPoint> = emptyList(),
-    val selected: Int = -1, val numbered: Boolean = false, val track: List<GeoPoint> = emptyList(),
+    val air: List<Zone> = emptyList(), val selected: Int = -1, val numbered: Boolean = false, val track: List<GeoPoint> = emptyList(),
 )
 
 // USGS has no satellite pictures of Alaska at levels 9 to 11, so a stretched level 8 sits underneath.
@@ -95,6 +95,12 @@ fun MapBox(modifier: Modifier, handle: MapHandle, content: MapContent, onTap: ((
                 drawText(t, topLeft = c - Offset(t.size.width / 2f, t.size.height / 2f))
             }
         }
+        // The FAA's limit in each box, where there is room for it.
+        if (content.air.isNotEmpty()) androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            moved; val m = handle.map ?: return@Canvas; if (m.cameraPosition.zoom < 11.5 || size.width < 300.dp.toPx()) return@Canvas
+            val style = androidx.compose.ui.text.TextStyle(Color.White, 12.sp, androidx.compose.ui.text.font.FontWeight.Bold, background = Color(0x8810304F)); var left = 40
+            for (z in content.air) { val c = z.ceiling ?: continue; val q = m.projection.toScreenLocation(LatLng(z.middle.lat, z.middle.lon)); if (q.x < 0 || q.y < 0 || q.x > size.width - 60 || q.y > size.height - 20 || left-- <= 0) continue; drawText(ink, Fmt.height(c), Offset(q.x - 16.dp.toPx(), q.y - 8.dp.toPx()), style) }
+        }
         if (onDraw != null) Box(Modifier.fillMaxSize().pointerInput(Unit) {
             var from: GeoPoint? = null; var corner = -1
             fun geo(o: Offset) = handle.map?.projection?.fromScreenLocation(PointF(o.x, o.y))?.let { GeoPoint(it.latitude, it.longitude) }
@@ -110,7 +116,9 @@ private val Int.dp get() = androidx.compose.ui.unit.Dp(this.toFloat())
 private fun dist(m: MapLibreMap, p: GeoPoint, s: PointF): Float { val q = m.projection.toScreenLocation(LatLng(p.lat, p.lon)); return kotlin.math.hypot(q.x - s.x, q.y - s.y) }
 
 private fun addLayers(s: Style) {
-    for (id in listOf("area", "corners", "route", "track", "home", "drone", "nose")) s.addSource(GeoJsonSource("k-$id"))
+    for (id in listOf("air-caution", "air-controlled", "air-no", "area", "corners", "route", "track", "home", "drone", "nose")) s.addSource(GeoJsonSource("k-$id"))
+    for ((id, c, o) in listOf(Triple("caution", "#FFC857", .10f), Triple("controlled", "#4A9BFF", .13f), Triple("no", "#FF3B3B", .26f))) {
+        s.addLayer(FillLayer("k-air-$id", "k-air-$id").withProperties(fillColor(c), fillOpacity(o))); s.addLayer(LineLayer("k-air-$id-line", "k-air-$id").withProperties(lineColor(c), lineWidth(1.3f), lineOpacity(.8f))) }
     s.addLayer(FillLayer("k-area", "k-area").withProperties(fillColor("#FFC857"), fillOpacity(0.22f)))
     s.addLayer(LineLayer("k-area-line", "k-area").withProperties(lineColor("#FFC857"), lineWidth(3f)))
     s.addLayer(LineLayer("k-track", "k-track").withProperties(lineColor("#FF8A5B"), lineWidth(2.5f)))
@@ -126,6 +134,7 @@ private fun Style.put(id: String, g: Geometry?) { getSourceAs<GeoJsonSource>("k-
 private fun line(p: List<GeoPoint>) = if (p.size > 1) LineString.fromLngLats(p.map(::pt)) else null
 
 private fun drawContent(s: Style, c: MapContent) {
+    for ((id, k) in listOf("caution" to ZoneKind.CAUTION, "controlled" to ZoneKind.CONTROLLED, "no" to ZoneKind.NO_FLY)) s.put("air-$id", c.air.filter { it.kind == k }.takeIf { it.isNotEmpty() }?.let { l -> MultiPolygon.fromPolygons(l.map { z -> Polygon.fromLngLats(z.rings.map { r -> (r + r[0]).map(::pt) }) }) })
     s.put("area", if (c.area.size > 2) Polygon.fromLngLats(listOf((c.area + c.area[0]).map(::pt))) else line(c.area))
     s.put("corners", if (c.area.isEmpty()) null else MultiPoint.fromLngLats(c.area.map(::pt)))
     s.put("route", line(c.route.map { it.position })); s.put("track", line(c.track))

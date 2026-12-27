@@ -79,6 +79,9 @@ interface Gallery {
     fun thumbnail(file: CardFile, path: String, done: Done)
     fun preview(file: CardFile, path: String, done: Done)
     fun download(file: CardFile, path: String, progress: PartDone, done: Done)
+    /** Plays a video straight from the card, in place of the live picture. */
+    fun play(file: CardFile, done: Done)
+    fun stopPlaying(done: Done)
     fun cancelDownload()
     fun delete(files: List<CardFile>, done: Done)
     fun close(done: Done)
