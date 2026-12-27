@@ -91,7 +91,7 @@ fun NormalScreen(back: () -> Unit, album: () -> Unit) {
         if (Model.bars && !mapBig) Bars(Modifier.align(Alignment.TopEnd).displayCutoutPadding().padding(top = 60.dp, end = 110.dp))
         // The map stays in one place in the tree so swapping does not reload it.
         if (mapBig || Model.corner == 0) MapBox(if (mapBig) Modifier.fillMaxSize() else small, handle, content)
-        if (mapBig) { Camera(small, s.telemetry, grid = false); MapTools(s, handle, Modifier.align(Alignment.TopEnd).displayCutoutPadding().padding(top = 62.dp, end = 100.dp)) }
+        if (mapBig) { Camera(small, s.telemetry, grid = false); MapTools(s, handle, Modifier.align(Alignment.BottomEnd).displayCutoutPadding().navigationBarsPadding().padding(bottom = 72.dp, end = 100.dp)) }
         val swap = Modifier.clickable(onClickLabel = "Swap map and camera") { mapBig = !mapBig }; val named = Modifier.semantics { contentDescription = "Swap map and camera" }
         if (mapBig || Model.corner == 0) Box(small.then(swap).then(named)) else if (Model.corner == 1) DialView(corner.size(118.dp).then(swap))
         // Map, dial or nothing, as in DJI Fly.
@@ -216,7 +216,7 @@ fun NormalScreen(back: () -> Unit, album: () -> Unit) {
     SmallButton("Drone") { s.telemetry.position?.let { handle.center(it) } }
     if (live { Here.place != null }) SmallButton("Me") { Here.place?.let { handle.center(it) } }
     SmallButton(if (Model.satellite) "Street map" else "Satellite") { Model.satellite = !Model.satellite }
-    if (live { s.path.isNotEmpty() }) SmallButton("Clear line") { s.clearPath() }
+    if (live { s.hasPath }) SmallButton("Clear line") { s.clearPath() }
 }
 
 /** Everything about the drone's health in one place. */

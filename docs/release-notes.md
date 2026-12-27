@@ -1,3 +1,18 @@
+**New in 1.1:** Kite's normal flying was checked against every feature in DJI's Mini 2 manual, and the gaps were filled. [See the full comparison](https://github.com/douggreenak/kite/blob/main/docs/dji-fly.md).
+
+- **Direction dial:** shows where the drone is around you and which way it points
+- **Spoken alerts** for home point, battery, signal, wind and limits
+- **Low battery return** now asks you first: **Return now** or **Stay here**
+- **Drone status:** tap the top bar for battery health, sensors, GPS and warnings
+- **Hold to lock brightness,** and change EV while filming
+- **Fn can do a second job** with two quick presses. Stopping still takes one press and never waits
+- **Move the home point to where you are**
+- **How to fly,** a short guide, and playback of past flights
+- **Save new** in the album copies only what the phone does not have
+- More settings: propeller guard, landing check, beeper, camera movement, channel, units and reset
+- The controller's photo and video button now changes Kite's camera mode too
+- **Lighter on the phone:** the flying screen redraws only what changes
+
 **Changed in 1.0.1:** when one of the FAA's servers is slow, Kite now shows the airspace it already has and keeps asking for the rest. Before, it could show only "Checking airspace…" for up to a minute.
 
 **1.0 is the first full release.** Everything planned for replacing DJI Fly is now in Kite, apart from the few things DJI does not let other apps do.

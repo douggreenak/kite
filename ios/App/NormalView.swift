@@ -130,7 +130,7 @@ struct NormalLive: View {
             .padding(12).background(Color.night.opacity(0.95), in: RoundedRectangle(cornerRadius: 12))
     }
     private func mapTools(_ s: KiteSession, _ t: Telemetry) -> some View {
-        HStack(spacing: 6) { small("Drone") { goTo = t.position }; if here.place != nil { small("Me") { goTo = here.place } }; small(model.satellite ? "Street map" : "Satellite") { model.satellite.toggle() }; if !s.path.isEmpty { small("Clear line") { s.clearPath() } } }
+        HStack(spacing: 6) { small("Drone") { goTo = t.position }; if here.place != nil { small("Me") { goTo = here.place } }; small(model.satellite ? "Street map" : "Satellite") { model.satellite.toggle() }; if s.hasPath { small("Clear line") { s.clearPath() } } }
     }
 
     private func picture(_ s: KiteSession, _ t: Telemetry, _ busy: Bool) -> some View {

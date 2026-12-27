@@ -110,7 +110,9 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
     val track: List<LogSample> get() = samples
     /** The line on the map. The pilot can clear it without losing the flight record. */
     val path: List<LogSample> get() = if (pathFrom == 0) samples else samples.subList(pathFrom.coerceAtMost(samples.size), samples.size)
-    fun clearPath() { pathFrom = samples.size }
+    /** True once the drone has moved since the line was cleared, so there is a line to see. */
+    var hasPath = false; private set
+    fun clearPath() { pathFrom = samples.size; hasPath = false }
 
     /** The most urgent thing wrong right now. */
     val warning: String? get() { val t = telemetry; return when {
@@ -133,7 +135,7 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
     fun look(): Int { val t = telemetry; fun k(v: Double, by: Double) = (v * by).roundToInt()
         return listOf(t.connected, stale, t.mode, k(t.height, 4.0), k(t.groundSpeed, 10.0), k(t.up, 10.0), k(t.gimbalPitch, 1.0), k(t.heading, .5), k(t.roll, 1.0), k(t.pitch, 1.0), t.position?.let { k(it.lat, 1e6) }, t.position?.let { k(it.lon, 1e6) }, t.home,
             t.battery, t.flightLeft, t.signal, t.uplink, t.satellites, t.gpsGood, t.motorsOn, t.flying, t.recording, t.recordSeconds, t.shooting, t.photosLeft, t.videoLeft, t.videoMode, t.cardReady, t.landingNeedsConfirm, t.returnCountdown, t.windWarning, t.sensorProblem, t.warnings,
-            capture, automated, missionActive, launching, countdown, exposureLocked, swaps, delay, messageAt, message != null && now - messageAt < 6000, message != null && now - messageAt < 8000, engine?.state, engine?.fraction, engine?.photos, shot?.photos, shot?.running, photoFailures, nextStep, path.size / 5, link.options).hashCode() }
+            capture, automated, missionActive, launching, countdown, exposureLocked, swaps, delay, messageAt, message != null && now - messageAt < 6000, message != null && now - messageAt < 8000, engine?.state, engine?.fraction, engine?.photos, shot?.photos, shot?.running, photoFailures, nextStep, path.size / 5, hasPath, link.options).hashCode() }
 
     /** Everything about the aircraft's health, for the panel behind the status bar. */
     fun checks(): List<Check> = buildList {
@@ -475,6 +477,7 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
             groundSince = 0
             if (now - lastSample >= 1000) {
                 lastSample = now
+                if (!hasPath) path.firstOrNull()?.let { if (distance(GeoPoint(it.lat, it.lon), p) > 2) hasPath = true }
                 samples += LogSample(now, p.lat, p.lon, t.height, t.groundSpeed, t.heading, t.gimbalPitch, t.battery, t.satellites, t.mode)
             }
         } else if (samples.isNotEmpty()) {
@@ -487,6 +490,6 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
     fun finishLog() {
         if (samples.isEmpty()) return
         store?.saveLog(FlightLog("flight-${samples[0].time}", samples[0].time, simulated, samples, marks, events))
-        pathFrom = 0; samples = ArrayList(); marks = ArrayList(); events = ArrayList()
+        pathFrom = 0; hasPath = false; samples = ArrayList(); marks = ArrayList(); events = ArrayList()
     }
 }

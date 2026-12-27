@@ -80,7 +80,8 @@ private fun StatusBar(s: KiteSession, t: Telemetry) {
 
 @Composable
 internal fun Camera(modifier: Modifier, t: Telemetry, grid: Boolean = true) {
-    if (!Model.simulated && t.connected) { RealVideo(modifier); return }
+    // Asked here, so the real picture appears as soon as the drone connects even if nothing around this is drawn again.
+    if (!Model.simulated && live { Model.session?.telemetry?.connected == true }) { RealVideo(modifier); return }
     // A pretend landscape stands in for video. It is drawn small and in the background, so it never slows the flying.
     var b by remember { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(Unit) { while (true) { val now = Model.session?.telemetry ?: t; b = withContext(Dispatchers.Default) { val p = simPicture(now, 320); android.graphics.Bitmap.createBitmap(p.argb, p.width, p.height, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap() }; kotlinx.coroutines.delay(120) } }

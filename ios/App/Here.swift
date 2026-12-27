@@ -69,8 +69,8 @@ struct DialView: View {
             var q = g; q.translateBy(x: c.x, y: c.y); q.rotate(by: .degrees(-t.roll)); q.fill(Path(CGRect(x: -2 * r, y: t.pitch / 45 * r, width: 4 * r, height: 3 * r)), with: .color(.black.opacity(0.65)))
             g.stroke(dot(c, r / 2), with: .color(.white.opacity(0.25))); g.stroke(dot(c, r - 1.5), with: .color(.white.opacity(0.6)), lineWidth: 2)
             let a = d.north * .pi / 180; g.draw(Text("N").font(.caption2.weight(.black)).foregroundStyle(Color(red: 1, green: 0.54, blue: 0.5)), at: at(sin(a), cos(a)))
-            let home = { (p: CGPoint) in g.fill(dot(p, 7), with: .color(.green)); g.draw(Text("H").font(.system(size: 9, weight: .black)).foregroundStyle(.white), at: p) }
-            if d.aroundPilot { g.fill(dot(c, 4), with: .color(.sky)); if let h = d.home { home(at(h.e, h.n)) } } else { home(c) }
+            let home = { (g: GraphicsContext, p: CGPoint) in g.fill(dot(p, 7), with: .color(.green)); g.draw(Text("H").font(.system(size: 9, weight: .black)).foregroundStyle(.white), at: p) }
+            if d.aroundPilot { g.fill(dot(c, 4), with: .color(.sky)); if let h = d.home { home(g, at(h.e, h.n)) } } else { home(g, c) }
             if let p = d.drone { var q = g; let w = at(p.e, p.n); q.translateBy(x: w.x, y: w.y); q.rotate(by: .degrees(d.nose))
                 let k = Path { $0.move(to: .init(x: 0, y: -8)); $0.addLine(to: .init(x: 6, y: 6.5)); $0.addLine(to: .init(x: 0, y: 3)); $0.addLine(to: .init(x: -6, y: 6.5)); $0.closeSubpath() }; q.fill(k, with: .color(.sun)); q.stroke(k, with: .color(.black.opacity(0.5))) }
         }.background(Color(red: 0.09, green: 0.19, blue: 0.25).opacity(0.8)).clipShape(Circle()).accessibilityElement().accessibilityLabel(words(d))

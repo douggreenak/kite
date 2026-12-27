@@ -46,7 +46,8 @@ class PilotTest {
         r.s.choose(Capture.BRACKET); r.run(0.5); assertEquals(Capture.BRACKET, r.s.capture); r.s.choose(Capture.VIDEO); r.run(0.5); r.s.choose(Capture.TIMED); r.run(0.5); assertEquals(Capture.TIMED, r.s.capture)
     }
     @Test fun brightnessLock() { val r = up(0.0); r.s.meter(.5, .5, true); assertTrue(r.s.exposureLocked); r.s.meter(.2, .5, false); assertFalse(r.s.exposureLocked) }
-    @Test fun clearingTheLineKeepsTheRecord() { val r = up(0.0); r.sim.pilot = Vec2(5.0, 0.0); r.run(10.0); val n = r.s.track.size; r.s.clearPath(); assertEquals(0, r.s.path.size); r.run(5.0); assertTrue(r.s.path.size in 4..6); assertTrue(r.s.track.size >= n + 4) }
+    @Test fun clearingTheLineKeepsTheRecord() { val r = up(0.0); r.sim.pilot = Vec2(5.0, 0.0); r.run(10.0); val n = r.s.track.size; assertTrue(r.s.hasPath); r.s.clearPath(); assertEquals(0, r.s.path.size); assertFalse(r.s.hasPath); r.run(5.0); assertTrue(r.s.path.size in 4..6); assertTrue(r.s.track.size >= n + 4); assertTrue(r.s.hasPath)
+        r.sim.pilot = Vec2(0.0, 0.0); r.run(5.0); r.s.clearPath(); r.run(10.0); assertFalse(r.s.hasPath, "hovering draws no line") }
     @Test fun zoomGoesRound() { val r = up(0.0); val seen = List(4) { r.s.zoom(); r.sim.options[Setting.ZOOM]!!.value }; assertEquals(listOf("2", "4", "1", "2"), seen) }
     @Test fun resetPutsLimitsBack() { val r = up(0.0); r.s.applyLimits(Limits(maxHeight = 300.0)); r.s.fnTwice = FnAction.PHOTO; r.sim.change(Setting.GIMBAL_UP, "on") { }; r.sim.change(Setting.ISO, "800") { }; r.s.resetSettings(); assertEquals(120.0, r.s.limits.maxHeight); assertEquals(FnAction.NOTHING, r.s.fnTwice); assertFalse(r.sim.options[Setting.GIMBAL_UP]!!.on); assertEquals("100", r.sim.options[Setting.ISO]!!.value) }
 
