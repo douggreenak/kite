@@ -1,4 +1,6 @@
-**The first full release.** Everything planned for replacing DJI Fly is now in Kite, apart from the few things DJI does not let other apps do.
+**Changed in 1.0.1:** when one of the FAA's servers is slow, Kite now shows the airspace it already has and keeps asking for the rest. Before, it could show only "Checking airspace…" for up to a minute.
+
+**1.0 is the first full release.** Everything planned for replacing DJI Fly is now in Kite, apart from the few things DJI does not let other apps do.
 
 > **Kite has only flown a simulated drone.** The Android download is the demo, which cannot connect to a real one. To fly your own Mini 2, build Kite with a free DJI key and work through the first-flight checklist. Splatter is tested with real drone photos.
 

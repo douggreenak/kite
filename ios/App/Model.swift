@@ -170,16 +170,20 @@ final class Reply: NSObject, Done {
         defer { airBusy = false }
         let r = AirspaceRequest(points: points, marginMetres: 5000)
         var left = Set(0..<r.parts)
-        // The FAA's servers sometimes fail once and then answer, so ask again for whatever did not arrive.
-        for wait in [0, 1, 3] where !left.isEmpty {
+        // Whatever arrives is shown after the first try. The FAA's servers are sometimes slow, or fail once and then answer, so the rest is asked for again.
+        for (wait, patience) in [(0, 8.0), (1, 20), (3, 20)] where !left.isEmpty {
             try? await Task.sleep(for: .seconds(wait))
+            let had = left.count
             await withTaskGroup(of: (Int32, String?).self) { g in
-                for i in left { let u = URL(string: r.url(part: i)); g.addTask { guard let u, let (d, _) = try? await URLSession.shared.data(for: URLRequest(url: u, timeoutInterval: 20)) else { return (i, nil) }; return (i, String(decoding: d, as: UTF8.self)) } }
+                for i in left { let u = URL(string: r.url(part: i)); g.addTask { guard let u, let (d, _) = try? await URLSession.shared.data(for: URLRequest(url: u, timeoutInterval: patience)) else { return (i, nil) }; return (i, String(decoding: d, as: UTF8.self)) } }
                 for await (i, s) in g { if let s, r.accept(part: i, reply: s) { left.remove(i) } }
             }
+            if left.count < had { show(r.result(now: Clock.now()), points) }
         }
-        let a = r.result(now: Clock.now())
-        guard left.count < Int(r.parts), a.complete || airspace?.near(points: points) != true else { return }
+    }
+    private func show(_ a: Airspace, _ points: [GeoPoint]) {
+        // Never swap a full answer for a partial one.
+        guard a.complete || airspace?.near(points: points) != true || airspace?.complete == false else { return }
         airShapes = a.zones.enumerated().map { i, z in
             let rings = z.rings.map { r in r.map(\.c) }, inner = rings.dropFirst().map { MKPolygon(coordinates: $0, count: $0.count) }
             return AirShape(id: i, kind: z.kind, shape: MKPolygon(coordinates: rings[0], count: rings[0].count, interiorPolygons: inner), ceiling: z.ceiling?.doubleValue, middle: z.middle)
