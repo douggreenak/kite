@@ -1,7 +1,6 @@
 package kite.app
 
 import android.Manifest
-import android.app.Application
 import android.content.Context
 import android.graphics.SurfaceTexture
 import android.os.Build
@@ -11,7 +10,6 @@ import android.view.TextureView
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.multidex.MultiDex
 import dji.common.camera.SettingsDefinitions
 import dji.common.error.DJIError
 import dji.common.error.DJISDKError
@@ -40,19 +38,11 @@ import kotlin.math.abs
 /** Starts DJI's SDK and owns the one real aircraft. */
 object Drone {
     const val REAL = true
-    var status by mutableStateOf("Starting DJI's SDK…"); private set
+    var status by mutableStateOf(Loader.problem ?: "Starting DJI's SDK…"); private set
     private val main = Handler(Looper.getMainLooper())
-    private var loaded = false
+    private val loaded = Loader.problem == null
     private var started = false
-    /** DJI's classes do not exist until attach() has unlocked them, so nothing here may touch them earlier. */
     private val link by lazy { DjiLink() }
-
-    fun attach(app: Application) {
-        MultiDex.install(app)
-        // DJI's libraries cannot load on some newer phones. Kite must still open so missions can be planned.
-        try { com.cySdkyc.clx.Helper.install(app); loaded = true }
-        catch (e: Throwable) { status = "DJI's SDK cannot run on this phone (${e.javaClass.simpleName})." }
-    }
 
     fun permissions(): Array<String> = buildList {
         add(Manifest.permission.ACCESS_FINE_LOCATION); add(Manifest.permission.READ_PHONE_STATE)

@@ -38,7 +38,7 @@ fun HomeScreen(go: (Place) -> Unit) {
     Model.frame
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Kite", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-        Text(if (Model.simulated) "Using the simulated drone" else Drone.status, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(Loader.problem ?: if (Model.simulated) "Using the simulated drone" else Drone.status, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (Drone.needsKey && !Model.simulated) KeyCard()
         BoxWithConstraints {
             val big: @Composable (Modifier, String, String, Color, Place) -> Unit = { m, name, note, c, p ->

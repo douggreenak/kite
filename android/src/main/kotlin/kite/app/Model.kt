@@ -15,7 +15,7 @@ import java.net.URL
 import kotlin.concurrent.thread
 
 class KiteApp : Application() {
-    override fun attachBaseContext(c: Context) { super.attachBaseContext(c); Drone.attach(this) }
+    override fun attachBaseContext(c: Context) { super.attachBaseContext(c); Loader.load(this) }
     override fun onCreate() { super.onCreate(); org.maplibre.android.MapLibre.getInstance(this); Model.init(this) }
 }
 
