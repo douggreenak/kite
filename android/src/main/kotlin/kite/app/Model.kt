@@ -60,9 +60,9 @@ object Model : SessionStore {
     fun use(simulator: Boolean) {
         if (session?.telemetry?.motorsOn == true) return
         session?.finishLog()
-        simulated = simulator || !Drone.REAL
-        prefs.edit().putBoolean("simulated", simulated).apply()
-        session = KiteSession(if (simulated) sim else Drone.real()!!, this, simulated).also { it.applyLimits(savedLimits()); it.fnAction = fnAction; it.fnTwice = fnTwice }
+        prefs.edit().putBoolean("simulated", simulator).apply()
+        val real = if (simulator) null else Drone.real(); simulated = real == null
+        session = KiteSession(real ?: sim, this, simulated).also { it.applyLimits(savedLimits()); it.fnAction = fnAction; it.fnTwice = fnTwice }
     }
 
     var grid by mutableStateOf(true); private set

@@ -13,9 +13,9 @@ for n in re.findall(r'<node [^>]*>',s):
 P
 }
 adb shell am start -W -n $P/kite.app.MainActivity; sleep 12; screen 1-open
+grep -q 'Add your DJI key' real/1-open.xml || { adb logcat -d > real/log.txt; adb logcat -d -b crash | tee real/crash.txt | head -40; echo "It did not open and ask for a key"; exit 1; }
 adb shell input tap $(at 1-open 'class="android.widget.EditText"'); sleep 2; adb shell input text 0123456789abcdef01234567; sleep 1; adb shell input keyevent BACK; sleep 2; screen 2-typed
 adb shell input tap $(at 2-typed 'text="Save key"'); sleep 25; screen 3-answer
 adb logcat -d > real/log.txt; adb logcat -d -b crash > real/crash.txt
 grep -o 'text="[^"]*DJI[^"]*"' real/3-answer.xml; tail -40 real/crash.txt
 adb shell pidof $P || { echo "The app is not running"; exit 1; }
-grep -q 'Add your DJI key' real/1-open.xml || { echo "It did not ask for a key"; exit 1; }

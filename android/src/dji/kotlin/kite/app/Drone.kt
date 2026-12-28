@@ -44,7 +44,8 @@ object Drone {
     private val main = Handler(Looper.getMainLooper())
     private var loaded = false
     private var started = false
-    private val link = DjiLink()
+    /** DJI's classes do not exist until attach() has unlocked them, so nothing here may touch them earlier. */
+    private val link by lazy { DjiLink() }
 
     fun attach(app: Application) {
         MultiDex.install(app)
@@ -58,7 +59,7 @@ object Drone {
         if (Build.VERSION.SDK_INT <= 29) add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
     }.toTypedArray()
 
-    fun real(): DroneLink? = link
+    fun real(): DroneLink? = if (loaded) link else null
 
     /** Null when nothing is being streamed, otherwise how it is going. */
     var streaming by mutableStateOf<String?>(null); private set
@@ -87,13 +88,12 @@ object Drone {
     fun useKey(context: Context, key: String): String? {
         val k = key.filterNot { it.isWhitespace() }
         if (!Regex("[A-Za-z0-9]{16,64}").matches(k)) return "That does not look like a DJI key. It is a line of 24 letters and numbers."
-        if (telemetryMotors()) return "Land first."
+        if (loaded && link.telemetry.motorsOn) return "Land first."
         context.getSharedPreferences("dji", 0).edit().putString("key", k).commit()
         // DJI's SDK takes one key each time the app starts, so a different one needs a fresh start.
         if (used != null && used != k) { context.startActivity(android.content.Intent.makeRestartActivityTask(android.content.ComponentName(context, MainActivity::class.java))); Runtime.getRuntime().exit(0) }
         start(context); return null
     }
-    private fun telemetryMotors() = link.telemetry.motorsOn
 
     /** The controller was plugged in while Kite was open. DJI's SDK only looks for it when told. */
     fun plugged(context: Context, intent: android.content.Intent) {
