@@ -61,7 +61,7 @@ fun AlbumScreen(back: () -> Unit) {
     val dir = remember { File(c.cacheDir, "card").apply { mkdirs() } }
     val inAir = s.telemetry.motorsOn.also { Model.frame }; val connected = s.telemetry.connected
     fun phone() { scope.launch { saved = withContext(Dispatchers.IO) { Phone.list(c) } } }
-    fun load() { problem = null; files = null; picked.clear(); s.link.gallery.open { f, e -> files = f; problem = e } }
+    fun load() { problem = null; files = null; picked.clear(); s.openCard { f, e -> files = f; problem = e } }
     LaunchedEffect(connected, inAir) { phone(); if (inAir) problem = "Land first. The live picture stops while the album is open." else if (connected) load() else problem = "Connect the drone to see what is on its card." }
     // Whatever happens, the camera must go back to taking pictures.
     DisposableEffect(s) { onDispose { s.link.gallery.cancelDownload(); s.link.gallery.close { } } }

@@ -7,6 +7,9 @@ class SimDrone(start: GeoPoint) : DroneLink {
     var windNorth = 0.0; var windEast = 0.0
     var linkDown = false
     var weakGps = false
+    /** Faults real Mini 2s have shown: the camera never answers, answers late, or refuses; the card lists one empty file; no return when already near home. */
+    var cameraSilent = false; var cameraFault: String? = null; var cardSilent = false; var cardGhost = false; var refusesNearHome = false
+    private val held = ArrayList<Done>(); fun answerLate() { held.toList().also { held.clear() }.forEach { it.done(null) } }
     var swappedAxes = false
     var sticksMoved = false
     /** Speeds the pilot asks for with the real sticks: east, north and up. Ignored while the app has control, as on the Mini 2. */
@@ -100,7 +103,7 @@ class SimDrone(start: GeoPoint) : DroneLink {
     override fun takeOff(done: Done) = ok(done, phase == Phase.GROUND, "Already flying.") { phase = Phase.TAKEOFF; home = pos; askedReturn = false }
     override fun land(done: Done) = ok(done, phase != Phase.GROUND, "Not flying.") { phase = Phase.LAND }
     override fun confirmLanding(done: Done) = done.done(null)
-    override fun goHome(done: Done) = ok(done, phase != Phase.GROUND, "Not flying.") { phase = Phase.HOME }
+    override fun goHome(done: Done) = if (refusesNearHome && (pos - home).length < 20) done.done("Execution of this process has timed out") else ok(done, phase != Phase.GROUND, "Not flying.") { phase = Phase.HOME }
     override fun cancelAutomatic(done: Done) = ok(done, phase != Phase.GROUND, "Not flying.") { phase = Phase.HOVER }
     override fun setHomeHere(done: Done) = ok(done, true, "") { home = pos }
     override fun setHome(place: GeoPoint, done: Done) { val p = frame.toLocal(place); ok(done, (p - pos).length < 1000, "That place is too far from the drone.") { home = p } }
@@ -110,7 +113,7 @@ class SimDrone(start: GeoPoint) : DroneLink {
     override fun send(command: StickCommand) { if (!linkDown && control) { cmd = command; cmdAt = now } }
     override fun setGimbal(pitch: Double, seconds: Double) { if (!linkDown) gimbalGoal = pitch.coerceIn(-90.0, 20.0) }
     override fun setVideoMode(video: Boolean, done: Done) = ok(done, !recording, "Stop recording first.") { this.video = video; shooting = false; if (!video) photoMode = PhotoMode.SINGLE }
-    override fun takePhoto(done: Done) = ok(done, !recording, "Stop recording first.") {
+    override fun takePhoto(done: Done) = if (cameraSilent) { held += done; Unit } else if (cameraFault != null) done.done(cameraFault) else ok(done, !recording, "Stop recording first.") {
         when (photoMode) { PhotoMode.SINGLE -> snap(); PhotoMode.BRACKET -> repeat(3) { snap() }; PhotoMode.TIMED -> { shooting = true; nextShot = now } }
     }
     private class View(val at: Vec2, val height: Double, val heading: Double, val pitch: Double)
@@ -160,7 +163,7 @@ class SimDrone(start: GeoPoint) : DroneLink {
     override fun stopPhotos(done: Done) = ok(done, true, "") { shooting = false }
     override fun meterAt(x: Double, y: Double, done: Done) = ok(done, true, "") {}
     override val gallery = object : Gallery {
-        override fun open(reply: FilesReply) = reply.reply(card.toList(), if (linkDown) "Not connected." else null)
+        override fun open(reply: FilesReply) = if (cardSilent) Unit else if (cardGhost) reply.reply(listOf(CardFile("0", "DJI_0000.jpg", "", 0, false, 0)), null) else reply.reply(card.toList(), if (linkDown) "Not connected." else null)
         override fun thumbnail(file: CardFile, path: String, done: Done) = draw(file, path, 160, done)
         override fun preview(file: CardFile, path: String, done: Done) = draw(file, path, 800, done)
         override fun download(file: CardFile, path: String, progress: PartDone, done: Done) = draw(file, path, 1200, done)

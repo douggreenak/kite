@@ -75,4 +75,31 @@ class PilotTest {
     }
     @Test fun leansTheWayItGoes() { val r = up(0.0); r.sim.pilot = Vec2(0.0, 8.0); r.run(0.3); assertTrue(r.s.telemetry.pitch < -3, "nose down to go forward: ${r.s.telemetry.pitch}"); r.run(6.0); near(r.s.telemetry.pitch, 0.0, 1.0) }
     @Test fun summaryIsKept() { val s = FlightSummary(75, 1234.5, 9, true); assertEquals(s, FlightSummary.from(s.text)); assertNull(FlightSummary.from("x")) }
+
+    // Faults that other people have reported with a real Mini 2 and DJI's kit.
+    private val line = Mission(id = "m", name = "Map", waypoints = listOf(Waypoint(at(0.0, 30.0), 20.0), Waypoint(at(0.0, 230.0), 20.0, 5.0, photoSpacing = 10.0)), finish = FinishAction.HOVER)
+    @Test fun aMapFlightStopsWhenTheCameraKeepsFailing() {
+        for (silent in listOf(true, false)) {
+            val r = FlightTest.Rig(); r.fly(line); assertTrue(r.until(120.0) { r.sim.photos.size >= 3 })
+            if (silent) r.sim.cameraSilent = true else r.sim.cameraFault = "Camera busy"
+            assertTrue(r.until(60.0) { r.s.engine!!.state == EngineState.PAUSED }, "silent=$silent"); assertTrue("camera missed 4" in r.s.engine!!.reason!!); assertTrue(r.s.photoFailures >= 4)
+            r.run(3.0); assertTrue(r.sim.telemetry.flying); assertTrue(r.sim.telemetry.groundSpeed < 0.3); assertNotNull(r.saved, "it can carry on later")
+        }
+    }
+    @Test fun oneLateAnswerIsNotAMissedPhoto() {
+        val r = FlightTest.Rig(); r.fly(line); assertTrue(r.until(120.0) { r.sim.photos.size >= 3 })
+        r.sim.cameraSilent = true; r.run(2.5); r.sim.cameraSilent = false; r.run(13.0); assertTrue(r.s.photoFailures in 1..2); assertEquals(EngineState.FLYING, r.s.engine!!.state)
+        r.sim.answerLate(); assertEquals(0, r.s.photoFailures)
+    }
+    @Test fun saysWhyItWillNotReturnFromCloseToHome() {
+        val r = FlightTest.Rig(); r.sim.refusesNearHome = true; r.s.takeOff(); assertTrue(r.until(20.0) { !r.s.automated }); r.run(3.0); r.s.goHome(); r.run(0.5)
+        assertTrue("close to home" in r.s.message!!, r.s.message); assertTrue(r.sim.telemetry.flying); r.run(3.0); r.s.land(); assertTrue(r.until(60.0) { !r.sim.telemetry.motorsOn })
+    }
+    @Test fun theCardAlwaysGetsAnAnswer() {
+        val r = up(0.0); r.sim.takePhoto { }; r.run(0.5); var n = 0; var got = listOf<CardFile>(); var why: String? = ""
+        fun ask() { n = 0; r.s.openCard { f, e -> n++; got = f; why = e } }
+        ask(); assertEquals(1, n); assertEquals(1, got.size); assertNull(why)
+        r.sim.cardGhost = true; ask(); assertEquals(1, n); assertEquals(0, got.size); assertEquals(CARD_HELP, why)
+        r.sim.cardGhost = false; r.sim.cardSilent = true; ask(); r.run(20.0); assertEquals(0, n); r.run(10.0); assertEquals(1, n); assertEquals(CARD_HELP, why); r.run(60.0); assertEquals(1, n)
+    }
 }

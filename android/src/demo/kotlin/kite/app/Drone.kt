@@ -12,6 +12,9 @@ object Drone {
     fun attach(app: Application) = Unit
     fun permissions(): Array<String> = emptyArray()
     fun start(context: Context) = Unit
+    fun plugged(context: Context, intent: android.content.Intent) = Unit
+    val needsKey get() = false; val hasKey get() = false
+    fun useKey(context: Context, key: String): String? = null
     fun real(): DroneLink? = null
     val streaming: String? get() = null
     fun stream(url: String, say: (String) -> Unit) = say("The demo has no real camera to stream.")

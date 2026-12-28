@@ -8,10 +8,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.TextureView
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.multidex.MultiDex
@@ -79,17 +76,41 @@ object Drone {
     fun picture(width: Int): android.graphics.Bitmap? = try { screen?.get()?.takeIf { it.isAvailable }?.getBitmap(width, width * 9 / 16) } catch (e: Throwable) { null }
     fun stopStream() { streaming = null; kotlin.concurrent.thread { try { DJISDKManager.getInstance().liveStreamManager?.stopStream() } catch (e: Throwable) { } } }
 
+    /** True when there is no DJI key yet, or DJI turned it down. */
+    var needsKey by mutableStateOf(false); private set
+    var hasKey by mutableStateOf(false); private set
+    private var used: String? = null
+    private fun saved(c: Context) = c.getSharedPreferences("dji", 0).getString("key", null)?.takeIf { it.isNotBlank() }
+        ?: c.packageManager.getApplicationInfo(c.packageName, 128).metaData?.get("com.dji.sdk.API_KEY")?.toString()?.takeIf { it.isNotBlank() }
+
+    /** Keeps the pilot's own key on this phone and starts with it. Returns what is wrong with it, or null. */
+    fun useKey(context: Context, key: String): String? {
+        val k = key.filterNot { it.isWhitespace() }
+        if (!Regex("[A-Za-z0-9]{16,64}").matches(k)) return "That does not look like a DJI key. It is a line of 24 letters and numbers."
+        if (telemetryMotors()) return "Land first."
+        context.getSharedPreferences("dji", 0).edit().putString("key", k).commit()
+        // DJI's SDK takes one key each time the app starts, so a different one needs a fresh start.
+        if (used != null && used != k) { context.startActivity(android.content.Intent.makeRestartActivityTask(android.content.ComponentName(context, MainActivity::class.java))); Runtime.getRuntime().exit(0) }
+        start(context); return null
+    }
+    private fun telemetryMotors() = link.telemetry.motorsOn
+
+    /** The controller was plugged in while Kite was open. DJI's SDK only looks for it when told. */
+    fun plugged(context: Context, intent: android.content.Intent) {
+        if (loaded && intent.action == android.hardware.usb.UsbManager.ACTION_USB_ACCESSORY_ATTACHED) context.sendBroadcast(android.content.Intent(DJISDKManager.USB_ACCESSORY_ATTACHED))
+    }
+
     fun start(context: Context) {
         if (!loaded || started) return
-        started = true
-        if (BuildConfig.DEBUG && context.packageManager.getApplicationInfo(context.packageName, 128).metaData?.getString("com.dji.sdk.API_KEY").isNullOrBlank()) {
-            status = "This build has no DJI key, so it cannot connect to a drone."; return
-        }
+        val k = saved(context); hasKey = k != null
+        if (k == null) { needsKey = true; status = "Kite needs a free DJI key before it can connect to a drone."; return }
+        started = true; needsKey = false; status = "Checking your DJI key…"
+        if (used == null) { used = k; DJISDKManager.setAppKey(k) }
         try {
             DJISDKManager.getInstance().registerApp(context.applicationContext, object : DJISDKManager.SDKManagerCallback {
                 override fun onRegister(e: DJIError?) { main.post {
                     if (e == DJISDKError.REGISTRATION_SUCCESS) { status = "Ready. Connect the controller."; DJISDKManager.getInstance().startConnectionToProduct() }
-                    else { started = false; status = "DJI did not accept the app key: ${e?.description ?: "unknown error"}. The first start needs internet." }
+                    else { started = false; needsKey = true; status = "DJI did not accept the key: ${e?.description ?: "unknown error"}. The first start needs internet." }
                 } }
                 override fun onProductDisconnect() { main.post { link.detach(); status = "Drone disconnected." } }
                 override fun onProductConnect(p: BaseProduct?) = connect(p)
@@ -255,22 +276,52 @@ class DjiLink : DroneLink {
     }
 }
 
+/** Picks the phone's video decoder. With DJI's SDK the usual one shows a black or frozen picture on Pixels and many newer Samsungs, and Android's own software one works. */
+private object Decoder {
+    val names: List<String?> by lazy { val all = try { android.media.MediaCodecList(android.media.MediaCodecList.ALL_CODECS).codecInfos.map { it.name } } catch (e: Throwable) { emptyList() }
+        listOf(null) + listOf("OMX.google.h264.decoder", "c2.android.avc.decoder").filter { it in all } }
+    private fun prefs(c: Context) = c.getSharedPreferences("dji", 0)
+    fun first(c: Context) = prefs(c).getInt("decoder", if (Build.MANUFACTURER.equals("Google", true)) 1 else 0).coerceIn(names.indices)
+    fun keep(c: Context, i: Int) = prefs(c).edit().putInt("decoder", i).apply()
+    @Volatile var bytes = 0L
+    @Volatile var frames = 0
+}
+
 @Composable
-fun RealVideo(modifier: Modifier) = AndroidView(modifier = modifier, factory = { ctx ->
-    TextureView(ctx).apply {
-        Drone.screen = java.lang.ref.WeakReference(this)
-        surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-            var codec: DJICodecManager? = null
-            val listener = VideoFeeder.VideoDataListener { data, size -> codec?.sendDataToDecoder(data, size) }
-            override fun onSurfaceTextureAvailable(s: SurfaceTexture, w: Int, h: Int) {
-                try { codec = DJICodecManager(ctx, s, w, h); VideoFeeder.getInstance()?.primaryVideoFeed?.addVideoDataListener(listener) } catch (e: Throwable) { }
-            }
-            override fun onSurfaceTextureSizeChanged(s: SurfaceTexture, w: Int, h: Int) { codec?.onSurfaceSizeChanged(w, h, 0) }
-            override fun onSurfaceTextureDestroyed(s: SurfaceTexture): Boolean {
-                VideoFeeder.getInstance()?.primaryVideoFeed?.removeVideoDataListener(listener)
-                codec?.cleanSurface(); codec?.destroyCodec(); codec = null; return true
-            }
-            override fun onSurfaceTextureUpdated(s: SurfaceTexture) = Unit
+fun RealVideo(modifier: Modifier) {
+    val c = androidx.compose.ui.platform.LocalContext.current
+    var pick by remember { mutableIntStateOf(Decoder.first(c)) }
+    // Data arriving without pictures appearing means this decoder does not work on this phone, so try the next.
+    LaunchedEffect(Unit) {
+        var bad = 0; var tries = 1; var b = Decoder.bytes; var f = Decoder.frames
+        while (true) {
+            kotlinx.coroutines.delay(4000)
+            val db = Decoder.bytes - b; val df = Decoder.frames - f; b += db; f += df
+            if (Drone.screen?.get()?.hasWindowFocus() != true) { bad = 0; continue }
+            if (df >= 20) { bad = 0; tries = 1; Decoder.keep(c, pick) } else if (db > 150_000 && df < 8) bad++ else bad = 0
+            if (bad >= 2 && tries < Decoder.names.size) { bad = 0; tries++; pick = (pick + 1) % Decoder.names.size }
         }
     }
-})
+    key(pick) { AndroidView(modifier = modifier, factory = { ctx ->
+        TextureView(ctx).apply {
+            Drone.screen = java.lang.ref.WeakReference(this)
+            surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                @Volatile var codec: DJICodecManager? = null
+                var feed: VideoFeeder.VideoFeed? = null
+                val listener = VideoFeeder.VideoDataListener { data, size -> Decoder.bytes += size; codec?.sendDataToDecoder(data, size) }
+                /** The feed can appear a little after the drone does. */
+                fun listen() { if (codec == null || feed != null) return; feed = try { VideoFeeder.getInstance()?.primaryVideoFeed?.also { it.addVideoDataListener(listener) } } catch (e: Throwable) { null }; if (feed == null) postDelayed({ listen() }, 1000) }
+                override fun onSurfaceTextureAvailable(s: SurfaceTexture, w: Int, h: Int) {
+                    try { codec = DJICodecManager(ctx, s, w, h).also { d -> Decoder.names[pick]?.let(d::setCodecName) } } catch (e: Throwable) { }
+                    listen()
+                }
+                override fun onSurfaceTextureSizeChanged(s: SurfaceTexture, w: Int, h: Int) { codec?.onSurfaceSizeChanged(w, h, 0) }
+                override fun onSurfaceTextureDestroyed(s: SurfaceTexture): Boolean {
+                    feed?.removeVideoDataListener(listener); feed = null
+                    val d = codec; codec = null; d?.cleanSurface(); d?.destroyCodec(); return true
+                }
+                override fun onSurfaceTextureUpdated(s: SurfaceTexture) { Decoder.frames++ }
+            }
+        }
+    }) }
+}

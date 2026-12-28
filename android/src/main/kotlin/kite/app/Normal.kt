@@ -39,6 +39,7 @@ fun HomeScreen(go: (Place) -> Unit) {
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Kite", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
         Text(if (Model.simulated) "Using the simulated drone" else Drone.status, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (Drone.needsKey && !Model.simulated) KeyCard()
         BoxWithConstraints {
             val big: @Composable (Modifier, String, String, Color, Place) -> Unit = { m, name, note, c, p ->
                 Card({ go(p) }, m, colors = CardDefaults.cardColors(c, Color.White)) { Column(Modifier.padding(22.dp).heightIn(min = 90.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { Text(name, fontSize = 24.sp, fontWeight = FontWeight.Bold); Text(note) } } }
@@ -52,6 +53,28 @@ fun HomeScreen(go: (Place) -> Unit) {
         }
         Text("New drone, or a firmware update waiting? Use DJI Fly or DJI Assistant 2 for that once. DJI does not let other apps do it.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }
+}
+
+/** Where the pilot adds their own DJI key, so the downloaded app can fly a real drone. */
+@Composable
+internal fun KeyCard() {
+    val c = androidx.compose.ui.platform.LocalContext.current; var text by remember { mutableStateOf("") }; var wrong by remember { mutableStateOf<String?>(null) }
+    Card(colors = CardDefaults.cardColors(MaterialTheme.colorScheme.surfaceContainerHigh)) { Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Add your DJI key", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text("DJI gives these out free. You only do this once.")
+        Text("1. Sign in at developer.dji.com and create an app.\n2. Choose Mobile SDK, then Android.\n3. For the package name, enter ${c.packageName}\n4. Open the email from DJI to activate it, then copy the App Key here.")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FilledTonalButton({ try { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://developer.dji.com/user/apps"))) } catch (e: Exception) { wrong = "This phone has no web browser." } }) { Text("Open DJI's site") }
+            FilledTonalButton({ c.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("Package name", c.packageName)) }) { Text("Copy package name") }
+        }
+        OutlinedTextField(text, { text = it; wrong = null }, Modifier.fillMaxWidth(), label = { Text("App Key") }, singleLine = true, isError = wrong != null)
+        wrong?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button({ wrong = Drone.useKey(c, text) }, enabled = text.isNotBlank()) { Text("Save key") }
+            if (Drone.hasKey) TextButton({ Drone.start(c) }) { Text("Try the saved key again") }
+            TextButton({ Model.use(true) }) { Text("Use the simulator for now") }
+        }
+    } }
 }
 
 /** What decides which buttons are there. It changes rarely, unlike the flight numbers. */

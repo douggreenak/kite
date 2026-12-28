@@ -66,6 +66,7 @@ fun SettingsScreen(back: (() -> Unit)? = null) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium)
         Text("Drone", fontWeight = FontWeight.Bold); Text(Drone.status)
         if (Drone.REAL) Row(verticalAlignment = Alignment.CenterVertically) { Switch(Model.simulated, { Model.use(it) }, enabled = !inAir); Spacer(Modifier.width(10.dp)); Text("Use the simulator instead of a real drone") }
+        if (Drone.REAL && !Model.simulated && !inAir) { var change by remember { mutableStateOf(false) }; if (change || Drone.needsKey) KeyCard() else TextButton({ change = true }) { Text("Change the DJI key") } }
         HorizontalDivider()
         LimitSettings(s, 500.0, 8000.0)
         HorizontalDivider()

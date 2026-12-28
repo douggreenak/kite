@@ -19,13 +19,18 @@ import androidx.compose.ui.unit.dp
 import kite.core.Mission
 
 class MainActivity : ComponentActivity() {
-    private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { Drone.start(this) }
+    private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { asked = true; Drone.start(this) }
+    private var asked = false
     override fun onCreate(b: Bundle?) {
         super.onCreate(b); enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Drone.permissions().isEmpty()) Drone.start(this) else ask.launch(Drone.permissions())
+        intent?.let { Drone.plugged(this, it) }
         setContent { MaterialTheme(colorScheme = Colors) { App() } }
     }
+    override fun onNewIntent(intent: android.content.Intent) { super.onNewIntent(intent); Drone.plugged(this, intent) }
+    // Tries again after a start without internet.
+    override fun onResume() { super.onResume(); if (asked) Drone.start(this) }
     override fun onStop() { super.onStop(); if (!isChangingConfigurations) Model.background() }
 }
 

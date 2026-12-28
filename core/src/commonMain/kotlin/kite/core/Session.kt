@@ -205,7 +205,43 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
         automatic(); link.takeOff(report("Takeoff"))
     }
     fun land() { stopMission("Landing."); automatic(); link.land(report("Landing")) }
-    fun goHome() { stopMission("Returning home."); automatic(); link.goHome(report("Return home")) }
+    fun goHome() { stopMission("Returning home."); automatic(); sendHome() }
+    /** The Mini 2 refuses to return when it is already within about 20 metres of home. It hovers, and DJI reports only a timeout. */
+    private fun sendHome() = link.goHome { e -> if (e != null) say(if ((telemetry.distanceHome ?: 99.0) < 25) "Already close to home, so the drone is hovering. Land it yourself." else "Return home failed: $e. Fly it back with the sticks.") }
+
+    private class Asked(val at: Long, val mark: PhotoMark?)
+    private val asked = ArrayList<Asked>(); private var missedInRow = 0
+    /** DJI's kit sometimes never answers about a photo, so silence counts as a miss. A late answer puts it right. */
+    private fun photograph(mark: PhotoMark?) {
+        val a = Asked(now, mark); asked += a
+        link.takePhoto { e ->
+            val waiting = asked.remove(a)
+            if (e == null) { if (!waiting) photoFailures = maxOf(0, photoFailures - 1); missedInRow = 0; mark?.let { marks += it } }
+            else if (waiting) missed(e)
+        }
+    }
+    private fun missed(why: String) {
+        photoFailures++; missedInRow++; say("Missed a photo: $why")
+        // Flying on without a camera wastes the battery and leaves a hole in the map.
+        if (missedInRow >= 4 && missionActive) { missedInRow = 0; val m = "Stopped: the camera missed 4 photos in a row. Check the memory card."; engine?.pause(m); endShot(m); release(); saveProgress(); say(m) }
+    }
+    private fun checkPhotos() { while (true) { val a = asked.firstOrNull() ?: return; if (now - a.at < PHOTO_WAIT) return; asked.remove(a); missed("the camera did not answer.") } }
+
+    private var cardReply: FilesReply? = null; private var cardAt = 0L; private var cardTry = 0
+    /** Lists the memory card. DJI's kit can stay silent with a Mini 2, or list one empty file that is not there, so both are caught here. */
+    fun openCard(reply: FilesReply) { cardReply = reply; askCard(true) }
+    private fun askCard(again: Boolean) {
+        cardAt = now; val mine = ++cardTry
+        link.gallery.open { f, e ->
+            val r = cardReply
+            if (mine == cardTry && r != null) {
+                val real = f.filter { it.bytes > 0 }
+                if (e == null && f.isNotEmpty() && real.isEmpty() && again) askCard(false)
+                else { cardReply = null; r.reply(real, e ?: if (f.isNotEmpty() && real.isEmpty()) CARD_HELP else null) }
+            }
+        }
+    }
+    private fun checkCard() { val r = cardReply ?: return; if (now - cardAt > 25_000) { cardReply = null; cardTry++; r.reply(emptyList(), CARD_HELP) } }
 
     private fun automatic() { lastAutomatic = now; cancelUntil = 0 }
 
@@ -283,7 +319,7 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
         if (photos && !t.cardReady) return "There is no usable memory card."
         if (!t.flying) { val p = problemsBeforeTakeoff(); if (p.isNotEmpty()) return p[0] }
         engine = MissionEngine(m, limits, resume ?: MissionProgress()); shot = null
-        photoFailures = 0; panoramaPhotos = 0; launching = true; requested = false; stableSince = 0; cancelUntil = 0
+        photoFailures = 0; asked.clear(); missedInRow = 0; panoramaPhotos = 0; launching = true; requested = false; stableSince = 0; cancelUntil = 0
         if (photos) link.setVideoMode(false, report("Photo mode"))
         if (!t.flying) link.takeOff { e -> if (e != null) { launching = false; engine = null; say("Takeoff failed: $e") } }
         say("Starting ${m.name}.")
@@ -306,7 +342,7 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
         val from = p.subject?.let { LocalFrame(it).toLocal(t.position!!) } ?: return "Waiting for GPS."
         if ((from - p.start).length > 3 && p.panorama == null) return "The drone has moved. Set it up again."
         if (engine?.state == EngineState.PAUSED) saveProgress()
-        engine = null; shot = ShotEngine(p, limits); photoFailures = 0; panoramaPhotos = 0; launching = true; requested = false; stableSince = 0; cancelUntil = 0; shootAt = 0
+        engine = null; shot = ShotEngine(p, limits); photoFailures = 0; asked.clear(); missedInRow = 0; panoramaPhotos = 0; launching = true; requested = false; stableSince = 0; cancelUntil = 0; shootAt = 0
         if (p.panorama != null) link.setPhotoMode(PhotoMode.SINGLE, report("Photo mode"))
         say("Starting ${p.title}. Press Fn or STOP to stop.")
         return null
@@ -400,6 +436,7 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
     fun tick(now: Long) {
         this.now = now
         link.poll(now)
+        checkPhotos(); checkCard()
         val t = telemetry
         if (!t.connected) { limitsSent = false; wasVideo = null; exposureLocked = false }
         else if (!limitsSent) { 
@@ -460,14 +497,14 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
             Effect.Photo -> {
                 val t = telemetry
                 val mark = t.position?.let { PhotoMark(now, it.lat, it.lon, t.height, t.heading, t.gimbalPitch) }
-                link.takePhoto { e -> if (e == null) mark?.let { marks += it } else { photoFailures++; say("Missed a photo: $e") } }
+                photograph(mark)
             }
             Effect.StartVideo -> link.startVideo(report("Recording"))
             Effect.StopVideo -> link.stopVideo(report("Stop recording"))
             Effect.LockExposure -> link.lockExposure(true, report("Exposure lock"))
             is Effect.Gimbal -> link.setGimbal(x.pitch, 1.0)
             Effect.ReleaseControl -> release()
-            Effect.ReturnHome -> link.goHome(report("Return home"))
+            Effect.ReturnHome -> sendHome()
         }
     }
 
@@ -493,3 +530,6 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
         pathFrom = 0; hasPath = false; samples = ArrayList(); marks = ArrayList(); events = ArrayList()
     }
 }
+
+private const val PHOTO_WAIT = 12_000L
+internal const val CARD_HELP = "The drone did not list its files. DJI's software sometimes does this with a Mini 2. Your photos are safe. Turn the drone off and on and try again, or put the memory card in a computer."

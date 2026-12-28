@@ -73,7 +73,7 @@ struct AlbumView: View {
         problem = nil; files = nil; picked = []
         if model.session.telemetry.motorsOn { problem = "Land first. The live picture stops while the album is open."; return }
         if !model.session.telemetry.connected { problem = "Connect the drone to see what is on its card."; return }
-        gallery.open(reply: Files { f, e in files = f; problem = e })
+        model.session.openCard(reply: Files { f, e in files = f; problem = e })
     }
 
     /// One at a time: the drone sends files slowly and only copes with one.
