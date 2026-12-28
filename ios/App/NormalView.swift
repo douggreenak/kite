@@ -149,7 +149,12 @@ struct NormalLive: View {
                 if touch == nil { let n = Touch(from: t.gimbalPitch); touch = n; Task { try? await Task.sleep(for: .milliseconds(550)); if touch === n, !n.moved { n.held = true; set(s, d.startLocation, g.size, true) } } }
                 guard let n = touch, !n.held else { return }
                 if abs(d.translation.height) > 12 { n.moved = true } else if hypot(d.translation.width, d.translation.height) > 12 { n.slid = true }
-                if n.moved, Clock.now() - tiltAt > 100 { tiltAt = Clock.now(); s.link.setGimbal(pitch: min(s.link.options[.gimbalUp]?.on == true ? 20 : 0, max(-90, n.from - d.translation.height / g.size.height * 70)), seconds: 0.2) }
+                if n.moved, Clock.now() - tiltAt > 100 {
+                    tiltAt = Clock.now()
+                    let top: Double = s.link.options[.gimbalUp]?.on == true ? 20 : 0
+                    let dragged = Double(d.translation.height / g.size.height) * 70
+                    s.link.setGimbal(pitch: min(top, max(-90, n.from - dragged)), seconds: 0.2)
+                }
             }.onEnded { d in if let n = touch, !n.moved, !n.held, !n.slid, !busy { set(s, d.location, g.size, false) }; touch = nil })
             .accessibilityLabel("Camera picture. Tap to set brightness, hold to lock it, drag to tilt.")
         }

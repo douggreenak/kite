@@ -8,7 +8,7 @@ concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-prog
 permissions: { contents: read }
 jobs:
   core:
-    runs-on: macos-26
+    runs-on: macos-15-intel # these are much easier to get than Apple chip ones
     timeout-minutes: 40
     env: { KITE_CORE_ONLY: "1" }
     steps:
@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew :core:iosSimulatorArm64Test --console=plain
+      - run: ./gradlew :core:iosX64Test --console=plain
   demo:
     runs-on: macos-26
     timeout-minutes: 45
