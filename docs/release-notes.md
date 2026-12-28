@@ -1,3 +1,15 @@
+**You can now fly a real drone with the download.** Install `Kite-Android.apk`, paste in a free DJI key, and plug in your controller. [How to set it up](https://github.com/douggreenak/kite/blob/main/docs/install.md#connect-your-drone).
+
+> **Nobody has flown a real drone with Kite yet.** It has been tested with a simulated one. Work through the [first-flight checklist](https://github.com/douggreenak/kite/blob/main/docs/first-flight.md), outdoors, with nobody nearby.
+
+**Ready for faults other people have reported with real Mini 2s**
+
+- Black or frozen picture on Pixel and newer Samsung phones: Kite notices and switches decoder
+- The camera stops answering: a map flight stops instead of leaving a hole in the map
+- The memory card shows nothing: Kite explains what to do instead of waiting forever
+- Return home does nothing when the drone is very close: Kite tells you to land it yourself
+- Plugging in the controller while Kite is already open now connects
+
 **New in 1.1:** Kite's normal flying was checked against every feature in DJI's Mini 2 manual, and the gaps were filled. [See the full comparison](https://github.com/douggreenak/kite/blob/main/docs/dji-fly.md).
 
 - **Direction dial:** shows where the drone is around you and which way it points
@@ -17,7 +29,7 @@
 
 **1.0 is the first full release.** Everything planned for replacing DJI Fly is now in Kite, apart from the few things DJI does not let other apps do.
 
-> **Kite has only flown a simulated drone.** The Android download is the demo, which cannot connect to a real one. To fly your own Mini 2, build Kite with a free DJI key and work through the first-flight checklist. Splatter is tested with real drone photos.
+Splatter is tested with real drone photos.
 
 **New in Kite, on Android and iPhone**
 
@@ -49,7 +61,8 @@
 | Mac with an Apple chip, macOS 15 or newer | `Splatter-Mac-Apple-Silicon.dmg` |
 | Mac with an Intel chip, macOS 13 or newer | `Splatter-Mac-Intel.dmg` |
 | Debian or Ubuntu | `Splatter-Linux.deb` |
-| Android 8 or newer | `Kite-Demo-Android.apk` |
+| Android 8 or newer, to fly a real Mini 2 | `Kite-Android.apk` |
+| Android 8 or newer, simulator only | `Kite-Demo-Android.apk` |
 
 There is no iPhone download, because Apple does not allow one outside the App Store, TestFlight or Xcode.
 

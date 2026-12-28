@@ -16,10 +16,11 @@
 | Mac with an Apple chip | `Splatter-Mac-Apple-Silicon.dmg` | M1 or newer, macOS 15 or newer |
 | Mac with an Intel chip | `Splatter-Mac-Intel.dmg` | macOS 13 or newer |
 | Linux | `Splatter-Linux.deb` | Debian and Ubuntu |
-| Android 8 or newer | `Kite-Demo-Android.apk` | Simulated drone only |
+| Android 8 or newer | `Kite-Android.apk` | Flies a real Mini 2 with your own free DJI key |
+| Android 8 or newer | `Kite-Demo-Android.apk` | Simulated drone only, no key needed |
 | iPhone | None yet | [Build it with Xcode](docs/development.md#iphone) |
 
-All files are on the [Releases page](../../releases). The [install guide](docs/install.md) covers the security warnings you will see. To fly a real drone, [build the app with your own free DJI key](docs/development.md#flying-a-real-drone).
+All files are on the [Releases page](../../releases). The [install guide](docs/install.md) covers the security warnings you will see. To fly a real drone, [get a free DJI key and paste it into Kite](docs/install.md#connect-your-drone). For iPhone, [build it with Xcode](docs/development.md#iphone).
 
 ## On your phone
 

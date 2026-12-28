@@ -8,7 +8,8 @@ Use a large open field in calm weather, with propeller guards if you have them. 
 
 - [ ] Kite accepts the DJI key and shows "Ready"
 - [ ] Force-stop DJI Fly, plug in the controller, turn on the drone. Kite shows "Connected"
-- [ ] The camera picture appears
+- [ ] The camera picture appears and moves smoothly. On some phones this takes up to 20 seconds the first time
+- [ ] Unplug the phone and plug it in again with Kite open. It reconnects
 - [ ] Battery, satellites and heading look right. Turn the drone by hand and watch the heading change
 - [ ] Photo, video and camera tilt work
 - [ ] Tap the top bar. **Drone status** shows the battery, sensors and GPS correctly
@@ -22,7 +23,7 @@ Use a large open field in calm weather, with propeller guards if you have them. 
 - [ ] Set the return-home height above everything nearby
 - [ ] Take off with Kite, then hover for a minute at head height or above
 - [ ] Fly with the sticks. Height, distance and speed match what you see
-- [ ] Return home works, and STOP cancels it. So does Fn
+- [ ] From at least 30 m away, return home works, and STOP cancels it. So does Fn. Closer than about 20 m, a Mini 2 only hovers
 - [ ] Repeat with the sticks after each stop. They must fly the drone as normal
 - [ ] Land with Kite
 

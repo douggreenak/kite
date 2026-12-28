@@ -18,7 +18,7 @@
 
 **Kite** is the phone app that flies the drone. **Splatter** is the computer app that plans maps and turns photos into splats and 3D models.
 
-New here? Try everything with the simulated drone in Kite Demo first. Before flying a real one, do the [first-flight checklist](first-flight.md).
+New here? Try everything with the simulated drone in Kite or Kite Demo first. Before flying a real one, do the [first-flight checklist](first-flight.md).
 
 ## From flight to 3D model
 
@@ -316,4 +316,4 @@ You can save copies for other software:
 
 ## Privacy
 
-Kite and Splatter have no accounts, adverts or tracking. Photos, plans and flights stay on your devices unless you share them or use an engine on another computer. Map, ground-height and airspace providers see which places you look at or plan to fly. In the United States those are USGS, OpenFreeMap and the FAA. Live streams go only to the address you enter. The version with DJI's library contacts DJI to check its key.
+Kite and Splatter have no accounts, adverts or tracking. Kite uses DJI's own software to talk to the drone, and that contacts DJI to check your key. Photos, plans and flights stay on your devices unless you share them or use an engine on another computer. Map, ground-height and airspace providers see which places you look at or plan to fly. In the United States those are USGS, OpenFreeMap and the FAA. Live streams go only to the address you enter. The version with DJI's library contacts DJI to check its key.

@@ -29,17 +29,39 @@ sudo apt install ./Splatter-Linux.deb
 
 ## Android
 
-The download is **Kite Demo**. It flies a simulated drone, so you can learn the app safely. It cannot connect to a real one.
+There are two apps. You can have both.
 
-1. Open `Kite-Demo-Android.apk` on your phone.
-2. If asked, allow your browser or files app to install apps.
-3. Open **Kite Demo**.
+| Download | Use it to |
+|---|---|
+| `Kite-Android.apk` | Fly your real Mini 2. It also has the simulator |
+| `Kite-Demo-Android.apk` | Try Kite with a simulated drone only. It needs no key |
 
-To fly a real Mini 2, [build the full version with your own DJI key](development.md#flying-a-real-drone).
+Open the file on your phone. If asked, allow your browser or files app to install apps.
+
+### Connect your drone
+
+**First, get a free DJI key.** You do this once.
+
+1. Open **Kite**. It shows **Add your DJI key**. Tap **Copy package name**, then **Open DJI's site**.
+2. Sign in with your DJI account, or make one. Register as a developer if asked.
+3. Choose **Create App**, then **Mobile SDK** and **Android**. Paste the package name, `com.bethelfairbanks.kite`. The name and description can be anything.
+4. Open the email from DJI and tap the link to activate the app.
+5. Copy the **App Key** from DJI's site into Kite and tap **Save key**. Kite says **Ready**. This needs internet the first time.
+
+**Then connect.**
+
+1. Close DJI Fly completely: open its **App info** and tap **Force stop**. Only one app can use the controller.
+2. Turn on the controller and the drone.
+3. Plug the phone into the controller. If Android asks which app to open, choose **Kite**.
+4. Kite says **Connected**.
+
+**Before you take off, work through the [first-flight checklist](first-flight.md).** Kite has not flown a real drone yet.
+
+**If the picture is black or frozen,** wait 20 seconds. Kite notices and tries another way of showing it. If it stays black, unplug the phone and plug it in again.
 
 ## iPhone
 
-There is no download. Apple only allows installs through the App Store, TestFlight or Xcode. With a Mac you can [build it yourself](development.md#iphone).
+There is no download, for the simulator or a real drone. Apple only allows installs through the App Store, TestFlight or Xcode. With a Mac you can [build it yourself](development.md#iphone).
 
 ## Building models and splats
 
