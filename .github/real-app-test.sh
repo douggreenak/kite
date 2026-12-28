@@ -19,3 +19,5 @@ adb shell input tap $(at 2-typed 'text="Save key"'); sleep 25; screen 3-answer
 adb logcat -d > real/log.txt; adb logcat -d -b crash > real/crash.txt
 grep -o 'text="[^"]*DJI[^"]*"' real/3-answer.xml; tail -40 real/crash.txt
 adb shell pidof $P || { echo "The app is not running"; exit 1; }
+# This answer comes from DJI's server, so it proves that DJI's libraries loaded and work.
+grep -q 'DJI did not accept this key' real/3-answer.xml || { echo "DJI did not answer"; exit 1; }

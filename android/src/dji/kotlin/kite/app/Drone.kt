@@ -100,7 +100,11 @@ object Drone {
             DJISDKManager.getInstance().registerApp(context.applicationContext, object : DJISDKManager.SDKManagerCallback {
                 override fun onRegister(e: DJIError?) { main.post {
                     if (e == DJISDKError.REGISTRATION_SUCCESS) { status = "Ready. Connect the controller."; DJISDKManager.getInstance().startConnectionToProduct() }
-                    else { started = false; needsKey = true; status = "DJI did not accept the key: ${e?.description ?: "unknown error"}. The first start needs internet." }
+                    else { started = false; needsKey = true; status = when (e) {
+                        // DJI answers with INVALID_METADATA when the key and the package name do not belong together.
+                        DJISDKError.INVALID_METADATA, DJISDKError.INVALID_APP_KEY, DJISDKError.APP_KEY_NOT_EXIST, DJISDKError.APP_KEY_INVALID_PLATFORM -> "DJI did not accept this key. Check that you copied all of it, that it is for Android, and that its package name on DJI's site is ${context.packageName}"
+                        else -> "Could not check your DJI key: ${e?.description?.trim()?.trimEnd('.') ?: "unknown error"}. The first start needs internet."
+                    } }
                 } }
                 override fun onProductDisconnect() { main.post { link.detach(); status = "Drone disconnected." } }
                 override fun onProductConnect(p: BaseProduct?) = connect(p)
