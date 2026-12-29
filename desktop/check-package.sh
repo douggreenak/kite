@@ -8,6 +8,6 @@ case "$(uname -s)" in
   *) export KITE_HOME="$(cygpath -w "$T/home")"; MSYS_NO_PATHCONV=1 msiexec /a "$(cygpath -w "$B"/msi/*.msi)" /qn "TARGETDIR=$(cygpath -w "$T/in")"; X=$(find "$T/in" -name Splatter.exe | head -1) ;;
 esac
 echo "Checking $X"; F=0; # With the model the tests made, if there is one.
-P=$(find "${RUNNER_TEMP:-/nowhere}/photos" -iname '*.jpg' 2>/dev/null | head -1); M=$(find "${RUNNER_TEMP:-/nowhere}" -name odm_textured_model_geo.glb 2>/dev/null | head -1); A=(); if [ -n "$P" ] && [ -n "$M" ]; then if command -v cygpath > /dev/null; then P=$(cygpath -w "$P"); M=$(cygpath -w "$M"); fi; A=("$P" "$M"); fi
+P=$(find "${RUNNER_TEMP:-/nowhere}/photos" -iname 'DJI_*.jpg' 2>/dev/null | head -1); M=$(find "${RUNNER_TEMP:-/nowhere}" -name odm_textured_model_geo.glb 2>/dev/null | head -1); A=(); if [ -n "$P" ] && [ -n "$M" ]; then if command -v cygpath > /dev/null; then P=$(cygpath -w "$P"); M=$(cygpath -w "$M"); fi; A=("$P" "$M"); fi
 "$X" --check ${A[@]+"${A[@]}"} || F=1
 sleep 2; cat "$T/home/check.txt"; if grep -q ^FAIL "$T/home/check.txt"; then F=1; fi; exit $F
