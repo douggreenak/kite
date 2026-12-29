@@ -53,6 +53,8 @@ Kite opens with two choices. **Normal flying** is for flying and filming by hand
 | Change the corner to a dial, or clear it | Tap **Dial**, **Hide** or **Map** in the corner |
 | Open every other setting | Tap the three dots |
 
+![Setting ISO by hand in PRO](images/android-pro.jpg)
+
 ![The direction dial in the corner](images/android-dial.jpg)
 
 **The dial** shows the drone around you. The arrow points the way the drone faces, H is home, and the top is the way your phone faces. If the phone does not know where you are, the middle is home instead. If it has no compass, the top is north.
@@ -80,6 +82,8 @@ Kite opens with two choices. **Normal flying** is for flying and filming by hand
 In the demo, use **Up** and **Down** on the screen to climb first. The simulator has no sticks.
 
 After a panorama, land and open **Album** to join its photos into one picture.
+
+![Choosing a hyperlapse](images/android-hyperlapse.jpg)
 
 **Hyperlapse** takes a photo every 2.5 seconds, still or while drifting slowly, and Kite makes them into a steady video. A 5 second video takes about 6 minutes and 125 photos. Kite checks the battery and memory card first. Afterwards land, open **Album** and tap **Make video**. **Best quality** copies the full photos first, which takes much longer.
 

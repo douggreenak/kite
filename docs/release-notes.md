@@ -6,6 +6,9 @@
 - **Every camera setting in one bar.** Tap one and pick a value while you watch the picture
 - **Hyperlapse:** still, circle, forward or rise. Kite takes the photos and makes a steady video
 - **Vertical panorama**
+- **Small iPhones:** the photo count and flight time stay in view while you plan, and the camera settings no longer cover other buttons
+- The iPhone's flying screen now shows the camera angle too
+- The iPhone asks to save to Photos before it starts joining a panorama or making a video, not after
 
 **Splatter**
 
