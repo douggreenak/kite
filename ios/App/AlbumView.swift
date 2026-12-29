@@ -22,6 +22,9 @@ struct AlbumView: View {
     @State private var editing = false
     @State private var joined: UIImage?
     private var last: [CardFile] { Array((files ?? []).filter { !$0.video }.prefix(Int(model.session.panoramaPhotos))) }
+    @State private var lapsed = false
+    /// The last hyperlapse's photos, oldest first.
+    private var frames: [CardFile] { (files ?? []).filter { !$0.video }.prefix(Int(model.session.lapsePhotos)).reversed() }
     private var gallery: Gallery { model.session.link.gallery }
     static let dir: URL = { let u = FileManager.default.temporaryDirectory.appending(path: "card"); try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true); return u }()
 
@@ -31,6 +34,7 @@ struct AlbumView: View {
                 if let problem { Text(problem).padding(20) } else if files == nil { ProgressView("Reading the card…").padding(20) } else if files!.isEmpty { Text("There is nothing on the card.").padding(20) }
                 if let joined { Image(uiImage: joined).resizable().scaledToFit().frame(maxHeight: 240).accessibilityLabel("Joined panorama") }
                 else if last.count > 1, saving == nil { HStack { Text("Your last panorama, \(last.count) photos").bold(); Spacer(); Button("Join into one picture") { join(last) }.buttonStyle(.borderedProminent).foregroundStyle(.black) }.padding(12).background(Color(red: 0.14, green: 0.32, blue: 0.42)) }
+                if frames.count > 25, saving == nil, !lapsed { VStack(alignment: .leading) { Text("Your last hyperlapse, \(frames.count) photos").bold(); HStack { Button("Make video") { lapse(frames, best: false) }.buttonStyle(.borderedProminent).foregroundStyle(.black); Button("Best quality, slower") { lapse(frames, best: true) }.buttonStyle(.bordered) } }.frame(maxWidth: .infinity, alignment: .leading).padding(12).background(Color(red: 0.14, green: 0.32, blue: 0.42)) }
                 ScrollView { LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 3)], spacing: 3) { ForEach(files ?? []) { f in
                     Color.clear.aspectRatio(1, contentMode: .fit).overlay { CardPicture(file: f, large: false) }.clipped() // the square first, or wide pictures cover their neighbours
                         .overlay(alignment: .bottomLeading) { if f.video { Text("▶ \(model.time(Double(f.seconds)))").font(.caption).padding(4).background(.black.opacity(0.6)) } }
@@ -89,6 +93,28 @@ struct AlbumView: View {
     }
 
     private func stopPlaying() { if playing { playing = false; gallery.stopPlaying(done: Reply { _ in }) } }
+
+    /// Makes the last hyperlapse into a video, from the drone's small copies or, for the best picture, the photos themselves.
+    private func lapse(_ l: [CardFile], best: Bool) {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "lapse"); try? FileManager.default.removeItem(at: dir); try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let paths = l.indices.map { dir.appending(path: "\($0).jpg") }; note = nil; part = 0; saving = "Copying"; var bad = 0
+        func next(_ i: Int) {
+            guard i < l.count else {
+                saving = "Making the video"; part = 0; let f = DateFormatter(); f.dateFormat = "yyyyMMdd_HHmmss"; let to = FileManager.default.temporaryDirectory.appending(path: "HYPER_\(f.string(from: Date())).mp4")
+                Task {
+                    let have = paths.filter { FileManager.default.fileExists(atPath: $0.path) }
+                    var e = await Task.detached { await Lapse.make(have, to) { p in DispatchQueue.main.async { part = p } } }.value; try? FileManager.default.removeItem(at: dir)
+                    if e == nil, saving != nil { e = await Phone.keep(to, video: true) }; try? FileManager.default.removeItem(at: to)
+                    if saving != nil { saving = nil; lapsed = e == nil; note = e ?? "Your hyperlapse is saved to Photos." }
+                }
+                return
+            }
+            saving = "Copying \(i + 1) of \(l.count)"; part = Double(i) / Double(l.count)
+            let r = Reply { e in if saving == nil { return }; if let e { bad += 1; if bad > 5 { saving = nil; note = e; return } }; next(i + 1) }
+            if best { gallery.download(file: l[i], path: paths[i].path, progress: Part { _ in }, done: r) } else { gallery.preview(file: l[i], path: paths[i].path, done: r) }
+        }
+        next(0)
+    }
 
     /// Copies a panorama's photos, joins them, and keeps only the joined picture on the phone.
     private func join(_ l: [CardFile]) {

@@ -44,7 +44,7 @@ final class Reply: NSObject, Done {
     func resetSettings() {
         if session.telemetry.motorsOn { session.say(text: "Land before changing this."); return }
         session.resetSettings(); setLimits(height: session.limits.maxHeight); fnAction = session.fnAction; fnTwice = session.fnTwice
-        for k in ["grid", "centre", "bars", "glare", "keepLive", "air", "voice", "corner"] { d.removeObject(forKey: k) }
+        for k in ["grid", "centre", "bars", "glare", "keepLive", "air", "voice", "corner", "pro"] { d.removeObject(forKey: k) }
     }
     /// Files already copied to Photos, so the album can offer only the new ones.
     private(set) var copied = Set(UserDefaults.standard.stringArray(forKey: "copied") ?? [])
