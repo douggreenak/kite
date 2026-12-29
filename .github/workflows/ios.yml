@@ -21,9 +21,9 @@ jobs:
     # Intel machines are slow, but there are plenty of them, so the tests are shared out between several.
     strategy:
       fail-fast: false
-      matrix: { tests: [ "1ManualFlight 2MapAnArea 3Waypoints", "4NormalFlying", "5PanoramaStreamAndVideo", "6Effort 7DialAndStatus", "8ModesAndHyperlapse" ] }
+      matrix: { tests: [ "1ManualFlight 2MapAnArea 3Waypoints", "4NormalFlying", "5PanoramaAndVideo", "9LiveStream", "6Effort 7DialAndStatus", "8ModesAndHyperlapse" ] }
     runs-on: macos-15-intel
-    timeout-minutes: 75
+    timeout-minutes: 90
     env: { DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer }
     steps:
       - uses: actions/checkout@v4
@@ -40,12 +40,12 @@ jobs:
       - name: Build and test the screens
         run: |
           D=$(xcrun simctl list devices available -j | jq -r '[.devices|to_entries[]|select(.key|contains("iOS"))|.value[]|select(.name|startswith("iPhone"))][-1].udid')
-          cd ios && set -o pipefail && xcodebuild test $(for t in ${{ matrix.tests }}; do echo -n "-only-testing:KiteUITests/FlightUITests/test$t "; done) -project Kite.xcodeproj -scheme KiteDemo -destination "id=$D" -retry-tests-on-failure -test-iterations 2 -resultBundlePath ../r.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | grep --line-buffered -E 'error:|warning: .*ios/|Test Case|\*\* |failed|measured .CPU Time' 
+          cd ios && set -o pipefail && xcodebuild test $(for t in ${{ matrix.tests }}; do echo -n "-only-testing:KiteUITests/FlightUITests/test$t "; done) -project Kite.xcodeproj -scheme KiteDemo -destination "id=$D" -retry-tests-on-failure -test-iterations 2 -test-timeouts-enabled YES -maximum-test-execution-time-allowance 1200 -default-test-execution-time-allowance 1200 -resultBundlePath ../r.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | grep --line-buffered -E 'error:|warning: .*ios/|Test Case|\*\* |failed|measured .CPU Time' 
       - name: What the streaming server saw
         if: always()
         run: tail -40 stream/server.log
       - name: Check that the server received pictures and sound
-        if: startsWith(matrix.tests, '5')
+        if: startsWith(matrix.tests, '9')
         run: ls -lR stream/got; grep -q "H264" stream/server.log && [ $(find stream/got -name '*.mp4' -size +100k | wc -l) -gt 0 ]
       - uses: actions/upload-artifact@v4
         if: always()

@@ -3,7 +3,7 @@ import XCTest
 /// Drives the real screens in the simulator, flying the simulated drone.
 final class FlightUITests: XCTestCase {
     let app = XCUIApplication()
-    override func setUp() { continueAfterFailure = false; app.launch(); if !["test4", "test5", "test6", "test7", "test8"].contains(where: name.contains) { tap("Mapping and missions") } }
+    override func setUp() { continueAfterFailure = false; app.launch(); if !["test4", "test5", "test6", "test7", "test8", "test9"].contains(where: name.contains) { tap("Mapping and missions") } }
     private func shot(_ n: String) { let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = n; a.lifetime = .keepAlways; add(a) }
     private func tap(_ n: String, _ wait: Double = 10) { let b = app.buttons[n].firstMatch; XCTAssert(b.waitForExistence(timeout: wait), "no button \(n)"); b.tap() }
     private func text(_ part: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch }
@@ -69,15 +69,22 @@ final class FlightUITests: XCTestCase {
     }
     private func scrollTo(_ e: XCUIElement) { for _ in 0..<12 where !seen(e) { dragUp() }; XCTAssert(e.waitForExistence(timeout: 3), "not found: \(e)") }
 
-    /// A live stream, a saved copy of the live picture, a whole panorama joined into one, then trimming a video.
-    func test5PanoramaStreamAndVideo() {
+    /// Airspace, the histogram, then a live stream that keeps going while filming.
+    func test9LiveStream() {
         tap("Normal flying"); XCTAssert(text("SIMULATOR").waitForExistence(timeout: 10)); tap("Flight settings"); XCTAssert(text("Airspace here").waitForExistence(timeout: 5) || text("AIRSPACE HERE").exists); XCTAssert(text("Controlled airspace at").waitForExistence(timeout: 60), "no airspace"); shot("32-airspace")
-        tap("Camera"); let bars = app.switches["Histogram"].firstMatch; scrollTo(bars); bars.switches.firstMatch.tap(); let keep = app.switches["Save the live picture while recording"].firstMatch; scrollTo(keep); keep.switches.firstMatch.tap(); allowPhotos(); sleep(1); shot("33-camera-options")
+        tap("Camera"); let bars = app.switches["Histogram"].firstMatch; scrollTo(bars); bars.switches.firstMatch.tap(); sleep(1)
         tap("Signal"); let live = app.buttons["Live stream…"].firstMatch; scrollTo(live); live.tap(); let a = app.secureTextFields.firstMatch; XCTAssert(a.waitForExistence(timeout: 5)); a.tap(); a.typeText("rtmp://127.0.0.1/live/test"); shot("34-live-question"); tap("Go live"); XCTAssert(app.buttons["Stop live stream"].waitForExistence(timeout: 10)); tap("Done")
         XCTAssert(text("LIVE").waitForExistence(timeout: 40), "not streaming")
         tap("Take off"); tap("Take off now"); XCTAssert(app.buttons["Land"].waitForExistence(timeout: 15)); XCTAssert(app.buttons["STOP"].waitForNonExistence(timeout: 12)); for _ in 0..<3 { tap("Up"); sleep(3) }; shot("35-live-histogram")
         tap("Photo"); tap("Video"); tap("Done"); tap("Record video"); sleep(9); tap("Stop"); XCTAssert(app.buttons["Record video"].waitForExistence(timeout: 5)); XCTAssert(text("LIVE").exists, "the stream stopped")
         tap("Flight settings"); tap("Signal"); let stop = app.buttons["Stop live stream"].firstMatch; scrollTo(stop); stop.tap(); tap("Done")
+    }
+    /// A saved copy of the live picture, a whole panorama joined into one, then trimming a video.
+    func test5PanoramaAndVideo() {
+        tap("Normal flying"); XCTAssert(text("SIMULATOR").waitForExistence(timeout: 10)); tap("Flight settings")
+        tap("Camera"); let keep = app.switches["Save the live picture while recording"].firstMatch; scrollTo(keep); keep.switches.firstMatch.tap(); allowPhotos(); sleep(1); shot("33-camera-options"); tap("Done")
+        tap("Take off"); tap("Take off now"); XCTAssert(app.buttons["Land"].waitForExistence(timeout: 15)); XCTAssert(app.buttons["STOP"].waitForNonExistence(timeout: 12)); for _ in 0..<3 { tap("Up"); sleep(3) }
+        tap("Photo"); tap("Video"); tap("Done"); tap("Record video"); sleep(9); tap("Stop"); XCTAssert(app.buttons["Record video"].waitForExistence(timeout: 5))
         tap("Video"); tap("Pano"); tap("Start wide panorama"); XCTAssert(app.buttons["STOP"].waitForExistence(timeout: 15)); XCTAssert(app.buttons["STOP"].waitForNonExistence(timeout: 180))
         tap("Land"); tap("Land now"); XCTAssert(app.buttons["Take off"].waitForExistence(timeout: 60)); tap("Album"); XCTAssert(text("Your last panorama, 9 photos").waitForExistence(timeout: 15)); sleep(1); shot("36-album-panorama")
         tap("Join into one picture"); XCTAssert(text("Your panorama is saved").waitForExistence(timeout: 180)); shot("37-panorama-joined")

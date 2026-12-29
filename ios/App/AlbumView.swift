@@ -113,7 +113,8 @@ struct AlbumView: View {
             let r = Reply { e in if saving == nil { return }; if let e { bad += 1; if bad > 5 { saving = nil; note = e; return } }; next(i + 1) }
             if best { gallery.download(file: l[i], path: paths[i].path, progress: Part { _ in }, done: r) } else { gallery.preview(file: l[i], path: paths[i].path, done: r) }
         }
-        next(0)
+        // Asked now, so that the phone can be left alone while it works.
+        Task { if let no = await Phone.allowed() { saving = nil; note = no } else if saving != nil { next(0) } }
     }
 
     /// Copies a panorama's photos, joins them, and keeps only the joined picture on the phone.
