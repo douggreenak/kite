@@ -66,7 +66,7 @@ class ShotTest {
     }
 
     @Test fun panoramasCoverEveryDirection() {
-        for ((p, n) in listOf(Panorama.WIDE to 9, Panorama.HALF to 21, Panorama.SPHERE to 26)) {
+        for ((p, n) in listOf(Panorama.VERTICAL to 4, Panorama.WIDE to 9, Panorama.HALF to 21, Panorama.SPHERE to 26)) {
             val r = ready(); val from = r.local(); val had = r.sim.photos.size; assertNull(r.s.startShot(ShotPlan.panorama(p, r.sim.telemetry)))
             assertTrue(r.until(400.0) { r.s.shot!!.stage == ShotEngine.Stage.DONE }); assertTrue("done" in r.s.shot!!.reason!!, r.s.shot!!.reason); r.run(3.0)
             assertEquals(n, r.sim.photos.size - had); assertTrue((r.local() - from).length < 1); assertFalse(r.s.automated); assertTrue(abs(r.sim.telemetry.gimbalPitch) < 1)
@@ -74,6 +74,30 @@ class ShotTest {
             assertEquals(n, r.s.panoramaPhotos); r.s.choose(Capture.PHOTO); r.s.shutter(); assertEquals(0, r.s.panoramaPhotos)
         }
     }
+
+    @Test fun fliesEveryHyperlapse() {
+        for (k in Hyperlapse.entries) {
+            val r = ready(); r.sim.windEast = 3.0; r.run(4.0); val from = r.local(); val h = r.sim.telemetry.height; val had = r.sim.photos.size; val face = r.sim.telemetry.heading
+            val p = ShotPlan.hyper(k, 40.0, 3, r.sim.telemetry, r.s.limits, words); assertNull(p.problem, "$k: ${p.problem}"); assertEquals(75, p.frames); assertNull(r.s.startShot(p)); val subject = LocalFrame(O).toLocal(p.subject!!); var fast = 0.0; var turned = 0.0; var was = (from - subject).bearing()
+            assertTrue(r.until(320.0) { fast = max(fast, r.sim.telemetry.groundSpeed); if (k == Hyperlapse.CIRCLE) (r.local() - subject).bearing().let { turned += wrapDeg(it - was); was = it }; r.s.shot!!.stage == ShotEngine.Stage.DONE }, "$k never ended"); val moved = r.local() - from
+            val why = "$k: ${r.s.shot!!.reason}, moved ${moved.length}, up ${r.sim.telemetry.height - h}, turned $turned, fastest $fast"; assertTrue("done" in r.s.shot!!.reason!!, why); assertEquals(75, r.sim.photos.size - had, why); assertEquals(75, r.s.lapsePhotos); assertEquals(0, r.s.panoramaPhotos); assertTrue(fast < 1.5, why)
+            when (k) {
+                Hyperlapse.STILL -> assertTrue(moved.length < 1.5, why)
+                Hyperlapse.FORWARD -> assertTrue(abs(moved.length - 40) < 2 && abs(wrapDeg(moved.bearing() - face)) < 5, why)
+                Hyperlapse.RISE -> assertTrue(abs(r.sim.telemetry.height - h - 40) < 2 && moved.length < 1.5, why)
+                Hyperlapse.CIRCLE -> assertTrue(abs(abs(turned) - 360) < 8 && moved.length < 2.5, why)
+            }
+        }
+    }
+
+    @Test fun hyperlapsesAreCheckedAndStopAtOnce() {
+        val r = ready(); val t = r.sim.telemetry; fun p(k: Hyperlapse, t: Telemetry, l: Limits = Limits(), n: Int = 3) = ShotPlan.hyper(k, 40.0, n, t, l, words).problem!!
+        assertTrue("limit" in p(Hyperlapse.RISE, t, Limits(maxHeight = 40.0))); assertTrue("limit" in p(Hyperlapse.FORWARD, t, Limits(maxDistance = 30.0))); assertTrue("Tilt" in p(Hyperlapse.CIRCLE, t.copy(gimbalPitch = 0.0)))
+        assertTrue("battery" in p(Hyperlapse.STILL, t.copy(flightLeft = 400), n = 8)); assertTrue("room" in p(Hyperlapse.STILL, t.copy(flightLeft = 0, photosLeft = 20)))
+        assertNull(r.s.startShot(ShotPlan.hyper(Hyperlapse.FORWARD, 40.0, 3, t, r.s.limits, words))); r.run(60.0); r.sim.buttons!!.pressed(RcButton.FUNCTION); r.run(3.0); val n = r.sim.photos.size; val at = r.local(); assertTrue(n > 10); r.run(10.0); assertEquals(n, r.sim.photos.size); assertTrue((r.local() - at).length < .5); assertFalse(r.s.missionActive)
+    }
+
+    @Test fun everyModeBelongsToOneGroup() { assertEquals(Capture.entries.toList(), CaptureGroup.entries.flatMap { it.modes }); assertEquals(listOf(Capture.PHOTO, Capture.BRACKET, Capture.TIMED), CaptureGroup.PHOTO.modes) }
 
     @Test fun shutterDoesWhatEachModeSays() {
         val r = ready(); fun photos() = r.sim.photos.size
