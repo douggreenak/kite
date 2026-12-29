@@ -31,7 +31,7 @@ class FlightUiTest {
     private fun desc(t: String, sec: Long = 10) = look(By.desc(t), t, sec)
     private fun starts(t: String, sec: Long) = look(By.textStartsWith(t), t, sec)
     /** The screen can redraw between finding a button and pressing it. The press has not happened then, so it is safe to look again. */
-    private fun press(get: () -> UiObject2) { try { get().click() } catch (e: StaleObjectException) { Thread.sleep(300); get().click() }; Thread.sleep(400) }
+    private fun press(get: () -> UiObject2) { for (i in 0..4) try { get().click(); break } catch (e: StaleObjectException) { if (i == 4) throw e; Thread.sleep(400); refresh() }; Thread.sleep(400) }
     private fun tap(t: String) = press { find(t) }
 
     @Before fun open() {
