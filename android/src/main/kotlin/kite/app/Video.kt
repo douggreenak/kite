@@ -2,7 +2,10 @@ package kite.app
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.RectF
 import android.media.*
 import android.net.Uri
 import android.os.Bundle
@@ -23,23 +26,41 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import java.io.File
+import kite.core.*
 import java.nio.ByteBuffer
 import kotlinx.coroutines.*
 
 /** Makes an MP4 from pictures as they arrive. */
-class VideoWriter(file: File, private val w: Int, private val h: Int) {
+class VideoWriter(file: File, private val w: Int, private val h: Int, /** Pictures a second, or 0 to keep the time each one came. */ private val rate: Int = 0) {
     private val codec = MediaCodec.createEncoderByType("video/avc"); private val surface: Surface; private val mux = MediaMuxer(file.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
     private var track = -1; private val info = MediaCodec.BufferInfo(); private var written = 0; private var closed = false
     init {
-        codec.configure(MediaFormat.createVideoFormat("video/avc", w, h).apply { setInteger("color-format", MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface); setInteger("bitrate", 4_000_000); setInteger("frame-rate", 15); setInteger("i-frame-interval", 1) }, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        codec.configure(MediaFormat.createVideoFormat("video/avc", w, h).apply { setInteger("color-format", MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface); setInteger("bitrate", if (w > 1000) 16_000_000 else 4_000_000); setInteger("frame-rate", if (rate > 0) rate else 15); setInteger("i-frame-interval", 1) }, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         surface = codec.createInputSurface(); codec.start()
     }
-    @Synchronized fun add(b: Bitmap) { if (closed) return; val c = surface.lockHardwareCanvas(); try { c.drawBitmap(b, null, Rect(0, 0, w, h), null) } finally { surface.unlockCanvasAndPost(c) }; drain(false) }
+    fun add(b: Bitmap) = draw { it.drawBitmap(b, null, Rect(0, 0, w, h), null) }
+    @Synchronized fun draw(f: (android.graphics.Canvas) -> Unit) { if (closed) return; val c = surface.lockHardwareCanvas(); try { f(c) } finally { surface.unlockCanvasAndPost(c) }; drain(false) }
     private fun drain(end: Boolean) { while (true) { val i = codec.dequeueOutputBuffer(info, if (end) 1_000_000 else 0)
-        if (i == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) { track = mux.addTrack(codec.outputFormat); mux.start() } else if (i >= 0) { val d = codec.getOutputBuffer(i)!!; if (info.size > 0 && track >= 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) { mux.writeSampleData(track, d, info); written++ }; codec.releaseOutputBuffer(i, false); if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return } else return } }
+        if (i == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) { track = mux.addTrack(codec.outputFormat); mux.start() } else if (i >= 0) { val d = codec.getOutputBuffer(i)!!; if (info.size > 0 && track >= 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) { if (rate > 0) info.presentationTimeUs = written * 1_000_000L / rate; mux.writeSampleData(track, d, info); written++ }; codec.releaseOutputBuffer(i, false); if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return } else return } }
     /** Returns false when nothing worth keeping was made. */
     @Synchronized fun finish(): Boolean { if (closed) return false; closed = true; val ok = try { codec.signalEndOfInputStream(); drain(true); if (track >= 0) mux.stop(); written > 5 } catch (e: Exception) { false }
         try { codec.stop() } catch (e: Exception) { }; codec.release(); surface.release(); try { mux.release() } catch (e: Exception) { }; return ok }
+}
+
+/** Makes a hyperlapse's photos, oldest first, into a steady video. Returns what went wrong, or null. */
+fun lapseVideo(photos: List<File>, to: File, progress: (Float) -> Unit): String? {
+    fun wide(f: File) = BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { BitmapFactory.decodeFile(f.path, it) }.outWidth
+    fun read(f: File, want: Int): Bitmap? = wide(f).takeIf { it > 0 }?.let { w -> BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = Integer.highestOneBit((w / want).coerceAtLeast(1)) }) }
+    /** The part of a picture with the shape of the video. */
+    fun middle(b: Bitmap): Rect { val h = minOf(b.height, b.width * 9 / 16); val w = minOf(b.width, h * 16 / 9); return Rect((b.width - w) / 2, (b.height - h) / 2, (b.width + w) / 2, (b.height + h) / 2) }
+    val smooth = Paint(Paint.FILTER_BITMAP_FLAG); val steady = Steady(); val small = Bitmap.createBitmap(Steady.W, Steady.H, Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(small); val px = IntArray(Steady.W * Steady.H); val good = mutableListOf<File>()
+    photos.forEachIndexed { i, f -> read(f, 320)?.let { b -> c.drawBitmap(b, middle(b), Rect(0, 0, Steady.W, Steady.H), smooth); b.recycle(); small.getPixels(px, 0, Steady.W, 0, 0, Steady.W, Steady.H)
+        steady.add(ByteArray(px.size) { k -> val p = px[k]; (((p shr 16 and 255) * 77 + (p shr 8 and 255) * 150 + (p and 255) * 29) shr 8).toByte() }); good += f }; progress(.4f * (i + 1) / photos.size) }
+    if (good.size < 10) return "Too few of the photos could be read."
+    val w = if (wide(good[0]) >= 1900) 1920 else 960; val h = w * 9 / 16; val out = VideoWriter(to, w, h, Hyperlapse.RATE); var ok = false
+    try { good.forEachIndexed { i, f -> read(f, w)?.let { b -> val m = steady.move(i); val zw = w * Steady.ZOOM; val zh = h * Steady.ZOOM; val x = ((w - zw) / 2 + m.e * zw).toFloat(); val y = ((h - zh) / 2 + m.n * zh).toFloat()
+        out.draw { it.drawBitmap(b, middle(b), RectF(x, y, x + zw.toFloat(), y + zh.toFloat()), smooth) }; b.recycle() }; progress(.4f + .6f * (i + 1) / good.size) } } finally { ok = out.finish() }
+    return if (ok) null else "The video could not be made on this phone."
 }
 
 /** Part of a video, in milliseconds. */

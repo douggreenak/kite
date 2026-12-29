@@ -77,6 +77,8 @@ enum class Capture(val title: String, val note: String, val group: CaptureGroup)
     HYPERLAPSE("Hyperlapse", "Many photos over a few minutes, made into a few seconds of video", CaptureGroup.HYPERLAPSE),
     PANORAMA("Pano", "The drone turns and takes a set of overlapping photos", CaptureGroup.PANORAMA);
     /** True when the drone flies the shot, so it is set up before it starts. */
+    /** What the button that opens the modes says. */
+    val button: String get() = if (this == PHOTO) "Photo" else title
     val flies: Boolean get() = this == QUICKSHOT || this == HYPERLAPSE || this == PANORAMA
 }
 

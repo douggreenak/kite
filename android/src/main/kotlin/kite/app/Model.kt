@@ -44,7 +44,7 @@ object Model : SessionStore {
 
     fun init(a: Application) {
         app = a
-        metric = prefs.getBoolean("metric", false); grid = prefs.getBoolean("grid", true); centre = prefs.getBoolean("centre", false); bars = prefs.getBoolean("bars", false); glare = prefs.getBoolean("glare", false); keepLive = prefs.getBoolean("keepLive", false); air = prefs.getBoolean("air", true); voice = prefs.getBoolean("voice", true); corner = prefs.getInt("corner", 0); fnTwice = FnAction.entries.getOrElse(prefs.getInt("fnTwice", 3)) { FnAction.NOTHING }
+        metric = prefs.getBoolean("metric", false); grid = prefs.getBoolean("grid", true); centre = prefs.getBoolean("centre", false); bars = prefs.getBoolean("bars", false); glare = prefs.getBoolean("glare", false); keepLive = prefs.getBoolean("keepLive", false); pro = prefs.getBoolean("pro", false); air = prefs.getBoolean("air", true); voice = prefs.getBoolean("voice", true); corner = prefs.getInt("corner", 0); fnTwice = FnAction.entries.getOrElse(prefs.getInt("fnTwice", 3)) { FnAction.NOTHING }
         sim.writer = ::writePicture
         lastSeen = prefs.getString("seen", null)?.split(';')?.let { x -> try { GeoPoint(x[0].toDouble(), x[1].toDouble()) to x[2].toLong() } catch (e: Exception) { null } }
         fnAction = FnAction.entries.getOrElse(prefs.getInt("fn", 0)) { FnAction.CAMERA_TILT }
@@ -75,6 +75,9 @@ object Model : SessionStore {
     fun speak(on: Boolean) { voice = on; prefs.edit().putBoolean("voice", on).apply() }
     /** What the corner of the flying screen shows: 0 the map, 1 the dial, 2 nothing. */
     var corner by mutableIntStateOf(0); private set
+    /** Whether the camera bar shows every setting or only the everyday ones. */
+    var pro by mutableStateOf(false); private set
+    fun usePro(on: Boolean) { pro = on; prefs.edit().putBoolean("pro", on).apply() }
     fun showCorner(n: Int) { corner = n; prefs.edit().putInt("corner", n).apply() }
     /** Files already copied to this phone, so the album can offer only the new ones. */
     fun copied(): Set<String> = prefs.getStringSet("copied", emptySet())!!

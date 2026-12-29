@@ -29,7 +29,6 @@ import androidx.compose.ui.unit.*
 import kite.core.*
 import kotlin.math.*
 
-private val Shade = Color(0x99101820)
 private val Red = Color(0xFFE5383B)
 
 /** The first screen: fly normally, or map. */
@@ -96,9 +95,8 @@ fun NormalScreen(back: () -> Unit, album: () -> Unit) {
         bars?.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; bars?.hide(kind)
         onDispose { bars?.show(kind) }
     }
-    BackHandler { back() }
     var mapBig by remember { mutableStateOf(false) }; var ask by remember { mutableStateOf<Ask?>(null) }
-    var menu by rememberSaveable { mutableStateOf(false) }; var modes by remember { mutableStateOf(false) }; var picking by remember { mutableStateOf<Setting?>(null) }; var health by remember { mutableStateOf(false) }
+    var menu by rememberSaveable { mutableStateOf(false) }; var modes by remember { mutableStateOf(false) }; var health by remember { mutableStateOf(false) }
     val swaps = live { s.swaps }; var swapped by remember { mutableIntStateOf(s.swaps) }; LaunchedEffect(swaps) { if (swaps != swapped) { swapped = swaps; mapBig = !mapBig } }
     val handle = rememberMapHandle(); val steps = live { s.path.size.let { if (it == 0) 0 else it / 5 + 1 } }
     val content = MapContent(track = remember(steps) { s.path.map { GeoPoint(it.lat, it.lon) } }, air = if (Model.air) Model.airspace?.zones ?: emptyList() else emptyList())
@@ -144,9 +142,10 @@ fun NormalScreen(back: () -> Unit, album: () -> Unit) {
             }
             Numbers(s, Modifier.align(Alignment.BottomStart).displayCutoutPadding().navigationBarsPadding().padding(start = if (mapBig || Model.corner == 0) 174.dp else if (Model.corner == 1) 142.dp else 70.dp, bottom = 12.dp))
             // Right: camera.
-            Column(Modifier.align(Alignment.CenterEnd).displayCutoutPadding().padding(top = 48.dp, end = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (!n.recording && !n.shooting) SmallButton(n.capture.title, !busy) { modes = true }
-                val filming = n.capture == Capture.VIDEO || n.recording; val going = n.recording || n.shooting; val own = n.capture == Capture.QUICKSHOT || n.capture == Capture.PANORAMA
+            if (!modes) Column(Modifier.align(Alignment.CenterEnd).displayCutoutPadding().padding(top = 48.dp, end = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (!n.recording && !n.shooting) Column(Modifier.clip(RoundedCornerShape(10.dp)).clickable(enabled = !busy, onClickLabel = "Change camera mode", role = Role.Button) { modes = true }.background(Shade).widthIn(min = 70.dp).padding(horizontal = 8.dp, vertical = 5.dp).graphicsLayer { alpha = if (busy) .4f else 1f }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Glyph(live { if (n.capture == Capture.QUICKSHOT) Glyphs.of(s.quick) else if (n.capture == Capture.HYPERLAPSE) Glyphs.of(s.hyper) else if (n.capture == Capture.PANORAMA) Glyphs.of(s.pano) else Glyphs.of(n.capture) }); Text(n.capture.button, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                val filming = n.capture == Capture.VIDEO || n.recording; val going = n.recording || n.shooting; val own = n.capture.flies
                 val name = if (going) "Stop" else if (filming) "Record video" else if (own) "Set up" else "Take photo"
                 val wait = live { s.countdown }
                 Box(Modifier.size(66.dp).clip(CircleShape).background(Color.White.copy(if (busy) .4f else 1f)).clickable(enabled = !busy, onClickLabel = name) { if (!going && own) modes = true else s.shutter() }.semantics { contentDescription = name }, contentAlignment = Alignment.Center) {
@@ -158,14 +157,14 @@ fun NormalScreen(back: () -> Unit, album: () -> Unit) {
                 SmallButton("Album", !n.motors && !busy, album)
                 if (Model.simulated) InstantButton("Fn", Shade, Modifier.height(40.dp)) { Model.pressFn() }
             }
-            Exposure(s, n.filming, busy, n.recording, Modifier.align(Alignment.BottomEnd).displayCutoutPadding().navigationBarsPadding().padding(end = 100.dp, bottom = 12.dp)) { picking = it }
+            if (!modes) CameraBar(s, n.filming, busy, n.recording, Modifier.align(Alignment.BottomEnd).displayCutoutPadding().navigationBarsPadding().padding(end = 100.dp, bottom = 12.dp))
+            if (modes) ModePicker(s) { modes = false }
         }
     }
+    BackHandler { if (modes) modes = false else back() }
 
-    if (modes) ModePanel(s) { modes = false }
     if (menu) FlightMenu(s) { menu = false }
     if (health) HealthPanel(s) { health = false }
-    picking?.let { k -> val v = live { s.link.options[k] }; if (v != null) AlertDialog({ picking = null }, {}, title = { Text(k.title) }, text = { Choices(v) { s.change(k, it); picking = null } }) }
     ask?.let { a -> AskBox(a) { ask = null } }
 }
 
@@ -219,21 +218,6 @@ fun NormalScreen(back: () -> Unit, album: () -> Unit) {
     Text(live { val t = s.telemetry; "${Fmt.speed(t.groundSpeed)}   ↕ ${Fmt.speed(abs(t.up))}   camera ${t.gimbalPitch.roundToInt()}°" }, color = Color(0xFFD5DEE5), fontSize = 12.sp)
 }
 
-/** Bottom right: brightness, quality and what is left on the card. */
-@Composable private fun Exposure(s: KiteSession, filming: Boolean, busy: Boolean, recording: Boolean, m: Modifier, pick: (Setting) -> Unit) {
-    var pro by rememberSaveable { mutableStateOf(false) }; val o = live { s.link.options }
-    Row(m.background(Shade, RoundedCornerShape(8.dp)).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        val size = if (filming) Setting.VIDEO_SIZE else Setting.PHOTO_FORMAT; val manual = o[Setting.EXPOSURE_MODE]?.value == "MANUAL"
-        val shown = if (pro) listOf(Setting.EXPOSURE_MODE, Setting.WHITE_BALANCE) + (if (manual) listOf(Setting.ISO, Setting.SHUTTER) else listOf(Setting.EXPOSURE_VALUE)) + size else listOf(Setting.EXPOSURE_VALUE, size)
-        if (!manual) { val on = live { s.exposureLocked }; TextButton({ s.lockExposure(!on) }, Modifier.semantics { contentDescription = if (on) "Unlock brightness" else "Lock brightness" }, enabled = !busy, contentPadding = PaddingValues(horizontal = 6.dp)) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("AE", fontSize = 10.sp, color = Color(0xFFB5C4D0)); Text(if (on) "Locked" else "Lock", color = if (on) MaterialTheme.colorScheme.secondary else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold) } } }
-        // EV can be changed while filming. The rest cannot.
-        shown.forEach { k -> o[k]?.let { v -> TextButton({ pick(k) }, enabled = !busy && (!recording || k == Setting.EXPOSURE_VALUE), contentPadding = PaddingValues(horizontal = 8.dp)) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(SHORT[k] ?: k.title, fontSize = 10.sp, color = Color(0xFFB5C4D0)); Text(v.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold) } } } }
-        val (left, ready) = live { val t = s.telemetry; (if (!t.cardReady) "No card" else if (!filming) "${t.photosLeft} left" else if (t.videoLeft > 0) "${Fmt.time(t.videoLeft.toDouble())} left" else "") to t.cardReady }
-        if (left.isNotEmpty()) Text(left, Modifier.padding(horizontal = 6.dp), color = if (ready) Color.White else MaterialTheme.colorScheme.error, fontSize = 12.sp)
-        TextButton({ pro = !pro }) { Text(if (pro) "PRO" else "AUTO", fontWeight = FontWeight.Black) }
-    }
-}
-
 /** What can be done with the map while it is large. */
 @Composable private fun MapTools(s: KiteSession, handle: MapHandle, m: Modifier) = Row(m, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
     SmallButton("Drone") { s.telemetry.position?.let { handle.center(it) } }
@@ -251,45 +235,8 @@ fun NormalScreen(back: () -> Unit, album: () -> Unit) {
 }
 
 private fun filming(s: KiteSession) = s.capture == Capture.VIDEO || s.capture == Capture.QUICKSHOT || s.telemetry.recording
-private val SHORT = mapOf(Setting.EXPOSURE_VALUE to "EV", Setting.WHITE_BALANCE to "WB", Setting.VIDEO_SIZE to "Quality", Setting.PHOTO_FORMAT to "Format")
 
 @Composable private fun SmallButton(n: String, on: Boolean = true, go: () -> Unit) = Button(go, enabled = on, contentPadding = PaddingValues(horizontal = 14.dp), colors = ButtonDefaults.buttonColors(Shade, Color.White, Shade.copy(.3f), Color.White.copy(.4f))) { Text(n) }
-
-@Composable private fun Choices(v: SettingState, pick: (String) -> Unit) = FlowRow(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { v.choices.forEach { c -> FilterChip(c.id == v.value, { pick(c.id) }, { Text(c.title) }) } }
-
-/** Chooses what the shutter does, and sets up QuickShots and panoramas. */
-@OptIn(ExperimentalMaterial3Api::class) @Composable
-private fun ModePanel(s: KiteSession, close: () -> Unit) {
-    Model.frame
-    var quick by rememberSaveable { mutableStateOf(QuickShot.DRONIE) }; var size by rememberSaveable { mutableDoubleStateOf(40.0) }; var pano by rememberSaveable { mutableStateOf(Panorama.WIDE) }; var error by remember { mutableStateOf<String?>(null) }
-    val isQuick = s.capture == Capture.QUICKSHOT; val own = isQuick || s.capture == Capture.PANORAMA
-    val plan = if (isQuick) ShotPlan.quick(quick, size, s.telemetry, s.limits, Fmt::height) else ShotPlan.panorama(pano, s.telemetry)
-    val no = if (!s.telemetry.flying) "Take off first." else plan.problem
-    ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(true)) {
-        Column(Modifier.padding(horizontal = 20.dp).weight(1f, false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Capture.entries.forEach { c -> FilterChip(s.capture == c, { error = null; s.choose(c) }, { Text(c.title) }) } }
-            Text(s.capture.note, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            when (s.capture) {
-                Capture.PHOTO, Capture.BRACKET -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Text("Timer"); listOf(0, 3, 5, 10).forEach { d -> FilterChip(s.delay == d, { s.delay = d }, { Text(if (d == 0) "Off" else "$d s") }) } }
-                Capture.TIMED -> s.link.options[Setting.INTERVAL]?.let { v -> Text("A photo every"); Choices(v) { s.change(Setting.INTERVAL, it) } }
-                Capture.VIDEO -> s.link.options[Setting.VIDEO_SIZE]?.let { v -> Choices(v) { s.change(Setting.VIDEO_SIZE, it) } }
-                Capture.QUICKSHOT, Capture.PANORAMA -> {
-                    if (isQuick) {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { QuickShot.entries.forEach { q -> FilterChip(quick == q, { quick = q; error = null }, { Text(q.title) }) } }
-                        if (quick != QuickShot.CIRCLE) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Text("Distance"); listOf(20.0, 40.0, 60.0, 80.0).forEach { d -> FilterChip(size == d, { size = d }, { Text(Fmt.height(d)) }) } }
-                        Text(quick.note + ".")
-                    } else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Panorama.entries.forEach { p -> FilterChip(pano == p, { pano = p; error = null }, { Text(p.title) }) } }
-                    if (no == null) plan.subject?.takeIf { isQuick && quick != QuickShot.ROCKET }?.let { p -> Text("Your subject is the spot in the middle of the picture, ${Fmt.far(distance(p, s.telemetry.position ?: p))} away.") }
-                    if (!isQuick) Text("After you land, open Album to join the photos into one picture.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Press Fn, move a stick or tap STOP to stop at once.")
-                }
-            }
-        }
-        // Outside the scrolling part, so the warning and the button are always in view on a sideways phone.
-        if (own) Text(error ?: no ?: "${plan.space} The drone cannot see obstacles.", Modifier.padding(horizontal = 20.dp).padding(top = 8.dp), color = if (error != null) MaterialTheme.colorScheme.error else if (no != null) MaterialTheme.colorScheme.secondary else Color.Unspecified, fontWeight = FontWeight.Bold)
-        if (own) Button({ error = s.startShot(plan); if (error == null) close() }, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), enabled = no == null && !s.missionActive) { Text("Start ${plan.title.lowercase()}") }
-    }
-}
 
 /** Every setting, in the same groups as DJI Fly. */
 @OptIn(ExperimentalMaterial3Api::class) @Composable

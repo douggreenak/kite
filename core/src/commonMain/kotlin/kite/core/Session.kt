@@ -99,6 +99,12 @@ class KiteSession(val link: DroneLink, private val store: SessionStore?, private
     /** The QuickShot or panorama being flown, or the last one. */
     var shot: ShotEngine? = null; private set
     var capture = Capture.PHOTO; private set
+    /** What each mode that flies was last set to. */
+    var quick = QuickShot.DRONIE; var hyper = Hyperlapse.STILL; var pano = Panorama.WIDE
+    /** How far a QuickShot goes, how far a hyperlapse drifts, and how many seconds of video it makes. */
+    var shotSize = 40.0; var driftSize = 40.0; var lapseSeconds = 5
+    /** The shot that is set up now, or null when the shutter button just takes a picture. */
+    fun setUp(words: (Double) -> String): ShotPlan? = when (capture) { Capture.QUICKSHOT -> ShotPlan.quick(quick, shotSize, telemetry, limits, words); Capture.HYPERLAPSE -> ShotPlan.hyper(hyper, driftSize, lapseSeconds, telemetry, limits, words); Capture.PANORAMA -> ShotPlan.panorama(pano, telemetry); else -> null }
     /** Seconds to wait after the shutter is pressed. */
     var delay = 0
     private var shootAt = 0L
