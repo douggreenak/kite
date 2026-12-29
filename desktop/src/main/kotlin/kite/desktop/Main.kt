@@ -8,6 +8,7 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draganddrop.dragData
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.*
 import java.awt.FileDialog
@@ -18,6 +19,7 @@ import javax.swing.JFileChooser
 import kite.core.*
 import kotlin.concurrent.thread
 import kotlin.math.roundToInt
+import kotlinx.coroutines.*
 
 object App {
     private val prefs = Preferences.userRoot().node("com/bethelfairbanks/kite")
@@ -29,6 +31,10 @@ object App {
     var changed by mutableIntStateOf(0)
     var message by mutableStateOf<String?>(null)
     var pano by mutableStateOf<Pano?>(null)
+    /** Models and splats that are open, each in its own window. */
+    val sights = mutableStateListOf<Sight>()
+    fun look(s: Sight) { if (s !in sights) sights += s }
+    fun show(s: String) { close(); screen = s; editing = null }
     private var metricNow by mutableStateOf(prefs.getBoolean("metric", false))
     var metric: Boolean get() = metricNow; set(v) { metricNow = v; prefs.putBoolean("metric", v) }
     private var addressNow by mutableStateOf(prefs.get("node", ""))
@@ -287,7 +293,7 @@ private val colors = darkColorScheme(primary = Color(0xFF5BC8FF), onPrimary = Co
 fun Root() = MaterialTheme(colors) { Surface(Modifier.fillMaxSize().then(if (Fleet.helper == null) Modifier.takesFiles() else Modifier), color = MaterialTheme.colorScheme.background) { val helping = Fleet.helper; if (helping != null) HelperScreen(helping) else Row {
     NavigationRail(Modifier.width(112.dp), containerColor = MaterialTheme.colorScheme.surface) {
         Text("Splatter", Modifier.padding(vertical = 20.dp), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.secondary)
-        for (s in listOf("Projects", "Panorama", "Plan", "Fleet", "Settings")) NavigationRailItem(App.screen == s, { App.close(); App.screen = s; App.editing = null }, { Text(when (s) { "Projects" -> "▦"; "Panorama" -> "◎"; "Plan" -> "✎"; "Fleet" -> "⛭"; else -> "⚙" }, fontSize = 22.sp) }, label = { Text(s) })
+        for (s in listOf("Projects", "Panorama", "Plan", "Fleet", "Settings")) NavigationRailItem(App.screen == s, { App.show(s) }, { Text(when (s) { "Projects" -> "▦"; "Panorama" -> "◎"; "Plan" -> "✎"; "Fleet" -> "⛭"; else -> "⚙" }, fontSize = 22.sp) }, label = { Text(s) })
     }
     Box(Modifier.fillMaxSize()) {
         val o = App.open; val e = App.editing
@@ -302,5 +308,18 @@ fun main(args: Array<String>) {
     if (args.firstOrNull() == "--helper") { Fleet.startHelper(args[1], args[2], keep = false); while (true) { Thread.sleep(5000); val h = Fleet.helper!!; println("${h.state}; ${h.doing?.let { "${it.title} ${(it.part * 100).toInt()}%" } ?: "free"}; ${h.done} done${h.trouble?.let { "; $it" } ?: ""}") } }
     Fleet.restore(); if (Fleet.helper == null) App.resume()
     val icon = App::class.java.getResourceAsStream("/splatter.png")!!.use { androidx.compose.ui.graphics.painter.BitmapPainter(org.jetbrains.skia.Image.makeFromEncoded(it.readBytes()).toComposeImageBitmap()) }
-    application { Window(::exitApplication, rememberWindowState(size = DpSize(1240.dp, 820.dp)), title = "Splatter", icon = icon) { window.minimumSize = java.awt.Dimension(900, 600); Root() } }
+    // On a Mac the menus go to the top of the screen, where Mac apps have them.
+    val mac = "mac" in System.getProperty("os.name").lowercase(); if (mac) System.setProperty("apple.laf.useScreenMenuBar", "true")
+    fun chord(k: Key) = KeyShortcut(k, meta = mac, ctrl = !mac)
+    application {
+        // Work goes on while nobody is at the keyboard, so the computer must not go to sleep.
+        LaunchedEffect(Unit) { while (true) { val on = App.builds.values.any { it.running } || Fleet.helper?.doing != null; withContext(Dispatchers.IO) { Awake.keep(on) }; delay(5000) } }
+        Window(::exitApplication, rememberWindowState(size = DpSize(1240.dp, 820.dp)), title = "Splatter", icon = icon) { window.minimumSize = java.awt.Dimension(900, 600)
+            if (Fleet.helper == null) MenuBar { val k = Key
+                Menu("File", 'F') { Item("New project", shortcut = chord(k.N)) { App.begin(emptyList()) }; Item("Close project", enabled = App.open != null, shortcut = chord(k.W)) { App.close() }; if (!mac) { Separator(); Item("Exit", onClick = ::exitApplication) } }
+                Menu("Go", 'G') { listOf("Projects" to k.One, "Panorama" to k.Two, "Plan" to k.Three, "Fleet" to k.Four, "Settings" to k.Five).forEach { (n, s) -> Item(n, shortcut = chord(s)) { App.show(n) } } }
+                Menu("Help", 'H') { Item("User guide") { openOutside("https://github.com/douggreenak/kite/blob/main/docs/user-guide.md") }; Item("Newest version") { openOutside("https://github.com/douggreenak/kite/releases/latest") } } }
+            Root() }
+        if (Fleet.helper == null) App.sights.forEach { s -> key(s) { Window({ App.sights -= s }, rememberWindowState(size = DpSize(1180.dp, 780.dp)), title = s.name, icon = icon, onPreviewKeyEvent = { if (it.key == Key.Escape) { App.sights -= s; true } else false }) { window.minimumSize = java.awt.Dimension(640, 420); LookScreen(s) } } }
+    }
 }

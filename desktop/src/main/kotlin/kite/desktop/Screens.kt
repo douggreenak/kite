@@ -29,7 +29,7 @@ import kotlinx.coroutines.*
 
 /** Blue is always DJI and amber is always other photos, everywhere in the app. */
 private val Mode.color get() = if (this == Mode.DJI) Color(0xFF5BC8FF) else Color(0xFFFFC857)
-@Composable private fun Badge(m: Mode) = Text(m.short, Modifier.background(m.color, RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 4.dp), color = Color(0xFF10202B), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+@Composable internal fun Badge(m: Mode) = Text(m.short, Modifier.background(m.color, RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 4.dp), color = Color(0xFF10202B), fontWeight = FontWeight.Bold, fontSize = 12.sp)
 
 /** One of the two kinds of project. DJI comes first and is larger. */
 @Composable
@@ -207,13 +207,12 @@ private fun ResultsTab(dir: File, p: Project, build: (Make) -> Unit) = Column(Mo
     if (!s.exists && (r.isEmpty || p.mode == Mode.OTHER)) { Quiet("Nothing here yet. Build first."); return@Column }
     @Composable fun big(title: String, about: String, m: Modifier, body: @Composable RowScope.() -> Unit) = Card(m) { Column(Modifier.padding(16.dp), Arrangement.spacedBy(10.dp)) { Text(title, style = MaterialTheme.typography.titleLarge); Quiet(about); Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = body) } }
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(12.dp)) { val m = Modifier.weight(1f).fillMaxHeight()
-        if (s.exists) big("Gaussian splat", "Look around as if you were there." + (try { File(s.dir, "about.txt").readText().split(" of ").let { (a, b) -> if (a == b) " All $a photos fit together." else " $a of $b photos fit together." } } catch (e: Exception) { "" }), m) { Button({ openOutside(Viewer.address(s)) }) { Text("Open the splat") }; SaveCopy(dir, "Save a copy (PLY)", s.file) }
+        if (s.exists) big("Gaussian splat", "Look around as if you were there." + (try { File(s.dir, "about.txt").readText().split(" of ").let { (a, b) -> if (a == b) " All $a photos fit together." else " $a of $b photos fit together." } } catch (e: Exception) { "" }), m) { Button({ App.look(Sight.Splat("${p.name}: splat", s)) }) { Text("Open the splat") }; SaveCopy(dir, "Save a copy (PLY)", s.file) }
         else big("Gaussian splat", "Not made yet. It looks like the real place from every side.", m) { FilledTonalButton({ build(Make.SPLAT) }, enabled = !busy) { Text("Make the splat too") } }
         if (p.mode == Mode.DJI) { if (!r.isEmpty && r.model == null && r.obj == null) big("3D model", "Not made yet. Only the map was made from these photos.", m) { FilledTonalButton({ build(Make.MODEL) }, enabled = !busy) { Text("Make the 3D model too") } }
-            else if (!r.isEmpty) big("3D model", "Turn it, and measure distances and areas.", m) { r.model?.let { x -> Button({ openOutside(Viewer.address(x)) }) { Text("Open the 3D model") } }; r.report?.let { TextButton({ openOutside(it.path) }) { Text("Quality report") } } }
+            else if (!r.isEmpty) big("3D model", "Turn it, and measure distances and areas.", m) { r.model?.let { x -> Button({ App.look(Sight.Model("${p.name}: 3D model", x)) }) { Text("Open the 3D model") } }; r.report?.let { TextButton({ openOutside(it.path) }) { Text("Quality report") } } }
             else big("Map and 3D model", "Not made yet. An aerial map and a model you can measure.", m) { FilledTonalButton({ build(if (forMap(p.photos)) Make.MAP else Make.MODEL) }, enabled = !busy) { Text("Make the map too") } } }
     }
-    if (s.exists || r.model != null) Quiet("These open in your web browser but stay on this computer. Nothing is uploaded.")
     if (p.mode == Mode.DJI && !r.isEmpty) Row(Modifier.fillMaxSize(), Arrangement.spacedBy(16.dp)) {
         r.picture?.let { x -> Column(Modifier.weight(1.6f).fillMaxHeight(), Arrangement.spacedBy(6.dp)) { Row(verticalAlignment = Alignment.CenterVertically) { Text("Aerial map", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium); Button({ openOutside(x.path) }) { Text("Open the map") } }; Thumb(x, 1400, Modifier.weight(1f).fillMaxWidth().clickable { openOutside(x.path) }) } }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp)) { Text("Save a copy", style = MaterialTheme.typography.titleMedium)

@@ -13,7 +13,7 @@ dependencies {
 tasks.test { testLogging { showStandardStreams = true } }
 compose.desktop.application {
     mainClass = "kite.desktop.MainKt"
-    jvmArgs("-Xmx2g")
+    jvmArgs("-XX:MaxRAMPercentage=45") // a large model needs room for its pictures
     nativeDistributions {
         // Made by get-engine.sh. Without it the app still runs, but cannot build models or splats by itself.
         appResourcesRootDir.set(layout.buildDirectory.dir("engine"))

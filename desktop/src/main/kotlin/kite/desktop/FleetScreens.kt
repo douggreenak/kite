@@ -37,7 +37,7 @@ private fun state(m: Member) = when { !m.online -> "Offline" to Hot; m.trouble !
 /** Everything about one computer. */
 @Composable private fun Computer(m: Member, modifier: Modifier = Modifier, big: Boolean = false, buttons: @Composable RowScope.() -> Unit = {}) = Card(modifier, colors = CardDefaults.cardColors(MaterialTheme.colorScheme.surfaceContainer)) { Column(Modifier.padding(16.dp), Arrangement.spacedBy(10.dp)) {
     val v = m.vitals; val past = Fleet.past[m.id] ?: emptyList(); val (what, colour) = state(m)
-    Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(m.machine.name + if (m.here) "  (this computer)" else "", fontWeight = FontWeight.Bold, fontSize = if (big) 22.sp else 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); Soft(m.machine.os) }
+    Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(m.machine.name, fontWeight = FontWeight.Bold, fontSize = if (big) 22.sp else 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); Soft((if (m.here) "This computer, " else "") + m.machine.os) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { Box(Modifier.size(10.dp).background(colour, CircleShape)); Text(what, color = colour, fontWeight = FontWeight.Bold) } }
     if (m.online) {
         val d = m.doing
@@ -49,7 +49,7 @@ private fun state(m: Member) = when { !m.online -> "Offline" to Hot; m.trouble !
         if (m.machine.gpu.isNotEmpty()) Gauge("Graphics", v.gpu, v.gpu?.let { "${(it * 100).roundToInt()}%" + (v.gpuMemory?.let { g -> ", ${gb(g)} of ${gb(m.machine.gpuMemory)}" } ?: "") } ?: "Load not reported")
         Gauge("Disk", if (v.diskAll > 0) v.disk / v.diskAll else null, "${gb(v.diskAll - v.disk)} free")
         Row { Soft("Network", Modifier.weight(1f)); Text("↓ %.1f   ↑ %.1f MB/s".format(v.down, v.up), fontSize = 13.sp, fontWeight = FontWeight.Bold) }
-        Soft("Processor over the last 3 minutes"); Trace(past.map { it.cpu }, Color(0xFF5BC8FF), Modifier.fillMaxWidth().height(if (big) 90.dp else 34.dp))
+        if (big) { Soft("Processor over the last 3 minutes"); Trace(past.map { it.cpu }, Color(0xFF5BC8FF), Modifier.fillMaxWidth().height(90.dp)) } else Row(verticalAlignment = Alignment.CenterVertically) { Soft("Last 3 minutes", Modifier.width(110.dp)); Trace(past.map { it.cpu }, Color(0xFF5BC8FF), Modifier.weight(1f).height(26.dp)) }
     }
     m.trouble?.let { Text(it, color = Hot, fontSize = 13.sp) }
     Soft("${m.machine.cpu}, ${m.machine.cores} threads" + if (m.machine.gpu.isNotEmpty()) "\n${m.machine.gpu}" else ""); Soft("${m.done} pieces done" + if (m.busy > 90) ", ${(m.busy / 60).roundToInt()} minutes of work" else "")

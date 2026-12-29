@@ -49,3 +49,19 @@ object Meter {
     }
     private const val GB = 1073741824.0
 }
+
+/** Stops the computer from going to sleep while there is work. */
+object Awake {
+    private var tool: Process? = null; private var thread: Thread? = null
+    @Synchronized fun keep(on: Boolean) {
+        if (on == (tool?.isAlive == true || thread?.isAlive == true)) return
+        if (!on) { tool?.destroy(); tool = null; thread?.interrupt(); thread = null; return }
+        val me = ProcessHandle.current().pid(); val os = System.getProperty("os.name").lowercase()
+        try {
+            if ("mac" in os) tool = ProcessBuilder("caffeinate", "-i", "-w", "$me").start()
+            // Windows forgets the request when the thread that made it ends.
+            else if ("windows" in os) thread = Thread({ com.sun.jna.platform.win32.Kernel32.INSTANCE.SetThreadExecutionState(0x80000001.toInt()); try { Thread.sleep(Long.MAX_VALUE) } catch (e: InterruptedException) { com.sun.jna.platform.win32.Kernel32.INSTANCE.SetThreadExecutionState(0x80000000.toInt()) } }, "awake").apply { isDaemon = true; start() }
+            else tool = ProcessBuilder("systemd-inhibit", "--what=idle:sleep", "--who=Splatter", "--why=Making a map or model", "tail", "--pid=$me", "-f", "/dev/null").redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
+        } catch (e: Throwable) { }
+    }
+}
