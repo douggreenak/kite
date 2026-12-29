@@ -122,7 +122,8 @@ struct NormalLive: View {
             }
             if t.connected {
                 HStack { left(s, t); Spacer(); if !modes { right(s, t, busy) } }.padding(.horizontal, 12)
-                VStack { Spacer(); ViewThatFits(in: .horizontal) { HStack(alignment: .bottom) { cornerView(t); place(t); Spacer(); if !modes { exposure(s, t, busy).padding(.trailing, 80) } }; VStack(alignment: .leading, spacing: 6) { if !modes { exposure(s, t, busy) }; HStack(alignment: .bottom) { cornerView(t); place(t); Spacer() } } } }.padding(.horizontal, 12).padding(.bottom, 6)
+                // Side by side, so the camera bar can never cover the flight numbers or buttons.
+                VStack { Spacer(); HStack(alignment: .bottom) { cornerView(t); place(t); if modes { Spacer() } else { exposure(s, t, busy).frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, 80) } } }.padding(.horizontal, 12).padding(.bottom, 6)
             }
         }.foregroundStyle(.white).onChange(of: s.swaps) { mapBig.toggle() }
     }
@@ -230,7 +231,7 @@ struct NormalLive: View {
             .contentShape(Rectangle()).onTapGesture { mapBig.toggle() }.accessibilityElement().accessibilityLabel("Swap map and camera").accessibilityAddTraits(.isButton)
     }
     private func place(_ t: Telemetry) -> some View {
-        VStack(alignment: .leading) { Text("H \(model.height(t.height))  D \(t.distanceHome.map { model.far($0.doubleValue) } ?? "–")").bold(); Text("\(model.speed(t.groundSpeed))  ↕\u{FE0E} \(model.speed(abs(t.up)))").font(.caption) }
+        VStack(alignment: .leading) { Text("H \(model.height(t.height))  D \(t.distanceHome.map { model.far($0.doubleValue) } ?? "–")").bold(); Text("\(model.speed(t.groundSpeed))  ↕\u{FE0E} \(model.speed(abs(t.up)))").font(.caption); Text("camera \(Int(t.gimbalPitch.rounded()))°").font(.caption) }
             .monospacedDigit().fixedSize().padding(.horizontal, 10).padding(.vertical, 5).background(Color.shade, in: RoundedRectangle(cornerRadius: 8)).accessibilityElement(children: .combine)
     }
     /// Every camera setting, as in DJI Fly. Tapping one shows its values above the bar.
@@ -241,14 +242,20 @@ struct NormalLive: View {
         let short: [Setting: String] = [.exposureMode: "Mode", .exposureValue: "EV", .whiteBalance: "WB", .videoSize: "Quality", .photoFormat: "Format", .photoShape: "Shape"]
         // Brightness can be changed while filming. The rest cannot.
         let can = { (k: Setting) in !busy && (!t.recording || bright.contains(k)) }
-        return VStack(alignment: .trailing, spacing: 6) {
-            if let k = open, shown.contains(k), can(k), let v = o[k] { SettingStrip(setting: k, value: v.value) { open = nil } }
-            HStack(spacing: 12) {
+        let room = Text(!t.cardReady ? "No card" : film ? (t.videoLeft > 0 ? "\(model.time(Double(t.videoLeft))) left" : "") : "\(t.photosLeft) left").font(.caption).foregroundStyle(t.cardReady ? .white : Color.stop).fixedSize()
+        let cells = HStack(spacing: 12) {
                 if !manual { Button { s.lockExposure(on: !s.exposureLocked) } label: { cell("AE", s.exposureLocked ? "Locked" : "Lock", s.exposureLocked) }.disabled(busy).accessibilityLabel(s.exposureLocked ? "Unlock brightness" : "Lock brightness") }
                 ForEach(shown) { k in if let v = o[k] { Button { open = open == k ? nil : k } label: { cell(short[k] ?? k.title, v.title, open == k) }.disabled(!can(k)).accessibilityLabel("\(k.title), \(v.title)") } }
-                Text(!t.cardReady ? "No card" : film ? (t.videoLeft > 0 ? "\(model.time(Double(t.videoLeft))) left" : "") : "\(t.photosLeft) left").font(.caption).foregroundStyle(t.cardReady ? .white : Color.stop)
-                Button(pro ? "PRO" : "AUTO") { open = nil; pro.toggle() }.fontWeight(.black).foregroundStyle(Color.sky).accessibilityLabel(pro ? "PRO, change to automatic" : "AUTO, change to professional")
-            }.fixedSize().padding(.horizontal, 10).padding(.vertical, 6).background(Color.shade, in: RoundedRectangle(cornerRadius: 8))
+            }.fixedSize()
+        return VStack(alignment: .trailing, spacing: 6) {
+            if let k = open, shown.contains(k), can(k), let v = o[k] { SettingStrip(setting: k, value: v.value) { open = nil } }
+            else if pro { room.padding(.horizontal, 8).padding(.vertical, 2).background(Color.shade, in: RoundedRectangle(cornerRadius: 6)) }
+            HStack(spacing: 12) {
+                // On a small phone the settings slide sideways.
+                ViewThatFits(in: .horizontal) { cells; ScrollView(.horizontal, showsIndicators: false) { cells }.fixedSize(horizontal: false, vertical: true) }
+                if !pro { room }
+                Button(pro ? "PRO" : "AUTO") { open = nil; pro.toggle() }.fontWeight(.black).foregroundStyle(Color.sky).accessibilityLabel(pro ? "PRO, change to automatic" : "AUTO, change to professional").fixedSize()
+            }.padding(.horizontal, 10).padding(.vertical, 6).background(Color.shade, in: RoundedRectangle(cornerRadius: 8))
         }
     }
     private func cell(_ n: String, _ v: String, _ lit: Bool) -> some View { VStack(spacing: 0) { Text(n).font(.caption2).foregroundStyle(.white.opacity(0.7)); Text(v).font(.footnote.bold()).foregroundStyle(lit ? Color.sun : .white) } }
