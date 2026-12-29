@@ -61,7 +61,7 @@ fun AlbumScreen(back: () -> Unit) {
     val dir = remember { File(c.cacheDir, "card").apply { mkdirs() } }
     val inAir = s.telemetry.motorsOn.also { Model.frame }; val connected = s.telemetry.connected
     fun phone() { scope.launch { saved = withContext(Dispatchers.IO) { Phone.list(c) } } }
-    fun load() { problem = null; files = null; picked.clear(); s.link.gallery.open { f, e -> files = f; problem = e } }
+    fun load() { problem = null; files = null; picked.clear(); s.openCard { f, e -> files = f; problem = e } }
     LaunchedEffect(connected, inAir) { phone(); if (inAir) problem = "Land first. The live picture stops while the album is open." else if (connected) load() else problem = "Connect the drone to see what is on its card." }
     // Whatever happens, the camera must go back to taking pictures.
     DisposableEffect(s) { onDispose { s.link.gallery.cancelDownload(); s.link.gallery.close { } } }
@@ -73,7 +73,7 @@ fun AlbumScreen(back: () -> Unit) {
         if (l.isEmpty()) { saving = null; picked.clear(); note = "$all saved to the phone, in the Kite album."; phone(); return }
         val f = l[0]; val to = File(dir, f.name); saving = "Copying ${all - l.size + 1} of $all"; part = 0.0; note = null
         s.link.gallery.download(f, to.path, { part = it }) { e -> if (saving == null) return@download
-            if (e != null) { saving = null; note = e } else scope.launch { val x = withContext(Dispatchers.IO) { Phone.keep(c, to) }; if (x != null) { saving = null; note = x } else download(l.drop(1), all) } }
+            if (e != null) { saving = null; note = e } else scope.launch { val x = withContext(Dispatchers.IO) { Phone.keep(c, to) }; if (x != null) { saving = null; note = x } else { Model.rememberCopied(f); download(l.drop(1), all) } } }
     }
 
     /** Copies a panorama's photos, joins them, and keeps only the joined picture on the phone. */
@@ -115,6 +115,8 @@ fun AlbumScreen(back: () -> Unit) {
         note?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold) }
         val chosen = open?.let { listOf(it) } ?: picked.toList()
         if (saving != null) Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Text(saving!!); LinearProgressIndicator({ part.toFloat() }, Modifier.weight(1f)); TextButton({ saving = null; s.link.gallery.cancelDownload() }) { Text("Cancel") } }
+        else if (tab == 0 && chosen.isEmpty()) { val had = Model.copied(); val new = files.orEmpty().filter { Model.copyKey(it) !in had }
+            if (new.isNotEmpty()) FilledTonalButton({ download(new) }, Modifier.padding(16.dp)) { Text("Save ${new.size} new to phone, ${new.sumOf { it.bytes } / 1_000_000} MB") } }
         else if (tab == 0 && chosen.isNotEmpty()) Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Button({ download(chosen) }) { Text("Save to phone") }; OutlinedButton({ remove = true }) { Text("Delete") }; if (chosen.size > 1 && chosen.none { it.video }) OutlinedButton({ join(chosen.sortedBy { it.name }) }) { Text("Join panorama") }; Text("${chosen.size} selected, ${chosen.sumOf { it.bytes } / 1_000_000} MB") }
         if (remove) AlertDialog({ remove = false }, { Button({ remove = false; s.link.gallery.delete(chosen) { e -> note = e?.let { x -> "Delete failed: $x" } ?: "Deleted."; open = null; load() } }) { Text("Delete") } }, dismissButton = { TextButton({ remove = false }) { Text("Cancel") } }, title = { Text("Delete ${chosen.size} from the drone?") }, text = { Text("They are erased from the memory card. This cannot be undone.") })

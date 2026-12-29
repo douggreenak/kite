@@ -2,7 +2,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins { kotlin("multiplatform"); kotlin("plugin.serialization") }
 kotlin {
     jvm { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
-    listOf(iosArm64(), iosSimulatorArm64()).forEach {
+    listOf(iosArm64(), iosSimulatorArm64(), iosX64()).forEach {
         it.binaries.framework { baseName = "KiteCore"; isStatic = true }
     }
     sourceSets {

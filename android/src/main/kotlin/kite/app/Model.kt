@@ -15,7 +15,7 @@ import java.net.URL
 import kotlin.concurrent.thread
 
 class KiteApp : Application() {
-    override fun attachBaseContext(c: Context) { super.attachBaseContext(c); Drone.attach(this) }
+    override fun attachBaseContext(c: Context) { super.attachBaseContext(c); Loader.load(this) }
     override fun onCreate() { super.onCreate(); org.maplibre.android.MapLibre.getInstance(this); Model.init(this) }
 }
 
@@ -44,7 +44,7 @@ object Model : SessionStore {
 
     fun init(a: Application) {
         app = a
-        metric = prefs.getBoolean("metric", false); grid = prefs.getBoolean("grid", true); centre = prefs.getBoolean("centre", false); bars = prefs.getBoolean("bars", false); glare = prefs.getBoolean("glare", false); keepLive = prefs.getBoolean("keepLive", false); air = prefs.getBoolean("air", true)
+        metric = prefs.getBoolean("metric", false); grid = prefs.getBoolean("grid", true); centre = prefs.getBoolean("centre", false); bars = prefs.getBoolean("bars", false); glare = prefs.getBoolean("glare", false); keepLive = prefs.getBoolean("keepLive", false); air = prefs.getBoolean("air", true); voice = prefs.getBoolean("voice", true); corner = prefs.getInt("corner", 0); fnTwice = FnAction.entries.getOrElse(prefs.getInt("fnTwice", 3)) { FnAction.NOTHING }
         sim.writer = ::writePicture
         lastSeen = prefs.getString("seen", null)?.split(';')?.let { x -> try { GeoPoint(x[0].toDouble(), x[1].toDouble()) to x[2].toLong() } catch (e: Exception) { null } }
         fnAction = FnAction.entries.getOrElse(prefs.getInt("fn", 0)) { FnAction.CAMERA_TILT }
@@ -60,9 +60,9 @@ object Model : SessionStore {
     fun use(simulator: Boolean) {
         if (session?.telemetry?.motorsOn == true) return
         session?.finishLog()
-        simulated = simulator || !Drone.REAL
-        prefs.edit().putBoolean("simulated", simulated).apply()
-        session = KiteSession(if (simulated) sim else Drone.real()!!, this, simulated).also { it.applyLimits(savedLimits()); it.fnAction = fnAction }
+        prefs.edit().putBoolean("simulated", simulator).apply()
+        val real = if (simulator) null else Drone.real(); simulated = real == null
+        session = KiteSession(real ?: sim, this, simulated).also { it.applyLimits(savedLimits()); it.fnAction = fnAction; it.fnTwice = fnTwice }
     }
 
     var grid by mutableStateOf(true); private set
@@ -70,6 +70,21 @@ object Model : SessionStore {
     var bars by mutableStateOf(false); private set
     var glare by mutableStateOf(false); private set
     fun showGlare(on: Boolean) { glare = on; prefs.edit().putBoolean("glare", on).apply() }
+    /** Read important things out loud while flying. */
+    var voice by mutableStateOf(true); private set
+    fun speak(on: Boolean) { voice = on; prefs.edit().putBoolean("voice", on).apply() }
+    /** What the corner of the flying screen shows: 0 the map, 1 the dial, 2 nothing. */
+    var corner by mutableIntStateOf(0); private set
+    fun showCorner(n: Int) { corner = n; prefs.edit().putInt("corner", n).apply() }
+    /** Files already copied to this phone, so the album can offer only the new ones. */
+    fun copied(): Set<String> = prefs.getStringSet("copied", emptySet())!!
+    fun rememberCopied(f: CardFile) { prefs.edit().putStringSet("copied", copied() + copyKey(f)).apply() }
+    fun copyKey(f: CardFile) = "${f.name};${f.bytes};${f.date}"
+    fun resetSettings() {
+        val s = session ?: return; if (s.telemetry.motorsOn) { s.say("Land before changing this."); return }
+        s.resetSettings(); setLimits(s.limits); chooseFn(s.fnAction); chooseFnTwice(s.fnTwice)
+        showGrid(true); showCentre(false); showBars(false); showGlare(false); keepLive(false); showAir(true); speak(true); showCorner(0)
+    }
     var keepLive by mutableStateOf(false); private set
     var air by mutableStateOf(true); private set
     fun showBars(on: Boolean) { bars = on; prefs.edit().putBoolean("bars", on).apply() }
@@ -91,13 +106,19 @@ object Model : SessionStore {
     var totals by mutableStateOf(""); private set
     /** A line about each flight, by file name. */
     val about = mutableStateMapOf<String, String>()
-    private fun addUp() { val l = logs.toList(); thread { val all = l.mapNotNull { x -> try { FlightLog.fromJson(x.readText())?.let { x.name to it } } catch (e: Exception) { null } }
-        main.post { all.forEach { (n, g) -> about[n] = "${Fmt.time(g.seconds.toDouble())} minutes, ${Fmt.far(g.metres)}, ${g.photos.size} photos" + if (g.simulated) ", simulator" else "" } }
+    private val summaries by lazy { app.getSharedPreferences("flights", 0) }
+    private fun addUp() { val l = logs.toList(); thread { val known = summaries.all; val new = summaries.edit()
+        // A finished flight never changes, so each is read once and only its summary after that.
+        val all = l.mapNotNull { x -> val s = (known[x.name] as? String)?.let(FlightSummary::from) ?: try { FlightLog.fromJson(x.readText())?.let(FlightSummary::of)?.also { new.putString(x.name, it.text) } } catch (e: Exception) { null }; s?.let { x.name to it } }
+        known.keys.filter { k -> l.none { it.name == k } }.forEach { new.remove(it) }; new.apply()
+        main.post { all.forEach { (n, g) -> about[n] = "${Fmt.time(g.seconds.toDouble())} minutes, ${Fmt.far(g.metres)}, ${g.photos} photos" + if (g.simulated) ", simulator" else "" } }
         val f = all.map { it.second }.filter { !it.simulated || simulated }
         val sec = f.sumOf { it.seconds }; val m = f.sumOf { it.metres }; main.post { totals = "${f.size} flights, ${sec / 3600} h ${sec / 60 % 60} min, ${Fmt.far(m)}" } } }
 
     var fnAction by mutableStateOf(FnAction.CAMERA_TILT); private set
     fun chooseFn(a: FnAction) { fnAction = a; prefs.edit().putInt("fn", a.ordinal).apply(); session?.fnAction = a }
+    var fnTwice by mutableStateOf(FnAction.NOTHING); private set
+    fun chooseFnTwice(a: FnAction) { fnTwice = a; prefs.edit().putInt("fnTwice", a.ordinal).apply(); session?.fnTwice = a }
     /** The simulated controller has no buttons, so the screen stands in for them. */
     fun climb(metres: Double) { if (simulated) sim.nudge(metres) }
     fun pressFn() { if (simulated) sim.buttons?.pressed(RcButton.FUNCTION) }

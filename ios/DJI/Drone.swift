@@ -60,6 +60,7 @@ final class DjiLink: NSObject, DroneLink {
         var recording = false, seconds: Int32 = 0, video = false, left: Int32 = 0, card = false, warnings: [String] = []
         var flightMode = DJIFlightMode.unknown
         var shooting = false, videoLeft: Int32 = 0, flightLeft: Int32 = 0, uplink: Int32 = 0, volts = 0.0
+        var roll = 0.0, pitch = 0.0, returning = false, countdown: Int32 = 0, need: Int32 = 0, cycles: Int32 = 0, sensors = "", compass = false
     }
 
     var telemetry: Telemetry {
@@ -68,7 +69,9 @@ final class DjiLink: NSObject, DroneLink {
                   motorsOn: s.motors, flying: s.flying, automatic: s.auto, landingNeedsConfirm: s.confirm, mode: s.mode, windWarning: s.wind,
                   battery: s.battery, batteryTemp: s.temp, signal: s.signal, sticksMoved: s.sticks, recording: s.recording,
                   recordSeconds: s.seconds, videoMode: s.video, photosLeft: s.left, cardReady: s.card, warnings: s.warnings,
-                  shooting: s.shooting, videoLeft: s.videoLeft, flightLeft: s.flightLeft, uplink: s.uplink, volts: s.volts)
+                  shooting: s.shooting, videoLeft: s.videoLeft, flightLeft: s.flightLeft, uplink: s.uplink, volts: s.volts,
+                  roll: s.roll, pitch: s.pitch, returning: s.returning, returnCountdown: s.countdown, returnBattery: s.need, cycles: s.cycles,
+                  sensorProblem: s.compass ? "Compass error. Move away from metal, or calibrate it in Safety." : s.sensors)
     }
 
     func attach(_ a: DJIAircraft) {
@@ -105,6 +108,9 @@ final class DjiLink: NSObject, DroneLink {
         }
     }
     func setHomeHere(done: Done) { fc(done) { $0.setHomeLocationUsingAircraftCurrentLocationWithCompletion(finish(done)) } }
+
+    func setHome(place: GeoPoint, done: Done) { fc(done) { $0.setHomeLocation(CLLocation(latitude: place.lat, longitude: place.lon), withCompletion: finish(done)) } }
+    func answerReturn(yes: Bool, done: Done) { fc(done) { $0.confirmSmartReturn(toHomeRequest: yes, withCompletion: finish(done)) } }
 
     func applyLimits(limits: Limits, done: Done) {
         fc(done) { f in
@@ -180,7 +186,7 @@ extension DjiLink: DJIBaseProductDelegate, DJIFlightControllerDelegate, DJIBatte
             guard let c = l?.coordinate, CLLocationCoordinate2DIsValid(c), c.latitude != 0 || c.longitude != 0 else { return nil }
             return GeoPoint(lat: c.latitude, lon: c.longitude)
         }
-        let model = craft?.model ?? "DJI drone"
+        let model = craft?.model ?? "DJI drone", compass = fc.compass?.hasError ?? false
         let good = [DJIGPSSignalLevel.level4, .level5].contains(st.gpsSignalLevel) && st.satelliteCount >= 8
         let auto: [DJIFlightMode] = [.autoTakeoff, .assistedTakeoff, .autoLanding, .goHome, .confirmLanding, .motorsJustStarted]
         update {
@@ -192,10 +198,20 @@ extension DjiLink: DJIBaseProductDelegate, DJIFlightControllerDelegate, DJIBatte
             $0.flightMode = st.flightMode; $0.auto = auto.contains(st.flightMode); $0.confirm = st.isLandingConfirmationNeeded
             $0.mode = st.flightModeString; $0.wind = st.windWarning == .level2
             let left = Int(st.goHomeAssessment.remainingFlightTime); $0.flightLeft = (1...7200).contains(left) ? Int32(left) : 0
+            let g = st.goHomeAssessment, need = Int(g.batteryPercentageNeededToGoHome)
+            $0.roll = st.attitude.roll; $0.pitch = st.attitude.pitch; $0.returning = [.goHome].contains(st.flightMode); $0.compass = compass; $0.need = (1...99).contains(need) ? Int32(need) : 0
+            $0.countdown = g.smartRTHState == .countingDown ? Int32(min(60, max(1, g.smartRTHCountdown))) : 0
         }
     }
-    func battery(_ battery: DJIBattery, didUpdate st: DJIBatteryState) { update { $0.battery = Int32(st.chargeRemainingInPercent); $0.temp = st.temperature; $0.volts = Double(st.voltage) / 1000 } }
-    func gimbal(_ gimbal: DJIGimbal, didUpdate st: DJIGimbalState) { update { $0.gimbal = Double(st.attitudeInDegrees.pitch) } }
+    func flightController(_ fc: DJIFlightController, didUpdate i: DJIIMUState) {
+        let all = [i.gyroscopeState, i.accelerometerState]
+        let w = i.calibrationState == .calibrating ? "Calibrating the motion sensors, \(min(100, max(0, i.calibrationProgress)))%."
+            : all.contains { [.calibrationFailed, .dataException, .largeBias].contains($0) } ? "The motion sensors need calibrating, in Safety."
+            : all.contains(.warmingUp) ? "The motion sensors are warming up. Wait before you take off." : ""
+        update { $0.sensors = w }
+    }
+    func battery(_ battery: DJIBattery, didUpdate st: DJIBatteryState) { update { $0.battery = Int32(st.chargeRemainingInPercent); $0.cycles = Int32(min(5000, st.numberOfDischarges)); $0.temp = st.temperature; $0.volts = Double(st.voltage) / 1000 } }
+    func gimbal(_ gimbal: DJIGimbal, didUpdate st: DJIGimbalState) { let m = st.mode; DispatchQueue.main.async { gimbalMode = m }; update { $0.gimbal = Double(st.attitudeInDegrees.pitch) } }
     func airLink(_ airLink: DJIAirLink, didUpdateUplinkSignalQuality quality: UInt) { update { $0.uplink = Int32(quality) } }
     func airLink(_ airLink: DJIAirLink, didUpdateDownlinkSignalQuality quality: UInt) { update { $0.signal = Int32(quality) } }
     func remoteController(_ rc: DJIRemoteController, didUpdate st: DJIRCHardwareState) {

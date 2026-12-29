@@ -12,7 +12,7 @@ struct FlyView: View {
         let s = model.session!
         FlyLive(ticker: model.fast, launch: launch, ask: $ask)
         .sheet(item: $launch) { LaunchSheet(ticker: model.slow, mission: $0) { launch = nil } }
-        .alert(item: $ask) { FlyView.question($0, model) }
+        .alert(item: $ask) { FlyView.question($0, model) }.modifier(Flying())
     }
 
     static func question(_ a: Ask, _ model: Model) -> Alert {
@@ -30,12 +30,13 @@ struct FlyMap: View {
     @EnvironmentObject var model: Model
     @ObservedObject var ticker: Ticker
     let launch: Mission?
+    var goTo: Binding<GeoPoint?> = .constant(nil)
     var body: some View {
         let s = model.session!
         let route = (s.missionActive || s.missionPaused ? s.engine?.mission : nil) ?? launch
         // A long flight has thousands of points. The map only needs a few hundred.
-        let all = s.track, every = max(3, all.count / 300)
-        MapCard(ticker: ticker, content: MapContentData(route: route?.waypoints ?? [], area: route?.mapping?.area ?? [], numbered: route?.kind == .waypoints, track: stride(from: 0, to: all.count, by: every).map { GeoPoint(lat: all[$0].lat, lon: all[$0].lon) }))
+        let all = s.path, every = max(3, all.count / 300)
+        MapCard(ticker: ticker, content: MapContentData(route: route?.waypoints ?? [], area: route?.mapping?.area ?? [], numbered: route?.kind == .waypoints, track: stride(from: 0, to: all.count, by: every).map { GeoPoint(lat: all[$0].lat, lon: all[$0].lon) }), goTo: goTo)
             .task(id: s.telemetry.position == nil) { if let p = s.telemetry.position { await model.fetchAirspace([p]) } }
     }
 }
@@ -55,7 +56,7 @@ struct FlyLive: View {
             Group { if mapBig { FlyMap(ticker: model.slow, launch: launch) } else { CameraPicture(t: t) } }.ignoresSafeArea(edges: [.top, .horizontal])
             VStack(spacing: 8) {
                 status(s, t)
-                if let w = Self.warning(s, t) { note(w, .stop) }
+                if let w = s.warning { note(w, .stop) }
                 if let m = s.message, Clock.now() - s.messageAt < 8000 { note(m, .night.opacity(0.85)) }
                 Spacer()
                 HStack { Spacer(); VStack(spacing: 12) { cameraControls(s, t) } }
@@ -71,15 +72,6 @@ struct FlyLive: View {
         }
     }
 
-    static func warning(_ s: KiteSession, _ t: Telemetry) -> String? {
-        if !t.connected { return nil }
-        if s.stale { return "Signal lost. These numbers are old." }
-        if let w = t.warnings.first { return w }
-        if t.windWarning { return "Strong wind." }
-        if (1...20).contains(t.battery) { return "Battery low. Land now." }
-        if t.flying, s.limits.maxHeight - t.height < 3 { return "At your height limit." }
-        return t.flying && (t.distanceHome?.doubleValue ?? 0) > s.limits.maxDistance - 15 ? "At your distance limit." : nil
-    }
     private func note(_ s: String, _ back: Color) -> some View { Text(s).fontWeight(.medium).foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 8).background(back, in: RoundedRectangle(cornerRadius: 8)) }
 
     private func status(_ s: KiteSession, _ t: Telemetry) -> some View {

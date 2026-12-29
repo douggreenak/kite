@@ -39,6 +39,9 @@ private fun videoName(v: ResolutionAndFrameRate): String {
 }
 private fun videoId(v: ResolutionAndFrameRate) = "${v.resolution.name};${v.frameRate.name}"
 
+@Volatile private var channels = emptyList<Int>()
+@Volatile internal var gimbalMode: dji.common.gimbal.GimbalMode? = null
+
 private val ITEMS: List<Item> = listOf(
     Item(Setting.EXPOSURE_MODE, { a -> (a.camera?.capabilities?.exposureModeRange()?.toList() ?: emptyList()).ifEmpty { listOf(ExposureMode.PROGRAM, ExposureMode.MANUAL) }.filter { it == ExposureMode.PROGRAM || it == ExposureMode.MANUAL }.map { Choice(it.name, if (it == ExposureMode.PROGRAM) "Auto" else "Manual") } },
         { a, t -> a.camera.getExposureMode(answer(t) { it.name }) }, { a, v, r -> a.camera.setExposureMode(ExposureMode.valueOf(v), r) }),
@@ -71,9 +74,14 @@ private val ITEMS: List<Item> = listOf(
     Item(Setting.LOW_BATTERY, { listOf(15, 20, 25, 30, 35, 40, 45, 50).map { Choice("$it", "$it%") } }, { a, t -> a.flightController.getLowBatteryWarningThreshold(answer(t) { "$it" }) }, { a, v, r -> a.flightController.setLowBatteryWarningThreshold(v.toInt(), r) }),
     Item(Setting.SMART_RETURN, read = { a, t -> a.flightController.getSmartReturnToHomeEnabled(answer(t, ::onOff)) }) { a, v, r -> a.flightController.setSmartReturnToHomeEnabled(v == "on", r) },
     Item(Setting.FRONT_LIGHT, read = { a, t -> a.flightController.getLEDsEnabledSettings(answer(t) { onOff(it.areFrontLEDsOn()) }) }) { a, v, r -> a.flightController.setLEDsEnabledSettings(LEDsSettings.Builder().frontLEDsOn(v == "on").rearLEDsOn(v == "on").statusIndicatorOn(true).build(), r) },
+    Item(Setting.PROP_GUARD, read = { a, t -> a.flightController.getPropellerCageProtectionEnabled(answer(t, ::onOff)) }) { a, v, r -> a.flightController.setPropellerCageProtectionEnabled(v == "on", r) },
+    Item(Setting.LANDING_CHECK, read = { a, t -> a.flightController.flightAssistant?.getLandingProtectionEnabled(answer(t, ::onOff)) }) { a, v, r -> a.flightController.flightAssistant!!.setLandingProtectionEnabled(v == "on", r) },
+    Item(Setting.BEEP, read = { a, t -> a.flightController.getESCBeepEnabled(answer(t, ::onOff)) }) { a, v, r -> a.flightController.setESCBeepEnabled(v == "on", r) },
     Item(Setting.COMPASS) { a, _, r -> a.flightController.compass.startCalibration(r) },
     Item(Setting.IMU) { a, _, r -> a.flightController.startIMUCalibration(r) },
 
+    // The gimbal has no way to ask for its mode, only to be told when it changes, so the first state it reports is used.
+    Item(Setting.GIMBAL_MODE, { listOf(Choice("YAW_FOLLOW", "Follow"), Choice("FPV", "FPV")) }, { _, t -> t(gimbalMode?.name?.takeIf { it != "UNKNOWN" }) }, { a, v, r -> a.gimbal.setMode(dji.common.gimbal.GimbalMode.valueOf(v), r) }),
     Item(Setting.GIMBAL_UP, read = { a, t -> a.gimbal.getPitchRangeExtensionEnabled(answer(t, ::onOff)) }) { a, v, r -> a.gimbal.setPitchRangeExtensionEnabled(v == "on", r) },
     Item(Setting.GIMBAL_SPEED, { (10..100 step 10).map { Choice("$it", "$it") } }, { a, t -> a.gimbal.getControllerMaxSpeed(Axis.PITCH, answer(t) { "$it" }) }, { a, v, r -> a.gimbal.setControllerMaxSpeed(Axis.PITCH, v.toInt(), r) }),
     Item(Setting.GIMBAL_SMOOTH, { (0..30 step 5).map { Choice("$it", "$it") } }, { a, t -> a.gimbal.getControllerSmoothingFactor(Axis.PITCH, answer(t) { "$it" }) }, { a, v, r -> a.gimbal.setControllerSmoothingFactor(Axis.PITCH, v.toInt(), r) }),
@@ -86,6 +94,10 @@ private val ITEMS: List<Item> = listOf(
         { a, t -> a.airLink.ocuSyncLink.getFrequencyBand(answer(t) { it.name }) }, { a, v, r -> a.airLink.ocuSyncLink.setFrequencyBand(OcuSyncFrequencyBand.valueOf(v), r) }),
     Item(Setting.CHANNEL_MODE, { a -> if (a.airLink?.isOcuSyncLinkSupported == true) listOf(Choice("AUTO", "Automatic"), Choice("MANUAL", "Stay on this one")) else emptyList() },
         { a, t -> a.airLink.ocuSyncLink.getChannelSelectionMode(answer(t) { it.name }) }, { a, v, r -> a.airLink.ocuSyncLink.setChannelSelectionMode(ChannelSelectionMode.valueOf(v), r) }),
+    // Channels are half a megahertz below the middle of what they use. A few, evenly spread, are plenty to choose from.
+    Item(Setting.CHANNEL, { channels.map { Choice("$it", "$it MHz") } }, { a, t -> val l = a.airLink.ocuSyncLink; l.getChannelNumberValidRange(object : CompletionCallbackWith<Array<Int>> {
+        override fun onSuccess(v: Array<Int>?) { val lo = v?.minOrNull(); val hi = v?.maxOrNull(); channels = if (lo == null || hi == null || hi <= lo) emptyList() else (0..8).map { lo + (hi - lo) * it / 8 }.distinct(); l.getChannelNumber(answer(t) { "$it" }) }
+        override fun onFailure(e: DJIError?) = t(null) }) }, { a, v, r -> a.airLink.ocuSyncLink.setChannelNumber(v.toInt(), r) }),
 )
 
 /** Reads every setting. One the aircraft does not have answers with an error, or not at all, and stays hidden. */

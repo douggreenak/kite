@@ -102,4 +102,34 @@ class FlightUiTest {
         look(By.descStartsWith("LIVE_"), "live copy", 10).click(); find("Save as a new video"); Thread.sleep(2500); shot("37-video"); tap("Play"); Thread.sleep(1500)
         val r = desc("Part to keep").visibleBounds; d.swipe(r.left + 30, r.centerY(), r.centerX(), r.centerY(), 40); Thread.sleep(800); shot("38-video-trimmed"); tap("Save as a new video"); starts("Your new video is saved", 30); look(By.descStartsWith("EDIT_"), "trimmed video", 10); shot("39-phone-album")
     }
+
+    /** How much work the flying screen makes for the phone while the drone hovers. Written down, not judged, because test machines differ. */
+    @Test fun a3_effort() {
+        tap("Normal flying"); find("SIMULATOR"); tap("Take off"); d.findObjects(By.text("Take off")).last().click(); find("Land", 15); gone("STOP", 15); Thread.sleep(3000)
+        d.executeShellCommand("dumpsys gfxinfo ${inst.targetContext.packageName} reset"); val cpu = android.os.Process.getElapsedCpuTime(); val at = android.os.SystemClock.elapsedRealtime()
+        var main = 0L; inst.runOnMainSync { main = android.os.SystemClock.currentThreadTimeMillis() }; Thread.sleep(20_000); inst.runOnMainSync { main = android.os.SystemClock.currentThreadTimeMillis() - main }
+        val sec = (android.os.SystemClock.elapsedRealtime() - at) / 1000.0
+        val frames = d.executeShellCommand("dumpsys gfxinfo ${inst.targetContext.packageName}").lines().filter { Regex("Total frames|Janky frames:|50th|90th|99th").containsMatchIn(it) && "gpu" !in it }.take(5).joinToString("; ") { it.trim() }
+        File(shots, "effort.txt").writeText("All threads %.0f%% of one core, main thread %.0f%%. %s\n".format((android.os.Process.getElapsedCpuTime() - cpu) / sec / 10, main / sec / 10, frames))
+        land()
+    }
+    private fun land() { tap("Land"); d.findObjects(By.text("Land")).last().click(); find("Take off", 90) }
+
+    /** The dial, drone status, brightness lock, large map, Fn's second press, and the battery's own return home. */
+    @Test fun a4_dialStatusAndReturn() {
+        tap("How to fly"); find("1. Before you go"); tap("3. The sticks"); shot("40-guide"); d.pressBack()
+        tap("Normal flying"); find("SIMULATOR"); tap("Take off"); d.findObjects(By.text("Take off")).last().click(); find("Land", 15); gone("STOP", 15); repeat(2) { tap("Up"); Thread.sleep(2500) }
+        desc("Show the dial").click(); look(By.descStartsWith("Direction dial"), "dial", 5); val sim = Model.session!!.link as kite.core.SimDrone
+        inst.runOnMainSync { sim.pilot = kite.core.Vec2(5.0, 5.0) }; Thread.sleep(6000); shot("41-dial"); inst.runOnMainSync { sim.pilot = kite.core.Vec2(0.0, 0.0) }
+        desc("Hide this").click(); shot("42-hidden"); desc("Show the map").click()
+        tap("SIMULATOR"); find("Drone status"); find("Compass and motion sensors"); Thread.sleep(800); shot("43-status"); d.pressBack()
+        desc("Lock brightness").click(); desc("Unlock brightness").click(); desc("Lock brightness")
+        d.swipe(d.displayWidth / 2, d.displayHeight / 2, d.displayWidth / 2, d.displayHeight / 2, 200); desc("Unlock brightness"); shot("44-held-to-lock"); desc("Unlock brightness").click()
+        desc("Swap map and camera").click(); tap("Street map"); Thread.sleep(3000); shot("45-map"); tap("Satellite"); tap("Clear line"); gone("Clear line", 3)
+        inst.runOnMainSync { Model.chooseFnTwice(kite.core.FnAction.SWAP_MAP); Model.chooseFn(kite.core.FnAction.NOTHING); Model.pressFn(); Model.pressFn() }; gone("Satellite", 5); gone("Street map", 5)
+        inst.runOnMainSync { Model.chooseFnTwice(kite.core.FnAction.NOTHING); Model.chooseFn(kite.core.FnAction.CAMERA_TILT); sim.battery = 9.0 }
+        find("Return now", 5); shot("46-return-question"); tap("Stay here"); gone("Return now", 3); inst.runOnMainSync { sim.battery = 100.0 }; land()
+        d.pressBack(); tap("Flight records"); find("Flight records"); Thread.sleep(1500); look(By.textContains("photos, simulator"), "flight in the list", 15).click(); desc("Moment of the flight"); Thread.sleep(2500)
+        val r = desc("Moment of the flight").visibleBounds; d.click(r.centerX(), r.centerY()); Thread.sleep(800); shot("47-replay")
+    }
 }

@@ -19,13 +19,18 @@ import androidx.compose.ui.unit.dp
 import kite.core.Mission
 
 class MainActivity : ComponentActivity() {
-    private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { Drone.start(this) }
+    private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { asked = true; Drone.start(this) }
+    private var asked = false
     override fun onCreate(b: Bundle?) {
         super.onCreate(b); enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Drone.permissions().isEmpty()) Drone.start(this) else ask.launch(Drone.permissions())
+        intent?.let { Drone.plugged(this, it) }
         setContent { MaterialTheme(colorScheme = Colors) { App() } }
     }
+    override fun onNewIntent(intent: android.content.Intent) { super.onNewIntent(intent); Drone.plugged(this, intent) }
+    // Tries again after a start without internet.
+    override fun onResume() { super.onResume(); if (asked) Drone.start(this) }
     override fun onStop() { super.onStop(); if (!isChangingConfigurations) Model.background() }
 }
 
@@ -36,7 +41,7 @@ val Colors = darkColorScheme(primary = Color(0xFF5BC8FF), onPrimary = Color(0xFF
 private val tabs = listOf("Home" to Icons.Default.Home, "Fly" to Icons.Default.PlayArrow, "Plan" to Icons.Default.Edit, "Flights" to Icons.Default.Menu, "Settings" to Icons.Default.Settings)
 
 /** HOME is the start. NORMAL is flying by hand. MAPPING has its own tabs. */
-enum class Place { HOME, NORMAL, MAPPING, ALBUM, FIND, FLIGHTS, SETTINGS }
+enum class Place { HOME, NORMAL, MAPPING, ALBUM, FIND, FLIGHTS, SETTINGS, GUIDE }
 
 @Composable
 fun App() {
@@ -50,6 +55,7 @@ fun App() {
         Place.FIND -> FindScreen(home)
         Place.FLIGHTS -> FlightsScreen(home)
         Place.SETTINGS -> SettingsScreen(home)
+        Place.GUIDE -> GuideScreen(home)
     } }
 }
 

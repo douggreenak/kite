@@ -22,7 +22,8 @@ final class Turning: NSObject, UIApplicationDelegate {
         WindowGroup {
             Root().environmentObject(Model.shared).environmentObject(Drone.shared).preferredColorScheme(.dark).tint(.sky)
                 .onAppear { UIApplication.shared.isIdleTimerDisabled = true; Drone.shared.start() }
-        }.onChange(of: phase) { _, p in if p == .background { Model.shared.background() } }
+        }.onChange(of: phase) { _, p in if p == .background { Model.shared.background() } else if p == .active { Drone.shared.start() } // tries again after a start without internet
+        }
     }
 }
 

@@ -4,7 +4,9 @@ import SwiftUI
 
 extension GeoPoint { var c: CLLocationCoordinate2D { .init(latitude: lat, longitude: lon) } }
 
-struct MapContentData { var route: [Waypoint] = [], area: [GeoPoint] = [], selected = -1, numbered = false, track: [GeoPoint] = [] }
+struct MapContentData { var route: [Waypoint] = [], area: [GeoPoint] = [], selected = -1, numbered = false, track: [GeoPoint] = []
+    /// A moment of an old flight, shown in place of the live drone.
+    var then: LogSample? }
 
 /// The map. While `onDraw` is set, dragging draws instead of moving the map; it gets the start, the current point and the corner grabbed, or -1.
 struct MapCard: View {
@@ -14,6 +16,8 @@ struct MapCard: View {
     var focus: GeoPoint?
     var onTap: ((GeoPoint, Int) -> Void)?
     var onDraw: ((GeoPoint, GeoPoint, Int) -> Void)?
+    /// Set this to move the map there. It goes back to nil.
+    var goTo: Binding<GeoPoint?> = .constant(nil)
     @State private var camera = MapCameraPosition.automatic
     @State private var grabbed: Int?
     @State private var seen: MKCoordinateRegion?
@@ -36,8 +40,9 @@ struct MapCard: View {
                 ForEach(Array(content.area.enumerated()), id: \.offset) { _, p in Annotation("", coordinate: p.c) { Circle().fill(Color.sun).stroke(.white, lineWidth: 2).frame(width: 18) } }
                 if content.numbered { ForEach(Array(content.route.enumerated()), id: \.offset) { i, w in Annotation("", coordinate: w.position.c) {
                     Text("\(i + 1)").font(.caption.bold()).foregroundStyle(.white).frame(width: 28, height: 28).background(i == content.selected ? Color.orange : Color(red: 0.05, green: 0.35, blue: 0.54), in: Circle()).overlay(Circle().stroke(.white, lineWidth: 2)) } } }
-                if let h = t.home { Annotation("", coordinate: h.c) { Image(systemName: "house.circle.fill").font(.title2).foregroundStyle(.white, .green).accessibilityLabel("Home point") } }
-                if let p = t.position { Annotation("", coordinate: p.c) { Image(systemName: "location.north.circle.fill").font(.title).foregroundStyle(.white, Color.stop).rotationEffect(.degrees(t.heading)).accessibilityLabel("Drone") } }
+                if content.then == nil, let me = Here.shared.place { Annotation("", coordinate: me.c) { Circle().fill(Color.sky).stroke(.white, lineWidth: 2).frame(width: 13).accessibilityLabel("You") } }
+                if content.then == nil, let h = t.home { Annotation("", coordinate: h.c) { Image(systemName: "house.circle.fill").font(.title2).foregroundStyle(.white, .green).accessibilityLabel("Home point") } }
+                if let p = content.then.map({ GeoPoint(lat: $0.lat, lon: $0.lon) }) ?? t.position { Annotation("", coordinate: p.c) { Image(systemName: "location.north.circle.fill").font(.title).foregroundStyle(.white, Color.stop).rotationEffect(.degrees(content.then?.heading ?? t.heading)).accessibilityLabel("Drone") } }
             }
             .mapStyle(model.satellite ? .hybrid : .standard).mapControlVisibility(.hidden).onMapCameraChange { seen = $0.region }
             .onTapGesture { at in
@@ -51,6 +56,7 @@ struct MapCard: View {
                 }.onEnded { _ in grabbed = nil })
             } }
         }
+        .onChange(of: goTo.wrappedValue) { if let p = goTo.wrappedValue { withAnimation { camera = .region(MKCoordinateRegion(center: p.c, latitudinalMeters: 500, longitudinalMeters: 500)) }; goTo.wrappedValue = nil } }
         .onAppear { if let p = focus ?? t.position { camera = .region(MKCoordinateRegion(center: p.c, latitudinalMeters: 700, longitudinalMeters: 700)) } }
     }
 

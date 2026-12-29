@@ -51,6 +51,8 @@ Rough numbers for a simple grid at 60 m, calculated from published camera specs 
 
 ## DJI Fly parity
 
+This is the plan from before Kite was built. For what Kite does now, see [Kite and DJI Fly, feature by feature](docs/dji-fly.md).
+
 "In SDK" means the SDK 4.18 package contains a matching function. It does **not** mean the Mini 2 accepts it. Issue [#7](../../issues/7) tests each one.
 
 | DJI Fly feature | Starting point | Issue |

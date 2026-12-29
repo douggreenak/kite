@@ -52,3 +52,17 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: android-screenshots, path: shots }
+  # The app for a real drone, on real ARM Android. There is no drone, but it must open, load DJI's libraries and reach DJI.
+  real-app:
+    needs: android
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: kite-android-Dji, path: apk }
+      - run: bash .github/arm-android.sh
+      - run: bash .github/real-app-test.sh $(find apk -name '*dji-debug.apk')
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: real-app, path: real }

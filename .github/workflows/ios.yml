@@ -8,7 +8,7 @@ concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-prog
 permissions: { contents: read }
 jobs:
   core:
-    runs-on: macos-26
+    runs-on: macos-15-intel # these are much easier to get than Apple chip ones
     timeout-minutes: 40
     env: { KITE_CORE_ONLY: "1" }
     steps:
@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew :core:iosSimulatorArm64Test --console=plain
+      - run: ./gradlew :core:iosX64Test --console=plain
   demo:
     runs-on: macos-26
     timeout-minutes: 45
@@ -35,7 +35,7 @@ jobs:
       - name: Build and test the screens
         run: |
           D=$(xcrun simctl list devices available -j | jq -r '[.devices|to_entries[]|select(.key|contains("iOS"))|.value[]|select(.name|startswith("iPhone"))][-1].udid')
-          cd ios && set -o pipefail && xcodebuild test -project Kite.xcodeproj -scheme KiteDemo -destination "id=$D" -retry-tests-on-failure -test-iterations 2 -resultBundlePath ../r.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E 'error:|warning: .*ios/|Test Case|\*\* |failed' 
+          cd ios && set -o pipefail && xcodebuild test -project Kite.xcodeproj -scheme KiteDemo -destination "id=$D" -retry-tests-on-failure -test-iterations 2 -resultBundlePath ../r.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E 'error:|warning: .*ios/|Test Case|\*\* |failed|measured .CPU Time' 
       - name: What the streaming server saw
         if: always()
         run: tail -40 stream/server.log

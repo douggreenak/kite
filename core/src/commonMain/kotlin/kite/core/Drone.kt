@@ -54,6 +54,18 @@ data class Telemetry(
     /** Signal from the controller up to the aircraft. [signal] is the picture coming down. */
     val uplink: Int = 0,
     val volts: Double = 0.0,
+    /** How far the aircraft leans, in degrees: right side down, and nose up. */
+    val roll: Double = 0.0, val pitch: Double = 0.0,
+    /** Returning home by itself. */
+    val returning: Boolean = false,
+    /** Seconds until the aircraft turns for home because of its battery, or 0. The pilot can still say no. */
+    val returnCountdown: Int = 0,
+    /** Battery percentage the aircraft thinks it needs to get home, or 0. */
+    val returnBattery: Int = 0,
+    /** How many times the battery has been used up. */
+    val cycles: Int = 0,
+    /** What is wrong with the compass and motion sensors, or empty. */
+    val sensorProblem: String = "",
 ) {
     val groundSpeed: Double get() = Vec2(east, north).length
     val distanceHome: Double? get() = if (home != null && position != null) distance(home, position) else null
@@ -69,8 +81,11 @@ fun interface Done { fun done(error: String?) }
 enum class RcButton { FUNCTION, PAUSE }
 fun interface ButtonListener { fun pressed(button: RcButton) }
 
-/** What the Fn button does while the pilot is flying by hand. During automatic flight it always stops the aircraft. */
-enum class FnAction { CAMERA_TILT, PHOTO, VIDEO, NOTHING }
+/** What the Fn button does while the pilot is flying by hand. During automatic flight it always stops the aircraft. Saved by number, so add new ones at the end. */
+enum class FnAction(val title: String) {
+    CAMERA_TILT("Camera down or level"), PHOTO("Take a photo"), VIDEO("Start or stop video"), NOTHING("Nothing"),
+    SWAP_MAP("Swap map and picture"), LOCK_EXPOSURE("Lock brightness"), ZOOM("Zoom"), LIGHTS("Drone lights on or off"),
+}
 
 /** One aircraft: a real Mini 2 through DJI's SDK, or the simulated one. Call from the main thread only. */
 interface DroneLink {
@@ -84,6 +99,10 @@ interface DroneLink {
     fun goHome(done: Done)
     fun cancelAutomatic(done: Done)
     fun setHomeHere(done: Done)
+    /** Moves the home point, for a pilot who has walked. The aircraft refuses a place far from it and from the phone. */
+    fun setHome(place: GeoPoint, done: Done)
+    /** Answers the aircraft when it wants to go home because of its battery. */
+    fun answerReturn(yes: Boolean, done: Done)
     fun applyLimits(limits: Limits, done: Done)
     /** Takes or gives back stick control. */
     fun setControl(enabled: Boolean, done: Done)

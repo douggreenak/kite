@@ -22,7 +22,7 @@ final class Reply: NSObject, Done {
     static let shared = Model()
     /// Flight numbers follow `fast`, 5 times a second. Maps follow `slow`, twice a second.
     let fast = Ticker(), slow = Ticker()
-    private var ticks = 0
+    private var ticks = 0, looked: Int32 = 0, slowLook: Int32 = 0
     @Published private(set) var inAir = false
     @Published private(set) var session: KiteSession!
     @Published private(set) var simulated = true
@@ -40,6 +40,16 @@ final class Reply: NSObject, Done {
     struct AirShape: Identifiable { let id: Int, kind: ZoneKind, shape: MKPolygon, ceiling: Double?, middle: GeoPoint }
     /// What the controller's Fn button does in manual flight.
     @Published var fnAction = ForSwiftKt.fnActionAt(index: Int32(UserDefaults.standard.integer(forKey: "fn"))) { didSet { d.set(Int(fnAction.ordinal), forKey: "fn"); session.fnAction = fnAction } }
+    @Published var fnTwice = ForSwiftKt.fnActionAt(index: Int32(UserDefaults.standard.object(forKey: "fnTwice") as? Int ?? 3)) { didSet { d.set(Int(fnTwice.ordinal), forKey: "fnTwice"); session.fnTwice = fnTwice } }
+    func resetSettings() {
+        if session.telemetry.motorsOn { session.say(text: "Land before changing this."); return }
+        session.resetSettings(); setLimits(height: session.limits.maxHeight); fnAction = session.fnAction; fnTwice = session.fnTwice
+        for k in ["grid", "centre", "bars", "glare", "keepLive", "air", "voice", "corner"] { d.removeObject(forKey: k) }
+    }
+    /// Files already copied to Photos, so the album can offer only the new ones.
+    private(set) var copied = Set(UserDefaults.standard.stringArray(forKey: "copied") ?? [])
+    static func copyKey(_ f: CardFile) -> String { "\(f.name);\(f.bytes);\(f.date)" }
+    func rememberCopied(_ f: CardFile) { copied.insert(Self.copyKey(f)); d.set(Array(copied), forKey: "copied") }
     /// The simulated controller has no buttons, so the screen stands in for them.
     func climb(_ metres: Double) { if simulated { sim.nudge(metres: metres) } }
     func pressFn() { if simulated { sim.buttons?.pressed(button: .function) } }
@@ -64,8 +74,9 @@ final class Reply: NSObject, Done {
     private func tick() {
         session.tick(now: Clock.now()); ticks += 1
         if ticks % 30 == 0 { remember() }
-        if ticks % 2 == 0 { fast.n += 1 }
-        if ticks % 5 == 0 { slow.n += 1; LiveCopy.shared.follow(session.telemetry.recording && d.bool(forKey: "keepLive")) }
+        // Drawing is most of the work, so only do it when something looks different. Once a second is a safety net.
+        if ticks % 2 == 0 { let l = session.look(); if l != looked || ticks % 10 == 0 { looked = l; fast.n += 1 } }
+        if ticks % 5 == 0 { let l = session.look(); if l != slowLook || ticks % 20 == 0 { slowLook = l; slow.n += 1 }; LiveCopy.shared.follow(session.telemetry.recording && d.bool(forKey: "keepLive")) }
         if inAir != session.telemetry.motorsOn { inAir.toggle() }
     }
 
@@ -84,9 +95,14 @@ final class Reply: NSObject, Done {
     func addUp() {
         let l = logs, sim = simulated
         Task.detached {
-            let all = l.compactMap { u in (try? String(contentsOf: u, encoding: .utf8)).flatMap { FlightLog.companion.fromJson(s: $0) }.map { (u.lastPathComponent, $0) } }
+            // A finished flight never changes, so each is read once and only its summary after that.
+            let known = UserDefaults.standard.dictionary(forKey: "flights") as? [String: String] ?? [:]
+            let all = l.compactMap { u -> (String, FlightSummary)? in let n = u.lastPathComponent
+                if let s = known[n].flatMap({ FlightSummary.companion.from(s: $0) }) { return (n, s) }
+                return (try? String(contentsOf: u, encoding: .utf8)).flatMap { FlightLog.companion.fromJson(s: $0) }.map { (n, FlightSummary.companion.of(l: $0)) } }
+            UserDefaults.standard.set(Dictionary(all.map { ($0.0, $0.1.text) }, uniquingKeysWith: { a, _ in a }), forKey: "flights")
             let f = all.map(\.1).filter { !$0.simulated || sim }
-            await MainActor.run { for (n, g) in all { self.about[n] = "\(self.time(Double(g.seconds))) minutes, \(self.far(g.metres)), \(g.photos.count) photos" + (g.simulated ? ", simulator" : "") } }
+            await MainActor.run { for (n, g) in all { self.about[n] = "\(self.time(Double(g.seconds))) minutes, \(self.far(g.metres)), \(g.photos) photos" + (g.simulated ? ", simulator" : "") } }
             let sec = f.reduce(0) { $0 + Int($1.seconds) }, m = f.reduce(0) { $0 + $1.metres }, n = f.count
             await MainActor.run { self.totals = "\(n) flights, \(sec / 3600) h \(sec / 60 % 60) min, \(self.far(m))" }
         }
@@ -108,7 +124,7 @@ final class Reply: NSObject, Done {
         simulated = simulator || Drone.shared.link == nil
         d.set(simulated, forKey: "simulated")
         session = KiteSession(link: simulated ? sim : Drone.shared.link!, store: store, simulated: simulated)
-        session.applyLimits(l: savedLimits()); session.fnAction = fnAction
+        session.applyLimits(l: savedLimits()); session.fnAction = fnAction; session.fnTwice = fnTwice
     }
 
     private func savedLimits() -> Limits {

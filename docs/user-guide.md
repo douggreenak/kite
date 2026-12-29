@@ -18,7 +18,7 @@
 
 **Kite** is the phone app that flies the drone. **Splatter** is the computer app that plans maps and turns photos into splats and 3D models.
 
-New here? Try everything with the simulated drone in Kite Demo first. Before flying a real one, do the [first-flight checklist](first-flight.md).
+New here? Try everything with the simulated drone in Kite or Kite Demo first. Before flying a real one, do the [first-flight checklist](first-flight.md).
 
 ## From flight to 3D model
 
@@ -43,11 +43,24 @@ Kite opens with two choices. **Normal flying** is for flying and filming by hand
 | To do this | Do this |
 |---|---|
 | Set brightness for one spot | Tap the picture |
+| Lock the brightness | Hold your finger on the picture, or tap **AE Lock** |
 | Tilt the camera | Drag up or down on the picture |
 | Swap the picture and the map | Tap the small map |
 | Change what the shutter does | Tap the mode name above the shutter |
 | Set ISO, shutter speed and white balance | Tap **AUTO** to change it to **PRO** |
+| See battery, GPS, sensors and warnings | Tap the top bar |
+| Change the corner to a dial, or clear it | Tap **Dial**, **Hide** or **Map** in the corner |
 | Open every other setting | Tap the three dots |
+
+![The direction dial in the corner](images/android-dial.jpg)
+
+**The dial** shows the drone around you. The arrow points the way the drone faces, H is home, and the top is the way your phone faces. If the phone does not know where you are, the middle is home instead. If it has no compass, the top is north.
+
+**Spoken alerts** tell you about the home point, low battery, weak or lost signal, wind and your limits, so you can watch the drone. Turn them off in **Safety**.
+
+**Low battery:** when the battery is only just enough to get home, the drone counts down from 10 and then returns. Tap **Return now** or **Stay here**.
+
+![Kite asking whether to return home on a low battery](images/android-return.jpg)
 
 **Camera modes:** single photo, bracketed photos, timed photos, video, QuickShots and panoramas. Single and bracketed photos can use a 3, 5 or 10 second timer.
 
@@ -63,11 +76,11 @@ After a panorama, land and open **Album** to join its photos into one picture.
 
 | Page | What is there |
 |---|---|
-| Safety | Airspace, height, distance and return limits, beginner mode, low battery warning, lights, compass and motion sensor calibration |
-| Control | Fn button, stick mode, camera tilt speed and range, camera calibration, pairing the controller |
+| Safety | Airspace, height, distance and return limits, moving the home point, spoken alerts, beginner mode, low battery warning, propeller guard, landing check, lights, beeper, compass and motion sensor calibration |
+| Control | Units, Fn button with one press or two, stick mode, camera movement, tilt speed and range, camera calibration, pairing the controller |
 | Camera | Video size, photo format and shape, subtitles, anti-flicker, grid, histogram, saving the live picture, formatting the card |
 | Signal | Radio band and channel, live streaming |
-| About | Firmware version, serial numbers, and battery charge, voltage and temperature |
+| About | Firmware version, serial numbers, battery health, and resetting every setting |
 
 Kite only shows the settings your drone reports. You can raise the height limit above 400 ft (120 m) for normal flying where the law allows it. Missions always stay below that.
 
@@ -77,11 +90,13 @@ Kite only shows the settings your drone reports. You can raise the height limit 
 
 **Save the live picture while recording** keeps a small copy of each video on your phone. You can share it before copying the full one from the drone.
 
-**Find my drone:** shows where Kite last had contact, even after you close the app. If the drone is still connected, you can turn on its lights.
+**Find my drone:** shows where Kite last had contact, even after you close the app. If the drone is still connected, you can turn on its lights or make it beep.
+
+**Learning to fly?** Tap **How to fly** on the first screen. **Flight records** can play back each flight on the map.
 
 **Live streaming:** in **Signal**, enter the address with your stream key on the end, from your streaming service. Kite does not save the key. The stream has no sound, because the drone has no microphone.
 
-Use DJI Fly for firmware updates and to activate a new drone. DJI does not let other apps do either.
+Use DJI Fly for firmware updates and to activate a new drone. DJI does not let other apps do either. [Every DJI Fly feature, and whether Kite has it](dji-fly.md).
 
 ## Airspace
 
@@ -99,7 +114,7 @@ To start a mission in a red area, tick **I have permission to fly here**. Kite n
 
 ## Album, panoramas and videos
 
-Land first, then open **Album** to see what is on the drone. You can play a video, save things to the phone or delete them.
+Land first, then open **Album** to see what is on the drone. You can play a video, save things to the phone or delete them. **Save new** copies everything this phone does not have yet.
 
 - **Panoramas:** after one finishes, the album offers **Join into one picture**. For an older one, tick its photos and choose **Join panorama**. A sphere becomes a 360° picture that Facebook and Google Photos let you look around in
 - **Trim or join videos on Android:** open a video under **On this phone** and drag the ends of the bar. **Add another video** puts one after it
@@ -301,4 +316,4 @@ You can save copies for other software:
 
 ## Privacy
 
-Kite and Splatter have no accounts, adverts or tracking. Photos, plans and flights stay on your devices unless you share them or use an engine on another computer. Map, ground-height and airspace providers see which places you look at or plan to fly. In the United States those are USGS, OpenFreeMap and the FAA. Live streams go only to the address you enter. The version with DJI's library contacts DJI to check its key.
+Kite and Splatter have no accounts, adverts or tracking. Kite uses DJI's own software to talk to the drone, and that contacts DJI to check your key. Photos, plans and flights stay on your devices unless you share them or use an engine on another computer. Map, ground-height and airspace providers see which places you look at or plan to fly. In the United States those are USGS, OpenFreeMap and the FAA. Live streams go only to the address you enter. The version with DJI's library contacts DJI to check its key.

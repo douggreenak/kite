@@ -25,6 +25,10 @@ private func num(_ v: String) -> Int { Int(v) ?? 0 }
 private func offer(_ range: [NSNumber]?, _ names: [Int: String]) -> [(String, String)] { (range ?? []).compactMap { n in names[n.intValue].map { ("\(n.intValue)", $0) } } }
 private func videoId(_ v: DJICameraVideoResolutionAndFrameRate) -> String { "\(v.resolution.rawValue);\(v.frameRate.rawValue)" }
 
+private var channels: [Int] = []
+/// Set on the main thread by what the gimbal reports.
+var gimbalMode = DJIGimbalMode.unknown
+
 private let items: [Item] = [
     Item(setting: .exposureMode, choices: { _ in [("\(DJICameraExposureMode.program.rawValue)", "Auto"), ("MANUAL", "Manual")] },
          read: { a, t in a.camera?.getExposureMode { m, e in t(e != nil ? nil : m == .manual ? "MANUAL" : "\(DJICameraExposureMode.program.rawValue)") } }, write: { a, v, r in a.camera?.setExposureMode(v == "MANUAL" ? .manual : .program, withCompletion: r) }),
@@ -67,9 +71,14 @@ private let items: [Item] = [
     Item(setting: .smartReturn, read: { a, t in a.flightController?.getSmartReturnToHomeEnabled { t(sw($0, $1)) } }, write: { a, v, r in a.flightController?.setSmartReturnToHomeEnabled(v == "on", withCompletion: r) }),
     Item(setting: .frontLight, read: { a, t in a.flightController?.getLEDsEnabledSettings { l, e in t(sw(l.frontLEDsOn, e)) } }, write: { a, v, r in
         let l = DJIMutableFlightControllerLEDsSettings(); l.frontLEDsOn = v == "on"; l.rearLEDsOn = v == "on"; l.statusIndicatorOn = true; a.flightController?.setLEDsEnabledSettings(l, withCompletion: r) }),
+    Item(setting: .propGuard, read: { a, t in a.flightController?.getPropellerCageProtectionEnabled { t(sw($0, $1)) } }, write: { a, v, r in a.flightController?.setPropellerCageProtectionEnabled(v == "on", withCompletion: r) }),
+    Item(setting: .landingCheck, read: { a, t in a.flightController?.flightAssistant?.getLandingProtectionEnabled { t(sw($0, $1)) } }, write: { a, v, r in a.flightController?.flightAssistant?.setLandingProtectionEnabled(v == "on", withCompletion: r) }),
+    Item(setting: .beep, read: { a, t in a.flightController?.getESCBeepEnabled { t(sw($0, $1)) } }, write: { a, v, r in a.flightController?.setESCBeepEnabled(v == "on", withCompletion: r) }),
     Item(setting: .compass, write: { a, _, r in a.flightController?.compass?.startCalibration(completion: r) }),
     Item(setting: .imu, write: { a, _, r in a.flightController?.startIMUCalibration(completion: r) }),
 
+    // The gimbal has no way to ask for its mode, only to be told, so the last state it reported is used.
+    Item(setting: .gimbalMode, choices: { _ in [("FOLLOW", "Follow"), ("FPV", "FPV")] }, read: { _, t in t(gimbalMode == .yawFollow ? "FOLLOW" : gimbalMode == .FPV ? "FPV" : nil) }, write: { a, v, r in a.gimbal?.setMode(v == "FPV" ? .FPV : .yawFollow, withCompletion: r) }),
     Item(setting: .gimbalUp, read: { a, t in a.gimbal?.getPitchRangeExtensionEnabled { t(sw($0, $1)) } }, write: { a, v, r in a.gimbal?.setPitchRangeExtensionEnabled(v == "on", withCompletion: r) }),
     Item(setting: .gimbalSpeed, choices: { _ in stride(from: 10, through: 100, by: 10).map { ("\($0)", "\($0)") } }, read: { a, t in a.gimbal?.getControllerMaxSpeed(on: .pitch) { v, e in t(e == nil ? "\(v)" : nil) } }, write: { a, v, r in a.gimbal?.setControllerMaxSpeed(num(v), on: .pitch, withCompletion: r) }),
     Item(setting: .gimbalSmooth, choices: { _ in stride(from: 0, through: 30, by: 5).map { ("\($0)", "\($0)") } }, read: { a, t in a.gimbal?.getControllerSmoothingFactor(on: .pitch) { v, e in t(e == nil ? "\(v)" : nil) } }, write: { a, v, r in a.gimbal?.setControllerSmoothingFactor(num(v), on: .pitch, withCompletion: r) }),
@@ -84,6 +93,13 @@ private let items: [Item] = [
          write: { a, v, r in a.airLink?.ocuSyncLink?.setFrequencyBand(v == "2.4" ? .band2Dot4GHz : v == "5.8" ? .band5Dot8GHz : .bandDual, withCompletion: r) }),
     Item(setting: .channelMode, choices: { $0.airLink?.ocuSyncLink == nil ? [] : [("AUTO", "Automatic"), ("MANUAL", "Stay on this one")] }, read: { a, t in a.airLink?.ocuSyncLink?.getChannelSelectionMode { v, e in t(e != nil ? nil : v == .manual ? "MANUAL" : "AUTO") } },
          write: { a, v, r in a.airLink?.ocuSyncLink?.setChannelSelectionMode(v == "MANUAL" ? .manual : .auto, withCompletion: r) }),
+    // Channels are half a megahertz below the middle of what they use. A few, evenly spread, are plenty to choose from.
+    Item(setting: .channel, choices: { _ in channels.map { ("\($0)", "\($0) MHz") } }, read: { a, t in guard let l = a.airLink?.ocuSyncLink else { t(nil); return }
+        l.getChannelNumberValidRange { g, e in
+            if e != nil || g.length < 2 { t(nil); return }
+            let all = (0...8).map { g.location + (g.length - 1) * $0 / 8 }; DispatchQueue.main.async { channels = all }
+            l.getChannelNumber { v, e in t(e == nil ? "\(v)" : nil) } } },
+         write: { a, v, r in a.airLink?.ocuSyncLink?.setChannelNumber(UInt(num(v)), withCompletion: r) }),
 ]
 
 /// Reads every setting. One the aircraft does not have answers with an error, or not at all, and stays hidden.

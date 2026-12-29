@@ -25,13 +25,14 @@ private val Panel = Color(0xCC0F1720)
 fun FlyScreen(wide: Boolean, launch: Mission?, onLaunchDone: () -> Unit) {
     val s = Model.session ?: return
     Model.frame // redraw with each tick
+    Flying()
     val t = s.telemetry
     var mapBig by remember { mutableStateOf(false) }
     var ask by remember { mutableStateOf<Ask?>(null) }
     val handle = rememberMapHandle()
     val route = s.engine?.takeIf { s.missionActive || s.missionPaused }?.mission ?: launch
     val content = MapContent(route = route?.waypoints ?: emptyList(), numbered = route?.kind == MissionKind.WAYPOINTS, area = route?.mapping?.area ?: emptyList(),
-        track = remember(s.track.size / 5, s.track.size == 0) { s.track.map { GeoPoint(it.lat, it.lon) } }, air = if (Model.air) Model.airspace?.zones ?: emptyList() else emptyList())
+        track = remember(s.path.size / 5, s.path.size == 0) { s.path.map { GeoPoint(it.lat, it.lon) } }, air = if (Model.air) Model.airspace?.zones ?: emptyList() else emptyList())
     LaunchedEffect(t.position == null, Model.airBusy) { t.position?.let { Model.fetchAirspace(listOf(it)) } }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -44,7 +45,7 @@ fun FlyScreen(wide: Boolean, launch: Mission?, onLaunchDone: () -> Unit) {
 
         Column(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(8.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             StatusBar(s, t)
-            val warn = warning(s, t)
+            val warn = s.warning
             if (warn != null) Note(warn, MaterialTheme.colorScheme.error, Color.Black)
             s.message?.takeIf { Clock.now() - s.messageAt < 8000 }?.let { Note(it, Panel, Color.White) }
         }
@@ -79,7 +80,8 @@ private fun StatusBar(s: KiteSession, t: Telemetry) {
 
 @Composable
 internal fun Camera(modifier: Modifier, t: Telemetry, grid: Boolean = true) {
-    if (!Model.simulated && t.connected) { RealVideo(modifier); return }
+    // Asked here, so the real picture appears as soon as the drone connects even if nothing around this is drawn again.
+    if (!Model.simulated && live { Model.session?.telemetry?.connected == true }) { RealVideo(modifier); return }
     // A pretend landscape stands in for video. It is drawn small and in the background, so it never slows the flying.
     var b by remember { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(Unit) { while (true) { val now = Model.session?.telemetry ?: t; b = withContext(Dispatchers.Default) { val p = simPicture(now, 320); android.graphics.Bitmap.createBitmap(p.argb, p.width, p.height, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap() }; kotlinx.coroutines.delay(120) } }
