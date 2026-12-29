@@ -28,7 +28,10 @@ This follows the "DJI Fly App" chapter of DJI's Mini 2 manual (2023), in its ord
 |---|---|
 | Single, AEB and timed shots, self-timer | Yes |
 | Video sizes and frame rates | Yes, whatever the drone lists |
-| Sphere, 180° and wide panoramas | Yes. Kite flies them and joins them in the album |
+| Mode picker beside the shutter, and the camera settings bar with AUTO and PRO | Yes, in the same places |
+| Sphere, 180° and wide panoramas | Yes, and Kite adds a vertical one. Kite flies them and joins them in the album |
+| Hyperlapse | Not in DJI Fly for the Mini 2. Kite adds it: still, circle, forward and rise |
+| Burst, MasterShots, ActiveTrack, night and portrait modes | **No.** The Mini 2 does not have them in DJI Fly either |
 | Dronie, Circle, Helix, Rocket and Boomerang | Yes, around a fixed spot. You cannot draw a box around a subject |
 | Auto and manual exposure, EV, white balance | Yes |
 | Zoom | Yes |

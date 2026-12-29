@@ -157,6 +157,19 @@ class DesktopTest {
         assertFalse(c.running); assertNull(c.error); assertNull(lib.load(d)!!.job); assertFalse(File(d, "model-work").exists()); assertNotNull(Results(File(d, "results")).model)
     }
 
+    /** The same job shared between two copies of Splatter, as if they were two computers. Needs KITE_HERE_FLEET as well. */
+    @Test fun aFleetBuildsAModel() {
+        val from = File(System.getenv("KITE_HERE_PHOTOS") ?: return); System.getenv("KITE_HERE_FLEET") ?: return; val lib = Library(File(System.getenv("KITE_HERE_OUT"), "fleet")); App.library = lib; App.address = ""
+        val d = lib.create("Shared test"); PhotoImport.copy(PhotoImport.find(from), File(d, "photos")) {}; val p = fromTheDrone(PhotoImport.readAll(PhotoImport.find(File(d, "photos")), emptyMap()) {}, Mode.DJI); App.change(d) { it.copy(photos = p) }
+        Fleet.startHub(); val h = Fleet.hub!!; val b = ProcessBuilder(File(System.getProperty("java.home"), "bin/java").path, "-cp", System.getProperty("java.class.path"), "kite.desktop.MainKt", "--helper", h.code, "127.0.0.1:${h.port}").redirectErrorStream(true).apply { environment()["KITE_HOME"] = File(lib.root, "helper-home").path }.start()
+        kotlin.concurrent.thread(isDaemon = true) { b.inputStream.bufferedReader().forEachLine { println("helper: $it") } }
+        try {
+            repeat(150) { if (h.helpers == 0) Thread.sleep(200) }; assertEquals(1, h.helpers); val c = Build(d); val t = System.nanoTime(); c.start(Quality.PREVIEW, p.map { File(d, "photos/${it.name}") }); var last = ""; val did = HashSet<String>()
+            while (c.running) { if (c.step != last) { last = c.step; println(last) }; h.view().members.filter { !it.here }.forEach { m -> m.doing?.let { did += it.title } }; Thread.sleep(200) }
+            val help = h.view().members.single { !it.here }; println("The helper did ${help.done} pieces: $did. It took ${(System.nanoTime() - t) / 1_000_000_000} s."); assertNull(c.error); assertNull(help.trouble); assertTrue(help.done >= 3); assertTrue(did.size >= 2, "$did"); val r = Results(File(d, "results")); for (x in listOf(r.model, r.points, r.ortho)) assertNotNull(x); assertTrue(Mesh.read(r.model!!).triangles > 10_000)
+        } finally { b.destroy(); Fleet.stopHub() }
+    }
+
     @Test fun aNewMapKeepsTheOldModel() {
         val t = kotlin.io.path.createTempDirectory().toFile(); fun put(p: String, s: String) = File(t, p).apply { parentFile.mkdirs() }.writeText(s)
         put("results/odm_texturing/odm_textured_model_geo.glb", "model"); put("results/odm_orthophoto/odm_orthophoto.tif", "old"); put("new/odm_orthophoto/odm_orthophoto.tif", "newer"); Results.keep(File(t, "new"), File(t, "results"))

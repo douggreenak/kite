@@ -25,6 +25,10 @@ class FleetTest {
         wait("their readings") { h.view().members.all { it.vitals.memoryAll > 0 } && a.fleet.members.size == 3 && a.fleet.members.single { it.here }.machine.name == "ann" }
     }
 
+    /** Waits for a helper on another computer. Set KITE_FLEET_CODE, then run Splatter there with --helper CODE ADDRESS. */
+    @Test fun aHelperOnAnotherComputer() { val code = System.getenv("KITE_FLEET_CODE") ?: return; val h = Hub(code, File(root, "hub").apply { mkdirs() }).also { open += it }; println("waiting at ${h.addresses} port ${h.port}")
+        wait("a helper", 120) { h.view().members.any { !it.here && it.vitals.cpu > 0 && it.vitals.memoryAll > 0 } }; val m = h.view().members.single { !it.here }; println("${m.machine}\n${m.vitals}"); assertNotEquals(Meter.machine.name, m.machine.name) }
+
     @Test fun aWrongCodeIsRefused() { val h = hub(); val x = helper(h, "eve", Code.make()); wait("the answer") { "code is not right" in x.state }; assertEquals(0, h.helpers); assertFalse(x.linked) }
 
     @Test fun aHelperThatVanishesLosesNothing() {
