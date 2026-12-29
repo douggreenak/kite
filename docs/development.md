@@ -30,7 +30,7 @@ Needs the Android SDK.
 
 ## iPhone
 
-Needs a Mac with Xcode, XcodeGen and CocoaPods.
+Needs a Mac with Xcode, XcodeGen and CocoaPods. Use Xcode 26.6, which is what the automatic builds use. The real-drone app does not build in Xcode 26.3, because of a fault in Apple's own files, and Xcode 16 is too old.
 
 ```
 cd ios && xcodegen generate && pod install && open Kite.xcworkspace
