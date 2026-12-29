@@ -135,7 +135,7 @@ struct AlbumView: View {
             saving = "Copying \(i + 1) of \(l.count)"; part = 0
             gallery.download(file: l[i], path: paths[i].path, progress: Part { part = $0 }, done: Reply { e in if saving == nil { return }; if let e { saving = nil; note = e } else { next(i + 1) } })
         }
-        next(0)
+        Task { if let no = await Phone.allowed() { saving = nil; note = no } else if saving != nil { next(0) } }
     }
 }
 
