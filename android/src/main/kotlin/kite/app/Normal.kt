@@ -140,7 +140,10 @@ fun NormalScreen(back: () -> Unit, album: () -> Unit) {
                     if (n.automated) InstantButton("STOP", Red, Modifier.height(52.dp)) { s.stopNow() }
                 }
             }
-            Numbers(s, Modifier.align(Alignment.BottomStart).displayCutoutPadding().navigationBarsPadding().padding(start = if (mapBig || Model.corner == 0) 174.dp else if (Model.corner == 1) 142.dp else 70.dp, bottom = 12.dp))
+            // Side by side, so the camera bar can never cover the flight numbers. It slides sideways if it runs out of room.
+            Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().displayCutoutPadding().navigationBarsPadding().padding(start = if (mapBig || Model.corner == 0) 174.dp else if (Model.corner == 1) 142.dp else 70.dp, end = 100.dp, bottom = 12.dp), Arrangement.spacedBy(8.dp), Alignment.Bottom) {
+                Numbers(s, Modifier); if (!modes) Box(Modifier.weight(1f), Alignment.BottomEnd) { CameraBar(s, n.filming, busy, n.recording, Modifier) }
+            }
             // Right: camera.
             if (!modes) Column(Modifier.align(Alignment.CenterEnd).displayCutoutPadding().padding(top = 48.dp, end = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (!n.recording && !n.shooting) Column(Modifier.clip(RoundedCornerShape(10.dp)).clickable(enabled = !busy, onClickLabel = "Change camera mode", role = Role.Button) { modes = true }.background(Shade).widthIn(min = 70.dp).padding(horizontal = 8.dp, vertical = 5.dp).graphicsLayer { alpha = if (busy) .4f else 1f }, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -157,7 +160,6 @@ fun NormalScreen(back: () -> Unit, album: () -> Unit) {
                 SmallButton("Album", !n.motors && !busy, album)
                 if (Model.simulated) InstantButton("Fn", Shade, Modifier.height(40.dp)) { Model.pressFn() }
             }
-            if (!modes) CameraBar(s, n.filming, busy, n.recording, Modifier.align(Alignment.BottomEnd).displayCutoutPadding().navigationBarsPadding().padding(end = 100.dp, bottom = 12.dp))
             if (modes) ModePicker(s) { modes = false }
         }
     }

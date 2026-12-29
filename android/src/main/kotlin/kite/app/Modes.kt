@@ -52,7 +52,7 @@ private val Dim = Color(0xFFB5C4D0)
                     Capture.HYPERLAPSE -> { Tiles(Hyperlapse.entries, s.hyper, { it.title }, Glyphs::of) { change { s.hyper = it } }; Say(s.hyper.note + ".")
                         Values("Length of the video", Hyperlapse.lengths, s.lapseSeconds, { "$it s" }) { change { s.lapseSeconds = it } }
                         if (s.hyper == Hyperlapse.FORWARD || s.hyper == Hyperlapse.RISE) Values("Distance", listOf(10.0, 20.0, 40.0, 80.0), s.driftSize, Fmt::height) { change { s.driftSize = it } } }
-                    Capture.PANORAMA -> { Tiles(Panorama.entries, s.pano, { it.title }, Glyphs::of) { change { s.pano = it } }; Say("${s.pano.note}. After you land, open Album to join them into one picture.") }
+                    Capture.PANORAMA -> { Tiles(Panorama.entries, s.pano, { it.title }, Glyphs::of) { change { s.pano = it } }; Say("After you land, open Album to join them into one picture.") }
                 }
                 if (no == null && (c == Capture.QUICKSHOT && s.quick != QuickShot.ROCKET || c == Capture.HYPERLAPSE && s.hyper == Hyperlapse.CIRCLE)) plan?.subject?.let { p -> Say("Your subject is the spot in the middle of the picture, ${Fmt.far(distance(p, t.position ?: p))} away.") }
                 if (plan != null) Say("Press Fn, move a stick or tap STOP to stop at once.")
@@ -95,17 +95,21 @@ private val SHORT = mapOf(Setting.EXPOSURE_MODE to "Mode", Setting.EXPOSURE_VALU
     // Brightness can be changed while filming. The rest cannot.
     fun can(k: Setting) = !busy && (!recording || k == Setting.EXPOSURE_VALUE || manual && (k == Setting.ISO || k == Setting.SHUTTER))
     Column(m, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        open?.takeIf { it in shown && can(it) }?.let { k -> o[k]?.let { v -> Row(Modifier.widthIn(max = 460.dp).background(Panel, RoundedCornerShape(10.dp)).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        val pick = open?.takeIf { it in shown && can(it) }; val (left, ready) = live { val t = s.telemetry; (if (!t.cardReady) "No card" else if (!filming) "${t.photosLeft} left" else if (t.videoLeft > 0) "${Fmt.time(t.videoLeft.toDouble())} left" else "") to t.cardReady }
+        val room = @Composable { m: Modifier -> if (left.isNotEmpty()) Text(left, m.padding(horizontal = 6.dp), color = if (ready) Color.White else MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+        if (pro && pick == null) room(Modifier.background(Shade, RoundedCornerShape(6.dp)))
+        pick?.let { k -> o[k]?.let { v -> Row(Modifier.widthIn(max = 460.dp).background(Panel, RoundedCornerShape(10.dp)).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(k.title, Modifier.padding(end = 10.dp), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold); key(k) { Strip(v.choices.map { it.id }, v.value, { id -> v.choices.first { it.id == id }.title }, Modifier.weight(1f, false)) { s.change(k, it) } }
             IconButton({ open = null }) { Icon(Icons.Default.Close, "Close ${k.title}", tint = Color.White) } } } }
         Row(Modifier.background(Shade, RoundedCornerShape(8.dp)).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f, false).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
             if (!manual) { val on = live { s.exposureLocked }; Cell("AE", if (on) "Locked" else "Lock", !busy, on, if (on) "Unlock brightness" else "Lock brightness") { s.lockExposure(!on) } }
             shown.forEach { k -> o[k]?.let { v -> Cell(SHORT[k] ?: k.title, v.title, can(k), open == k, "${k.title}, ${v.title}") { open = if (open == k) null else k } } }
-            val (left, ready) = live { val t = s.telemetry; (if (!t.cardReady) "No card" else if (!filming) "${t.photosLeft} left" else if (t.videoLeft > 0) "${Fmt.time(t.videoLeft.toDouble())} left" else "") to t.cardReady }
-            if (left.isNotEmpty()) Text(left, Modifier.padding(horizontal = 6.dp), color = if (ready) Color.White else MaterialTheme.colorScheme.error, fontSize = 12.sp)
+            }
+            if (!pro) room(Modifier)
             TextButton({ open = null; Model.usePro(!pro) }, Modifier.semantics { contentDescription = if (pro) "PRO, change to automatic" else "AUTO, change to professional" }) { Text(if (pro) "PRO" else "AUTO", fontWeight = FontWeight.Black) }
         }
     }
 }
-@Composable private fun Cell(n: String, v: String, on: Boolean, lit: Boolean, about: String, go: () -> Unit) = TextButton(go, Modifier.semantics { contentDescription = about }, enabled = on, contentPadding = PaddingValues(horizontal = 7.dp)) { Column(Modifier.alpha(on), horizontalAlignment = Alignment.CenterHorizontally) { Text(n, fontSize = 10.sp, lineHeight = 12.sp, color = Dim); Text(v, color = if (lit) MaterialTheme.colorScheme.secondary else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold) } }
+@Composable private fun Cell(n: String, v: String, on: Boolean, lit: Boolean, about: String, go: () -> Unit) = TextButton(go, Modifier.semantics { contentDescription = about }, enabled = on, contentPadding = PaddingValues(horizontal = 5.dp)) { Column(Modifier.alpha(on), horizontalAlignment = Alignment.CenterHorizontally) { Text(n, fontSize = 10.sp, lineHeight = 12.sp, color = Dim); Text(v, color = if (lit) MaterialTheme.colorScheme.secondary else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold) } }
 private fun Modifier.alpha(on: Boolean) = if (on) this else graphicsLayer { alpha = .45f }

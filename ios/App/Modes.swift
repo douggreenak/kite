@@ -61,7 +61,7 @@ struct ModePicker: View {
             tiles(Hyperlapse.entries, s.hyper, \.title, { g.of(h: $0) }) { h in change { s.hyper = h } }; say(s.hyper.note + ".")
             values("Length of the video", [3, 5, 8], Int(s.lapseSeconds), { "\($0) s" }) { n in change { s.lapseSeconds = Int32(n) } }
             if s.hyper == .forward || s.hyper == .rise { values("Distance", [10.0, 20, 40, 80], s.driftSize, metres) { d in change { s.driftSize = d } } }
-        } else { tiles(Panorama.entries, s.pano, \.title, { g.of(p: $0) }) { p in change { s.pano = p } }; say(s.pano.note + ". After you land, open Album to join them into one picture.") }
+        } else { tiles(Panorama.entries, s.pano, \.title, { g.of(p: $0) }) { p in change { s.pano = p } }; say("After you land, open Album to join them into one picture.") }
     }
     @ViewBuilder private func about(_ s: KiteSession, _ t: Telemetry, _ plan: ShotPlan, _ no: String?) -> some View {
         let aimed = s.capture == .quickshot && s.quick != .rocket || s.capture == .hyperlapse && s.hyper == .circle
