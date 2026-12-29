@@ -33,6 +33,8 @@ class FlightUiTest {
     /** The screen can redraw between finding a button and pressing it. The press has not happened then, so it is safe to look again. */
     private fun press(get: () -> UiObject2) { for (i in 0..4) try { get().click(); break } catch (e: StaleObjectException) { if (i == 4) throw e; Thread.sleep(400); refresh() }; Thread.sleep(400) }
     private fun tap(t: String) = press { find(t) }
+    /** Answers Kite's question, once it is on the screen. Its button has the same name as the one that asked. */
+    private fun confirm(t: String) { find("Cancel"); press { find(t); d.findObjects(By.text(t)).last() } }
 
     @Before fun open() {
         d.executeShellCommand("settings put secure immersive_mode_confirmations confirmed") // Android's own one-time hint about full screen
@@ -47,9 +49,9 @@ class FlightUiTest {
     private fun scrollTo(t: String) { for (i in 0..32) { if (d.findObject(By.text(t)) != null) return; val w = d.displayWidth; val h = d.displayHeight; val (a, b) = if (i < 17) 78 to 55 else 60 to 75; d.swipe(w / 2, h * a / 100, w / 2, h * b / 100, 60); Thread.sleep(400) }; find(t, 2) }
 
     @Test fun a_manualFlight() {
-        tap("Fly"); find("SIMULATOR"); shot("1-fly"); tap("Take off"); shot("2-takeoff-question"); d.findObjects(By.text("Take off")).last().click()
+        tap("Fly"); find("SIMULATOR"); shot("1-fly"); tap("Take off"); shot("2-takeoff-question"); confirm("Take off")
         find("STOP", 15); d.wait(Until.findObject(By.text("Normal")), 10_000); shot("3-hovering")
-        tap("Land"); d.findObjects(By.text("Land")).last().click(); find("Take off", 20)
+        tap("Land"); confirm("Land"); find("Take off", 20)
         tap("Flights"); Thread.sleep(4500); shot("4-flights")
     }
 
@@ -78,7 +80,7 @@ class FlightUiTest {
 
     /** Normal flying: photos, video, a QuickShot stopped by Fn, a panorama, settings, then the album. */
     @Test fun a1_normalFlying() {
-        shot("20-home"); tap("Normal flying"); find("SIMULATOR"); shot("21-normal"); tap("Take off"); d.findObjects(By.text("Take off")).last().click(); find("Land", 15); d.wait(Until.findObject(By.text("Normal")), 10_000)
+        shot("20-home"); tap("Normal flying"); find("SIMULATOR"); shot("21-normal"); tap("Take off"); confirm("Take off"); find("Land", 15); d.wait(Until.findObject(By.text("Normal")), 10_000)
         gone("STOP", 10) // it stays for two seconds after takeoff, then flying is by hand
         desc("Take photo").click(); find("Photo taken."); shot("22-photo")
         tap("Photo"); find("QuickShots"); shot("23-modes"); tap("Video"); d.pressBack(); desc("Record video").click(); Thread.sleep(3000); desc("Stop").click(); desc("Record video")
@@ -86,19 +88,19 @@ class FlightUiTest {
         tap("Fn"); gone("STOP", 8); shot("26-stopped")
         tap("Pano"); tap("QuickShots"); starts("Needs clear air", 5); shot("27-quickshot"); tap("Rocket"); starts("Start rocket", 5).click(); find("STOP", 15); Thread.sleep(4000); shot("27b-rocket"); tap("Fn"); gone("STOP", 8); desc("Set up")
         desc("Flight settings").click(); find("Maximum height"); shot("28-safety"); tap("Camera"); scrollTo("ISO"); shot("29-camera"); tap("Control"); scrollTo("Calibrate camera gimbal"); shot("30-control"); tap("Signal"); scrollTo("Live stream…"); shot("30b-signal"); tap("About"); find("Simulated Mini 2"); shot("30c-about"); d.pressBack()
-        tap("Land"); d.findObjects(By.text("Land")).last().click(); find("Take off", 60); tap("Album"); find("On the drone"); Thread.sleep(1500); shot("31-album"); desc("DJI_0001.JPG")
+        tap("Land"); confirm("Land"); find("Take off", 60); tap("Album"); find("On the drone"); Thread.sleep(1500); shot("31-album"); desc("DJI_0001.JPG")
         d.pressBack(); find("Take off"); d.pressBack(); tap("Find my drone"); starts("Last seen", 5); Thread.sleep(3000); shot("32-find")
     }
 
     /** A whole panorama joined into one picture, then a video copied while recording, trimmed and saved. */
     @Test fun a2_panoramaAndVideo() {
         tap("Normal flying"); find("SIMULATOR"); desc("Flight settings").click(); find("Airspace here"); shot("33-airspace"); tap("Camera"); scrollTo("Histogram"); desc("Histogram").click(); scrollTo("Save the live picture while recording"); desc("Save the live picture while recording").click(); d.pressBack()
-        tap("Take off"); d.findObjects(By.text("Take off")).last().click(); find("Land", 15); gone("STOP", 15); repeat(3) { tap("Up"); Thread.sleep(2500) }
+        tap("Take off"); confirm("Take off"); find("Land", 15); gone("STOP", 15); repeat(3) { tap("Up"); Thread.sleep(2500) }
         desc("Histogram"); shot("34-histogram")
         // The test before this one leaves it on QuickShots.
         (d.findObject(By.text("QuickShots")) ?: find("Photo")).click(); tap("Video"); d.pressBack(); desc("Record video").click(); Thread.sleep(9000); desc("Stop").click(); desc("Record video")
         tap("Video"); tap("Pano"); starts("Start wide", 5).click(); find("STOP", 15); gone("STOP", 180)
-        tap("Land"); d.findObjects(By.text("Land")).last().click(); find("Take off", 60)
+        tap("Land"); confirm("Land"); find("Take off", 60)
         tap("Album"); find("Your last panorama, 9 photos", 20); shot("35-album-panorama"); tap("Join into one picture"); starts("Your panorama is saved", 180); Thread.sleep(2500); shot("36-panorama-joined")
         refresh() // the new panorama has just moved the video along
         look(By.descStartsWith("LIVE_"), "live copy", 10).click(); find("Save as a new video"); Thread.sleep(2500); shot("37-video"); tap("Play"); Thread.sleep(1500)
@@ -107,7 +109,7 @@ class FlightUiTest {
 
     /** Every mode's panel, the full camera bar, then a hyperlapse made into a video. */
     @Test fun a5_modesAndHyperlapse() {
-        tap("Normal flying"); find("SIMULATOR"); tap("Take off"); d.findObjects(By.text("Take off")).last().click(); find("Land", 15); gone("STOP", 15); repeat(2) { tap("Up"); Thread.sleep(2500) }
+        tap("Normal flying"); find("SIMULATOR"); tap("Take off"); confirm("Take off"); find("Land", 15); gone("STOP", 15); repeat(2) { tap("Up"); Thread.sleep(2500) }
         desc("AUTO, change to professional").click(); look(By.descStartsWith("White balance"), "white balance", 5).click(); find("White balance"); Thread.sleep(600); shot("50-white-balance"); desc("Close White balance").click()
         look(By.descStartsWith("Exposure"), "exposure", 5).click(); tap("Manual"); look(By.descStartsWith("ISO"), "ISO", 5).click(); tap("200"); Thread.sleep(500); shot("51-manual"); look(By.desc("ISO, 200"), "ISO 200", 5)
         look(By.descStartsWith("Exposure"), "exposure", 5).click(); tap("Auto"); desc("PRO, change to automatic").click()
@@ -119,7 +121,7 @@ class FlightUiTest {
 
     /** How much work the flying screen makes for the phone while the drone hovers. Written down, not judged, because test machines differ. */
     @Test fun a3_effort() {
-        tap("Normal flying"); find("SIMULATOR"); tap("Take off"); d.findObjects(By.text("Take off")).last().click(); find("Land", 15); gone("STOP", 15); Thread.sleep(3000)
+        tap("Normal flying"); find("SIMULATOR"); tap("Take off"); confirm("Take off"); find("Land", 15); gone("STOP", 15); Thread.sleep(3000)
         d.executeShellCommand("dumpsys gfxinfo ${inst.targetContext.packageName} reset"); val cpu = android.os.Process.getElapsedCpuTime(); val at = android.os.SystemClock.elapsedRealtime()
         var main = 0L; inst.runOnMainSync { main = android.os.SystemClock.currentThreadTimeMillis() }; Thread.sleep(20_000); inst.runOnMainSync { main = android.os.SystemClock.currentThreadTimeMillis() - main }
         val sec = (android.os.SystemClock.elapsedRealtime() - at) / 1000.0
@@ -127,12 +129,12 @@ class FlightUiTest {
         File(shots, "effort.txt").writeText("All threads %.0f%% of one core, main thread %.0f%%. %s\n".format((android.os.Process.getElapsedCpuTime() - cpu) / sec / 10, main / sec / 10, frames))
         land()
     }
-    private fun land() { tap("Land"); d.findObjects(By.text("Land")).last().click(); find("Take off", 90) }
+    private fun land() { tap("Land"); confirm("Land"); find("Take off", 90) }
 
     /** The dial, drone status, brightness lock, large map, Fn's second press, and the battery's own return home. */
     @Test fun a4_dialStatusAndReturn() {
         tap("How to fly"); find("1. Before you go"); tap("3. The sticks"); shot("40-guide"); d.pressBack()
-        tap("Normal flying"); find("SIMULATOR"); tap("Take off"); d.findObjects(By.text("Take off")).last().click(); find("Land", 15); gone("STOP", 15); repeat(2) { tap("Up"); Thread.sleep(2500) }
+        tap("Normal flying"); find("SIMULATOR"); tap("Take off"); confirm("Take off"); find("Land", 15); gone("STOP", 15); repeat(2) { tap("Up"); Thread.sleep(2500) }
         desc("Show the dial").click(); look(By.descStartsWith("Direction dial"), "dial", 5); val sim = Model.session!!.link as kite.core.SimDrone
         inst.runOnMainSync { sim.pilot = kite.core.Vec2(5.0, 5.0) }; Thread.sleep(6000); shot("41-dial"); inst.runOnMainSync { sim.pilot = kite.core.Vec2(0.0, 0.0) }
         desc("Hide this").click(); shot("42-hidden"); desc("Show the map").click()
