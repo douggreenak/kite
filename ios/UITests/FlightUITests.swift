@@ -3,7 +3,7 @@ import XCTest
 /// Drives the real screens in the simulator, flying the simulated drone.
 final class FlightUITests: XCTestCase {
     let app = XCUIApplication()
-    override func setUp() { continueAfterFailure = false; app.launch(); if !["test4", "test5", "test6", "test7"].contains(where: name.contains) { tap("Mapping and missions") } }
+    override func setUp() { continueAfterFailure = false; app.launch(); if !["test4", "test5", "test6", "test7", "test8"].contains(where: name.contains) { tap("Mapping and missions") } }
     private func shot(_ n: String) { let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = n; a.lifetime = .keepAlways; add(a) }
     private func tap(_ n: String, _ wait: Double = 10) { let b = app.buttons[n].firstMatch; XCTAssert(b.waitForExistence(timeout: wait), "no button \(n)"); b.tap() }
     private func text(_ part: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch }

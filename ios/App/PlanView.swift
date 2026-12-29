@@ -124,6 +124,8 @@ struct Editor: View {
                 Button("Save") { if let r = ready { model.save(r); close() } }.disabled(ready == nil); Spacer()
                 Button("Fly") { if let r = ready { model.save(r); fly(r) } }.buttonStyle(.borderedProminent).disabled(ready == nil).accessibilityIdentifier("fly-mission")
             }.padding(12)
+            // Kept out of the list, so that small phones always show it.
+            if let s = m.mapping { summary(s) }
             Form {
                 TextField("Name", text: Binding(get: { m.name }, set: { m = m.renamed(to: String($0.prefix(60))) }))
                 if let s = m.mapping { mapping(s) } else { waypoint }
@@ -133,6 +135,16 @@ struct Editor: View {
                 Toggle("Return home when finished", isOn: Binding(get: { m.finish == .returnHome }, set: { change(m.finishing(home: $0)) }))
             }
         }.background(Color.night)
+    }
+
+    @ViewBuilder private func summary(_ s: MappingSettings) -> some View {
+        if let p = plan, p.mission != nil {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(model.area(p.areaSquareMetres)), \(p.photoCount) photos").bold()
+                Text("About \(Int((p.estimate.seconds / 60).rounded())) minutes, \(p.estimate.batteries) \(p.estimate.batteries == 1 ? "battery" : "batteries")")
+                if let solid = MappingPlanner.shared.secondsFor3D(s: s, takeoff: nil, terrain: model.terrain), solid.doubleValue > p.estimate.seconds { Text("As a 3D model: \(Int((solid.doubleValue / 60).rounded())) minutes").foregroundStyle(.secondary) }
+            }.font(.subheadline).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.bottom, 8)
+        } else if let e = plan?.error { Text(e).font(.subheadline).foregroundStyle(Color.sun).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.bottom, 8) }
     }
 
     @ViewBuilder private func mapping(_ s: MappingSettings) -> some View {
@@ -145,14 +157,7 @@ struct Editor: View {
             Picker("Make", selection: Binding(get: { s.preset.flat }, set: { set(s.withGoal(goal: $0 ? .quickMap : .terrain3d)) })) { Text("Map").tag(true); Text("3D model").tag(false) }.pickerStyle(.segmented)
             if !s.preset.flat { Picker("Best for", selection: Binding(get: { s.preset }, set: { set(s.withGoal(goal: $0)) })) { ForEach(MappingPreset.entries.filter { !$0.flat }, id: \.self) { Text($0.title).tag($0) } } }
             Text(s.preset.summary).font(.footnote).foregroundStyle(.secondary)
-            if let p = plan, p.mission != nil {
-                VStack(alignment: .leading) {
-                    Text("\(model.area(p.areaSquareMetres)), \(p.photoCount) photos").bold()
-                    Text("About \(Int((p.estimate.seconds / 60).rounded())) minutes, \(p.estimate.batteries) \(p.estimate.batteries == 1 ? "battery" : "batteries")")
-                    if let solid = MappingPlanner.shared.secondsFor3D(s: s, takeoff: nil, terrain: model.terrain), solid.doubleValue > p.estimate.seconds { Text("As a 3D model: \(Int((solid.doubleValue / 60).rounded())) minutes").foregroundStyle(.secondary) }
-                    Text(String(format: "Detail: %.1f cm per pixel", p.detailCm))
-                }
-            } else if let e = plan?.error { Text(e).foregroundStyle(Color.sun) }
+            if let p = plan, p.mission != nil { Text(String(format: "Detail: %.1f cm per pixel", p.detailCm)) }
         }
         Section {
             Slide("Height above ground", s.heightAboveGround, 15...120, 1, model.height) { set(s.withHeight(m: $0)) }
