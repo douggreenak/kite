@@ -30,7 +30,9 @@ class FlightUiTest {
     private fun find(t: String, sec: Long = 10) = look(By.text(t), t, sec)
     private fun desc(t: String, sec: Long = 10) = look(By.desc(t), t, sec)
     private fun starts(t: String, sec: Long) = look(By.textStartsWith(t), t, sec)
-    private fun tap(t: String) { find(t).click(); Thread.sleep(400) }
+    /** The screen can redraw between finding a button and pressing it. The press has not happened then, so it is safe to look again. */
+    private fun press(get: () -> UiObject2) { try { get().click() } catch (e: StaleObjectException) { Thread.sleep(300); get().click() }; Thread.sleep(400) }
+    private fun tap(t: String) = press { find(t) }
 
     @Before fun open() {
         d.executeShellCommand("settings put secure immersive_mode_confirmations confirmed") // Android's own one-time hint about full screen
@@ -110,7 +112,7 @@ class FlightUiTest {
         look(By.descStartsWith("Exposure"), "exposure", 5).click(); tap("Manual"); look(By.descStartsWith("ISO"), "ISO", 5).click(); tap("200"); Thread.sleep(500); shot("51-manual"); look(By.desc("ISO, 200"), "ISO 200", 5)
         look(By.descStartsWith("Exposure"), "exposure", 5).click(); tap("Auto"); desc("PRO, change to automatic").click()
         (d.findObject(By.text("QuickShots")) ?: d.findObject(By.text("Pano")) ?: d.findObject(By.text("Video")) ?: find("Photo")).click(); Thread.sleep(500); tap("Photo"); tap("AEB"); shot("52-photo-modes"); tap("Timed"); find("A photo every"); shot("53-timed")
-        tap("Pano"); tap("Vertical"); starts("Start vertical", 5); shot("54-pano"); tap("QuickShots"); tap("Helix"); starts("Start helix", 5); shot("55-quickshots"); tap("Hyperlapse"); tap("Circle"); starts("Start circle", 5); shot("56-hyperlapse"); tap("Still"); tap("3 s"); starts("Start still", 5).click(); find("STOP", 15)
+        tap("Pano"); tap("Vertical"); starts("Start vertical", 5); shot("54-pano"); tap("QuickShots"); tap("Helix"); starts("Start helix", 5); shot("55-quickshots"); tap("Hyperlapse"); tap("Circle"); starts("Start circle", 5); shot("56-hyperlapse"); tap("Still"); tap("3 s"); press { starts("Start still", 5) }; find("STOP", 15)
         d.wait(Until.findObject(By.textContains(" of 75")), 15_000); shot("57-hyperlapse-flying"); gone("STOP", 260)
         land(); tap("Album"); find("Your last hyperlapse, 75 photos", 20); shot("58-album-hyperlapse"); tap("Make video"); starts("Your hyperlapse is saved", 180); refresh(); look(By.descStartsWith("HYPER_"), "hyperlapse video", 15).click(); find("Save as a new video"); Thread.sleep(2500); tap("Play"); Thread.sleep(1500); shot("59-hyperlapse-video")
     }
