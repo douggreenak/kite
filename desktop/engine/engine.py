@@ -171,7 +171,7 @@ def find_cameras(job, folder):
         with open("cameras.done") as f: return json.load(f)
     import pycolmap as cm
     photos = job["photos"]; names = [p["name"] for p in photos]; q = job["quality"]; n = len(names); cpu = max(1, (os.cpu_count() or 2) - 1)
-    import share; fleet = job.get("fleet")
+    import share; fleet = os.environ.get("SPLATTER_FLEET")
     say(0, "looking at the photos")
     if fleet: share.look(cm, photos, folder, job)
     else: look(cm, photos, folder, share.feature_settings(cm, q))
@@ -233,7 +233,7 @@ def dense(job, folder):
     tool("InterfaceCOLMAP", "-i", "dense", "-o", "scene.mvs", "--image-folder", "images")
     fine = ["--resolution-level", 2 if job["task"] == "map" and job["detail"] == "medium" else 1, "--min-resolution", 320]
     say(.66, "making detailed 3D points")
-    if job.get("fleet"): import share; share.depths(cm, [*fine, *light]); say(.75, "joining the 3D points")
+    if os.environ.get("SPLATTER_FLEET"): import share; share.depths(cm, [*fine, *light]); say(.75, "joining the 3D points")
     tool("DensifyPointCloud", "scene.mvs", "-o", "dense.mvs", *fine, "--crop-to-roi", 0, "--max-threads", max(1, (os.cpu_count() or 2) - 1), *light)
     open("dense.done", "w").close()
 

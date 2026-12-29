@@ -6,6 +6,7 @@ dependencies {
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
+    implementation("com.github.oshi:oshi-core:6.6.5") // processor, memory, disk, network and graphics card readings
     implementation("com.drewnoakes:metadata-extractor:2.19.0")
     testImplementation(kotlin("test"))
 }
@@ -19,7 +20,7 @@ compose.desktop.application {
         targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
         packageName = "Splatter"; packageVersion = "1.1.0"
         description = "Turn photos into Gaussian splats, 3D models and maps"; vendor = "Splatter"
-        modules("java.net.http", "jdk.httpserver", "jdk.crypto.ec", "jdk.unsupported", "jdk.management", "java.naming")
+        modules("java.net.http", "jdk.httpserver", "jdk.crypto.ec", "jdk.unsupported", "jdk.management", "java.naming", "java.management")
         macOS { bundleID = "com.bethelfairbanks.splatter"; minimumSystemVersion = if (System.getProperty("os.arch") == "aarch64") "15.0" else "13.0"; iconFile.set(project.file("icons/splatter.icns")) }
         // The same upgrade code as when the app was called Kite, so installing Splatter replaces it. Raise packageVersion for each release.
         windows { menu = true; menuGroup = "Splatter"; shortcut = true; perUserInstall = true; upgradeUuid = "6c1f0c1e-7f0e-4c0f-9a56-0f2d6a4e7b11"; iconFile.set(project.file("icons/splatter.ico")) }

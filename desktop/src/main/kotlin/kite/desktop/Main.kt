@@ -143,7 +143,7 @@ class Build(val dir: File) {
     private fun sameKey(s: SplatJob) = s.photos.sorted().joinToString("\n") + (if (s.quality == SplatQuality.PREVIEW) "\nquick" else "\nfull")
     private fun engine(work: File, names: List<String>, task: String, find: String, detail: String, say: (Float, String) -> Unit): File {
         val p = App.library.load(dir) ?: throw EngineError("The project could not be read."); val use = p.photos.filter { it.name in names }.ifEmpty { names.map { Photo(it) } }; val t0 = System.nanoTime()
-        return Here.run(work, use, File(dir, "photos"), p.mode, task, find, detail, { stop }) { f, t, l -> log = l; val min = ((System.nanoTime() - t0) / 60e9).toInt(); say(f, t + if (min > 0) " ($min min so far)" else "") }
+        return Here.run(work, use, File(dir, "photos"), p.mode, task, find, detail, { stop }, Fleet.ready, p.name) { f, t, l -> log = l; val min = ((System.nanoTime() - t0) / 60e9).toInt(); say(f, t + if (min > 0) " ($min min so far)" else "") }
     }
     private fun watch(j: Job) = watch(j, { App.change(dir) { it.copy(job = null) } }) { n ->
         step = "Saving the results…"; part = null; n.fetch(j.id, File(dir, "results")); App.change(dir) { it.copy(job = null, built = true) }
@@ -200,7 +200,13 @@ class Build(val dir: File) {
         c.write({ File(dir, "photos/$it") }, data, q.pixels, { stop }) { part = it.toFloat() / c.shots.size }
         if (stop) return
         step = "Step 3 of 3: making the splat"; part = null
-        val made = Brush.train(data, q, { stop }) { n, sec ->
+        val hub = Fleet.ready; val where = hub?.let { h -> Fleet.splatsOn.ifEmpty { h.bestForSplats() }.takeIf { it != Hub.HERE } }
+        val made = if (where != null) File(work, "splat-made.ply").also { f -> f.delete()
+            // One splat cannot be split up, so it goes to the computer with the best graphics card.
+            val files = data.walkTopDown().filter { it.isFile }.associate { "data/" + it.relativeTo(data).invariantSeparatorsPath to it.relativeTo(work).invariantSeparatorsPath }
+            val piece = Piece("splat", "splat", "Making a splat", q.steps.toDouble(), files, mapOf("splat.ply" to f.name), kotlinx.serialization.json.JsonObject(mapOf("quality" to kotlinx.serialization.json.JsonPrimitive(q.name))))
+            hub.run(work, listOf(piece), p.name, { stop }, where, { k, _ -> part = k.toFloat(); step = "Step 3 of 3: making the splat on ${hub.name(where)}, ${(k * 100).toInt()}%" }) { _, desk, end, tell -> doPiece("splat", piece.spec, desk, end, tell) }
+        } else Brush.train(data, q, { stop }) { n, sec ->
             part = n.toFloat() / q.steps; val left = sec / n * (q.steps - n)
             step = "Step 3 of 3: making the splat, about ${if (left < 90) "a minute" else if (left < 5400) "${(left / 60).roundToInt()} minutes" else "${(left / 3600).roundToInt()} hours"} left"
             slow = sec / n * q.steps > 4 * 3600
@@ -278,21 +284,23 @@ private val colors = darkColorScheme(primary = Color(0xFF5BC8FF), onPrimary = Co
     surfaceContainer = Color(0xFF1D2933), surfaceContainerHigh = Color(0xFF1D2933), surfaceContainerHighest = Color(0xFF233341), surfaceContainerLow = Color(0xFF17212B))
 
 @Composable
-fun Root() = MaterialTheme(colors) { Surface(Modifier.fillMaxSize().takesFiles(), color = MaterialTheme.colorScheme.background) { Row {
+fun Root() = MaterialTheme(colors) { Surface(Modifier.fillMaxSize().then(if (Fleet.helper == null) Modifier.takesFiles() else Modifier), color = MaterialTheme.colorScheme.background) { val helping = Fleet.helper; if (helping != null) HelperScreen(helping) else Row {
     NavigationRail(Modifier.width(112.dp), containerColor = MaterialTheme.colorScheme.surface) {
         Text("Splatter", Modifier.padding(vertical = 20.dp), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.secondary)
-        for (s in listOf("Projects", "Panorama", "Plan", "Settings")) NavigationRailItem(App.screen == s, { App.close(); App.screen = s; App.editing = null }, { Text(when (s) { "Projects" -> "▦"; "Panorama" -> "◎"; "Plan" -> "✎"; else -> "⚙" }, fontSize = 22.sp) }, label = { Text(s) })
+        for (s in listOf("Projects", "Panorama", "Plan", "Fleet", "Settings")) NavigationRailItem(App.screen == s, { App.close(); App.screen = s; App.editing = null }, { Text(when (s) { "Projects" -> "▦"; "Panorama" -> "◎"; "Plan" -> "✎"; "Fleet" -> "⛭"; else -> "⚙" }, fontSize = 22.sp) }, label = { Text(s) })
     }
     Box(Modifier.fillMaxSize()) {
         val o = App.open; val e = App.editing
-        when (App.screen) { "Projects" -> if (o != null) key(o) { ProjectScreen(o) } else ProjectList(); "Panorama" -> PanoramaScreen(); "Plan" -> if (e != null) key(e.id) { Planner(e) } else PlanList(); else -> SettingsScreen() }
+        when (App.screen) { "Projects" -> if (o != null) key(o) { ProjectScreen(o) } else ProjectList(); "Panorama" -> PanoramaScreen(); "Plan" -> if (e != null) key(e.id) { Planner(e) } else PlanList(); "Fleet" -> FleetScreen(); else -> SettingsScreen() }
         App.message?.let { Snackbar(Modifier.align(Alignment.BottomCenter).padding(20.dp), action = { TextButton({ App.message = null }) { Text("OK") } }) { Text(it) } }
     }
 } } }
 
 fun main(args: Array<String>) {
     if (args.firstOrNull() == "--check") kotlin.system.exitProcess(if (selfCheck(args.drop(1))) 0 else 1)
-    Tiles.folder = File(App.library.root, ".map-cache"); App.resume()
+    Tiles.folder = File(App.library.root, ".map-cache")
+    if (args.firstOrNull() == "--helper") { Fleet.startHelper(args[1], args[2], keep = false); while (true) { Thread.sleep(5000); val h = Fleet.helper!!; println("${h.state}; ${h.doing?.let { "${it.title} ${(it.part * 100).toInt()}%" } ?: "free"}; ${h.done} done${h.trouble?.let { "; $it" } ?: ""}") } }
+    Fleet.restore(); if (Fleet.helper == null) App.resume()
     val icon = App::class.java.getResourceAsStream("/splatter.png")!!.use { androidx.compose.ui.graphics.painter.BitmapPainter(org.jetbrains.skia.Image.makeFromEncoded(it.readBytes()).toComposeImageBitmap()) }
     application { Window(::exitApplication, rememberWindowState(size = DpSize(1240.dp, 820.dp)), title = "Splatter", icon = icon) { window.minimumSize = java.awt.Dimension(900, 600); Root() } }
 }
