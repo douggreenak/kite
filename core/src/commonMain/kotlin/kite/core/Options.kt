@@ -62,14 +62,24 @@ data class Info(val name: String, val value: String)
 
 enum class PhotoMode { SINGLE, BRACKET, TIMED }
 
+/** The camera modes as DJI Fly groups them. */
+enum class CaptureGroup(val title: String) { PHOTO("Photo"), VIDEO("Video"), QUICKSHOT("QuickShots"), HYPERLAPSE("Hyperlapse"), PANORAMA("Pano");
+    val modes: List<Capture> get() = Capture.entries.filter { it.group == this }
+}
+
 /** What the shutter button does. */
-enum class Capture(val title: String, val note: String) {
-    PHOTO("Photo", "One photo"),
-    BRACKET("AEB", "Three photos from dark to bright, to combine later"),
-    TIMED("Timed", "A photo every few seconds until you stop it"),
-    VIDEO("Video", "Tap to start and stop"),
-    QUICKSHOT("QuickShots", "The drone flies a short move by itself while filming"),
-    PANORAMA("Panorama", "The drone turns and takes a set of overlapping photos"),
+enum class Capture(val title: String, val note: String, val group: CaptureGroup) {
+    PHOTO("Single", "One photo each time you press the button", CaptureGroup.PHOTO),
+    BRACKET("AEB", "Three photos from dark to bright, to combine later", CaptureGroup.PHOTO),
+    TIMED("Timed", "A photo every few seconds until you stop it", CaptureGroup.PHOTO),
+    VIDEO("Video", "Press to start and stop", CaptureGroup.VIDEO),
+    QUICKSHOT("QuickShots", "The drone flies a short move by itself while filming", CaptureGroup.QUICKSHOT),
+    HYPERLAPSE("Hyperlapse", "Many photos over a few minutes, made into a few seconds of video", CaptureGroup.HYPERLAPSE),
+    PANORAMA("Pano", "The drone turns and takes a set of overlapping photos", CaptureGroup.PANORAMA);
+    /** True when the drone flies the shot, so it is set up before it starts. */
+    /** What the button that opens the modes says. */
+    val button: String get() = if (this == PHOTO) "Photo" else title
+    val flies: Boolean get() = this == QUICKSHOT || this == HYPERLAPSE || this == PANORAMA
 }
 
 /** A photo or video on the drone's memory card. */

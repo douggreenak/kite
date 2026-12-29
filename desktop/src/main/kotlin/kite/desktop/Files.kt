@@ -203,3 +203,16 @@ fun suggestName(from: List<File>, photos: List<Photo>, mode: Mode): String {
     val day = photos.mapNotNull { it.time }.minOrNull() ?: System.currentTimeMillis()
     return (if (mode == Mode.DJI) "Flight " else "Photos ") + java.text.SimpleDateFormat("MMM d yyyy").format(java.util.Date(day))
 }
+
+/** Opens a web page, file or folder in whatever the computer normally uses. */
+fun openOutside(target: String) {
+    val f = File(target)
+    try {
+        val os = System.getProperty("os.name").lowercase()
+        when {
+            "linux" in os -> ProcessBuilder("xdg-open", target).start()
+            f.exists() -> java.awt.Desktop.getDesktop().open(f)
+            else -> java.awt.Desktop.getDesktop().browse(java.net.URI(target))
+        }
+    } catch (e: Exception) { }
+}

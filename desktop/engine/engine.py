@@ -133,12 +133,35 @@ def look(cm, photos, folder, s):
         o = cm.ImageReaderOptions(); known = kind != "None" and f35 > 0
         if known: o.camera_params = f"{f35 / 35 * max(w, h)},{w / 2},{h / 2},0,0"
         cm.extract_features("db.db", folder, image_names=names, camera_mode=cm.CameraMode.SINGLE if known else cm.CameraMode.PER_IMAGE, camera_model="RADIAL", reader_options=o, sift_options=s, device=cm.Device.cpu)
+    priors(cm, photos)
+
+
+def list_photos(cm, photos, folder):
+    """Puts the photos and their lenses in the list, without looking at them yet."""
+    cm.Database("db.db").close()
+    if folder == "images": cm.import_images("db.db", folder, camera_mode=cm.CameraMode.AUTO, image_names=[p["name"] for p in photos], options=radial(cm)); priors(cm, photos); return
+    groups = {}
+    for p in photos: groups.setdefault(p["lens"], []).append(p["name"])
+    for (make, kind, f35, w, h), names in groups.items():
+        o = radial(cm); known = kind != "None" and f35 > 0
+        if known: o.camera_params = f"{f35 / 35 * max(w, h)},{w / 2},{h / 2},0,0"
+        cm.import_images("db.db", folder, camera_mode=cm.CameraMode.SINGLE if known else cm.CameraMode.PER_IMAGE, image_names=names, options=o)
+    priors(cm, photos)
+
+
+def radial(cm): o = cm.ImageReaderOptions(); o.camera_model = "RADIAL"; return o
+
+
+def priors(cm, photos):
     db = cm.Database("db.db")
     try:
         ids = {i.name: i.image_id for i in db.read_all_images()}
         for p in photos:
             if p.get("lat") is not None and p["name"] in ids and not db.exists_pose_prior(ids[p["name"]]): db.write_pose_prior(ids[p["name"]], cm.PosePrior(np.array([p["lat"], p["lon"], p.get("alt") or 0.0]), cm.PosePriorCoordinateSystem.WGS84))
     finally: db.close()
+
+
+def pairs(g): return {(min(a, b), max(a, b)) for a, b in g.all_pairs() if a != b}
 
 
 def find_cameras(job, folder):
@@ -148,16 +171,22 @@ def find_cameras(job, folder):
         with open("cameras.done") as f: return json.load(f)
     import pycolmap as cm
     photos = job["photos"]; names = [p["name"] for p in photos]; q = job["quality"]; n = len(names); cpu = max(1, (os.cpu_count() or 2) - 1)
-    size, feats = {"low": (1600, 6000), "medium": (2400, 8000), "high": (3200, 10000)}[q]
-    s = cm.SiftExtractionOptions(); s.max_image_size = size; s.max_num_features = feats; s.num_threads = min(cpu, 4 if q == "high" else cpu); s.use_gpu = False
-    say(0, "looking at the photos"); look(cm, photos, folder, s)
+    import share; fleet = os.environ.get("SPLATTER_FLEET")
+    say(0, "looking at the photos")
+    if fleet: share.look(cm, photos, folder, job)
+    else: look(cm, photos, folder, share.feature_settings(cm, q))
     say(.15, "comparing the photos"); m = cm.SiftMatchingOptions(); m.use_gpu = False; m.num_threads = cpu
     placed = [p for p in photos if p.get("lat") is not None]
     flat = job["task"] == "map"  # straight-down photos only share ground with their close neighbours
     if n > (40 if flat else 120) and len(placed) > n * .9:
-        o = cm.SpatialMatchingOptions(); o.max_num_neighbors = 24 if flat else 40; o.max_distance = 1e4; o.ignore_z = True; cm.match_spatial("db.db", sift_options=m, matching_options=o, device=cm.Device.cpu)
+        o = cm.SpatialMatchingOptions(); o.max_num_neighbors = 24 if flat else 40; o.max_distance = 1e4; o.ignore_z = True
+        if fleet: share.match(cm, pairs(cm.SpatialPairGenerator(o, cm.Database("db.db"))))
+        else: cm.match_spatial("db.db", sift_options=m, matching_options=o, device=cm.Device.cpu)
     elif n > 300:
-        o = cm.SequentialMatchingOptions(); o.overlap = 20; o.quadratic_overlap = True; cm.match_sequential("db.db", sift_options=m, matching_options=o, device=cm.Device.cpu)
+        o = cm.SequentialMatchingOptions(); o.overlap = 20; o.quadratic_overlap = True
+        if fleet: share.match(cm, pairs(cm.SequentialPairGenerator(o, cm.Database("db.db"))))
+        else: cm.match_sequential("db.db", sift_options=m, matching_options=o, device=cm.Device.cpu)
+    elif fleet: share.match(cm, pairs(cm.ExhaustivePairGenerator(cm.ExhaustiveMatchingOptions(), cm.Database("db.db"))))
     else: cm.match_exhaustive("db.db", sift_options=m, device=cm.Device.cpu)
     say(.3, "working out where each photo was taken"); os.makedirs("sparse", exist_ok=True); done = [2]
     def one(): done[0] += 1; say(.3 + .3 * min(1, done[0] / n), f"placing photo {min(done[0], n)} of {n}")
@@ -202,13 +231,16 @@ def dense(job, folder):
     # A map only needs heights good to a few centimetres. These settings are more than twice as quick and gave the same heights to 1 cm for most of the ground.
     light = ["--number-views", 4, "--geometric-iters", 0, "--iters", 2, "--sub-resolution-levels", 1] if job["task"] == "map" and job["detail"] != "high" else []
     tool("InterfaceCOLMAP", "-i", "dense", "-o", "scene.mvs", "--image-folder", "images")
-    say(.66, "making detailed 3D points"); tool("DensifyPointCloud", "scene.mvs", "-o", "dense.mvs", "--resolution-level", 2 if job["task"] == "map" and job["detail"] == "medium" else 1, "--min-resolution", 320, "--crop-to-roi", 0, "--max-threads", max(1, (os.cpu_count() or 2) - 1), *light)
+    fine = ["--resolution-level", 2 if job["task"] == "map" and job["detail"] == "medium" else 1, "--min-resolution", 320]
+    say(.66, "making detailed 3D points")
+    if os.environ.get("SPLATTER_FLEET"): import share; share.depths(cm, [*fine, *light]); say(.75, "joining the 3D points")
+    tool("DensifyPointCloud", "scene.mvs", "-o", "dense.mvs", *fine, "--crop-to-roi", 0, "--max-threads", max(1, (os.cpu_count() or 2) - 1), *light)
     open("dense.done", "w").close()
 
 
 def check():
     """Starts every part once."""
-    import pycolmap, PIL, surface, flat
+    import pycolmap, PIL, sqlite3, surface, flat, share
     for t in ("InterfaceCOLMAP", "DensifyPointCloud", "ReconstructMesh", "TextureMesh"):
         r = subprocess.run([os.path.join(os.environ["SPLATTER_TOOLS"], t + (".exe" if os.name == "nt" else "")), "--help"], capture_output=True, cwd=__import__("tempfile").mkdtemp())
         if r.returncode not in (0, 1): fail(f"{t} does not start here ({r.returncode}): {(r.stderr or r.stdout)[-400:]}")
@@ -220,6 +252,7 @@ if __name__ == "__main__":
     # The app starts Python closed off from other copies on the computer, so say where the second file is.
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); sys.modules.setdefault("engine", sys.modules["__main__"])
     if "--check" in sys.argv: check(); sys.exit()
+    if "--unit" in sys.argv: import share; share.do_unit(); sys.exit()
     with open("job.json", encoding="utf-8") as f: job = json.load(f)
     folder = pictures(job); where = find_cameras(job, folder)
     if job["task"] == "map" and not where: fail("These photos do not say where they were taken, so they cannot be made into a map. Try a splat.")

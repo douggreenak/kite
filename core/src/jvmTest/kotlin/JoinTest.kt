@@ -26,6 +26,7 @@ class JoinTest {
         for (k in listOf(Panorama.WIDE, Panorama.HALF)) { val r = join(shots(k, 2.0, 9), 4096); assertNull(r.problem, "$k"); assertFalse(r.sphere); val p = r.picture!!; save(p, k.name.lowercase()); println("$k ${p.width} x ${p.height}")
             assertTrue(p.argb.all { it ushr 24 == 255 }, "$k has holes"); assertTrue(p.width > p.height) }
     }
+    @Test fun joinsAVerticalPanorama() { val r = join(shots(Panorama.VERTICAL, 1.5, 4), 4096); assertNull(r.problem); assertFalse(r.sphere); val p = r.picture!!; save(p, "vertical"); println("vertical ${p.width} x ${p.height}"); assertTrue(p.height > p.width); assertTrue(p.argb.all { it ushr 24 == 255 }, "it has holes") }
     @Test fun refusesPhotosThatDoNotBelongTogether() {
         val s = shots(Panorama.WIDE, 0.0, 1)
         val mixed = s.first to s.second.mapIndexed { i, _ -> val r = Random(i); Pixels(800, 600, IntArray(480_000).also { a -> var v = 0; for (k in a.indices) { if (k % 9 == 0) v = r.nextInt(256); a[k] = v * 0x10101 } }) }

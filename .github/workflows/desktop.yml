@@ -31,7 +31,7 @@ jobs:
       - run: |
           git clone -q --depth 1 https://github.com/pierotofy/drone_dataset_brighton_beach "$RUNNER_TEMP/photos"
           W() { command -v cygpath >/dev/null && cygpath -m "$1" || echo "$1"; }
-          SPLATTER_ENGINE=$(W "$PWD/desktop/build/engine/common/engine") KITE_HERE_PHOTOS=$(W "$RUNNER_TEMP/photos") KITE_HERE_OUT=$(W "$RUNNER_TEMP/José's maps") ./gradlew :desktop:test :desktop:${{ matrix.task }} --console=plain
+          ${{ matrix.name == 'Splatter-Linux' && 'KITE_HERE_FLEET=1' || '' }} SPLATTER_ENGINE=$(W "$PWD/desktop/build/engine/common/engine") KITE_HERE_PHOTOS=$(W "$RUNNER_TEMP/photos") KITE_HERE_OUT=$(W "$RUNNER_TEMP/José's maps") ./gradlew :desktop:test :desktop:${{ matrix.task }} --console=plain
         shell: bash
       - run: bash desktop/check-package.sh
         shell: bash

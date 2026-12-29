@@ -30,7 +30,9 @@ class FlightUiTest {
     private fun find(t: String, sec: Long = 10) = look(By.text(t), t, sec)
     private fun desc(t: String, sec: Long = 10) = look(By.desc(t), t, sec)
     private fun starts(t: String, sec: Long) = look(By.textStartsWith(t), t, sec)
-    private fun tap(t: String) { find(t).click(); Thread.sleep(400) }
+    /** The screen can redraw between finding a button and pressing it. The press has not happened then, so it is safe to look again. */
+    private fun press(get: () -> UiObject2) { for (i in 0..4) try { get().click(); break } catch (e: StaleObjectException) { if (i == 4) throw e; Thread.sleep(400); refresh() }; Thread.sleep(400) }
+    private fun tap(t: String) = press { find(t) }
 
     @Before fun open() {
         d.executeShellCommand("settings put secure immersive_mode_confirmations confirmed") // Android's own one-time hint about full screen
@@ -80,9 +82,9 @@ class FlightUiTest {
         gone("STOP", 10) // it stays for two seconds after takeoff, then flying is by hand
         desc("Take photo").click(); find("Photo taken."); shot("22-photo")
         tap("Photo"); find("QuickShots"); shot("23-modes"); tap("Video"); d.pressBack(); desc("Record video").click(); Thread.sleep(3000); desc("Stop").click(); desc("Record video")
-        tap("Up"); Thread.sleep(4500); tap("Video"); tap("Panorama"); starts("Start wide", 5); shot("24-panorama"); starts("Start wide", 5).click(); find("STOP", 15); d.wait(Until.findObject(By.textContains(" of 9")), 10_000); Thread.sleep(9000); shot("25-panorama-flying")
+        tap("Up"); Thread.sleep(4500); tap("Video"); tap("Pano"); starts("Start wide", 5); shot("24-panorama"); starts("Start wide", 5).click(); find("STOP", 15); d.wait(Until.findObject(By.textContains(" of 9")), 10_000); Thread.sleep(9000); shot("25-panorama-flying")
         tap("Fn"); gone("STOP", 8); shot("26-stopped")
-        tap("Panorama"); tap("QuickShots"); starts("Needs clear air", 5); shot("27-quickshot"); tap("Rocket"); starts("Start rocket", 5).click(); find("STOP", 15); Thread.sleep(4000); shot("27b-rocket"); tap("Fn"); gone("STOP", 8); desc("Set up")
+        tap("Pano"); tap("QuickShots"); starts("Needs clear air", 5); shot("27-quickshot"); tap("Rocket"); starts("Start rocket", 5).click(); find("STOP", 15); Thread.sleep(4000); shot("27b-rocket"); tap("Fn"); gone("STOP", 8); desc("Set up")
         desc("Flight settings").click(); find("Maximum height"); shot("28-safety"); tap("Camera"); scrollTo("ISO"); shot("29-camera"); tap("Control"); scrollTo("Calibrate camera gimbal"); shot("30-control"); tap("Signal"); scrollTo("Live stream…"); shot("30b-signal"); tap("About"); find("Simulated Mini 2"); shot("30c-about"); d.pressBack()
         tap("Land"); d.findObjects(By.text("Land")).last().click(); find("Take off", 60); tap("Album"); find("On the drone"); Thread.sleep(1500); shot("31-album"); desc("DJI_0001.JPG")
         d.pressBack(); find("Take off"); d.pressBack(); tap("Find my drone"); starts("Last seen", 5); Thread.sleep(3000); shot("32-find")
@@ -95,12 +97,24 @@ class FlightUiTest {
         desc("Histogram"); shot("34-histogram")
         // The test before this one leaves it on QuickShots.
         (d.findObject(By.text("QuickShots")) ?: find("Photo")).click(); tap("Video"); d.pressBack(); desc("Record video").click(); Thread.sleep(9000); desc("Stop").click(); desc("Record video")
-        tap("Video"); tap("Panorama"); starts("Start wide", 5).click(); find("STOP", 15); gone("STOP", 180)
+        tap("Video"); tap("Pano"); starts("Start wide", 5).click(); find("STOP", 15); gone("STOP", 180)
         tap("Land"); d.findObjects(By.text("Land")).last().click(); find("Take off", 60)
         tap("Album"); find("Your last panorama, 9 photos", 20); shot("35-album-panorama"); tap("Join into one picture"); starts("Your panorama is saved", 180); Thread.sleep(2500); shot("36-panorama-joined")
         refresh() // the new panorama has just moved the video along
         look(By.descStartsWith("LIVE_"), "live copy", 10).click(); find("Save as a new video"); Thread.sleep(2500); shot("37-video"); tap("Play"); Thread.sleep(1500)
         val r = desc("Part to keep").visibleBounds; d.swipe(r.left + 30, r.centerY(), r.centerX(), r.centerY(), 40); Thread.sleep(800); shot("38-video-trimmed"); tap("Save as a new video"); starts("Your new video is saved", 30); look(By.descStartsWith("EDIT_"), "trimmed video", 10); shot("39-phone-album")
+    }
+
+    /** Every mode's panel, the full camera bar, then a hyperlapse made into a video. */
+    @Test fun a5_modesAndHyperlapse() {
+        tap("Normal flying"); find("SIMULATOR"); tap("Take off"); d.findObjects(By.text("Take off")).last().click(); find("Land", 15); gone("STOP", 15); repeat(2) { tap("Up"); Thread.sleep(2500) }
+        desc("AUTO, change to professional").click(); look(By.descStartsWith("White balance"), "white balance", 5).click(); find("White balance"); Thread.sleep(600); shot("50-white-balance"); desc("Close White balance").click()
+        look(By.descStartsWith("Exposure"), "exposure", 5).click(); tap("Manual"); look(By.descStartsWith("ISO"), "ISO", 5).click(); tap("200"); Thread.sleep(500); shot("51-manual"); look(By.desc("ISO, 200"), "ISO 200", 5)
+        look(By.descStartsWith("Exposure"), "exposure", 5).click(); tap("Auto"); desc("PRO, change to automatic").click()
+        (d.findObject(By.text("QuickShots")) ?: d.findObject(By.text("Pano")) ?: d.findObject(By.text("Video")) ?: find("Photo")).click(); Thread.sleep(500); tap("Photo"); tap("AEB"); shot("52-photo-modes"); tap("Timed"); find("A photo every"); shot("53-timed")
+        tap("Pano"); tap("Vertical"); starts("Start vertical", 5); shot("54-pano"); tap("QuickShots"); tap("Helix"); starts("Start helix", 5); shot("55-quickshots"); tap("Hyperlapse"); tap("Circle"); starts("Start circle", 5); shot("56-hyperlapse"); tap("Still"); tap("3 s"); press { starts("Start still", 5) }; find("STOP", 15)
+        d.wait(Until.findObject(By.textContains(" of 75")), 15_000); shot("57-hyperlapse-flying"); gone("STOP", 260)
+        land(); tap("Album"); find("Your last hyperlapse, 75 photos", 20); shot("58-album-hyperlapse"); tap("Make video"); starts("Your hyperlapse is saved", 180); refresh(); look(By.descStartsWith("HYPER_"), "hyperlapse video", 15).click(); find("Save as a new video"); Thread.sleep(2500); tap("Play"); Thread.sleep(1500); shot("59-hyperlapse-video")
     }
 
     /** How much work the flying screen makes for the phone while the drone hovers. Written down, not judged, because test machines differ. */

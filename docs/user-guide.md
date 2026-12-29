@@ -46,11 +46,14 @@ Kite opens with two choices. **Normal flying** is for flying and filming by hand
 | Lock the brightness | Hold your finger on the picture, or tap **AE Lock** |
 | Tilt the camera | Drag up or down on the picture |
 | Swap the picture and the map | Tap the small map |
-| Change what the shutter does | Tap the mode name above the shutter |
+| Change what the shutter does | Tap the mode button above the shutter |
+| Change a camera setting | Tap it in the bar at the bottom right, then pick a value above it |
 | Set ISO, shutter speed and white balance | Tap **AUTO** to change it to **PRO** |
 | See battery, GPS, sensors and warnings | Tap the top bar |
 | Change the corner to a dial, or clear it | Tap **Dial**, **Hide** or **Map** in the corner |
 | Open every other setting | Tap the three dots |
+
+![Setting ISO by hand in PRO](images/android-pro.jpg)
 
 ![The direction dial in the corner](images/android-dial.jpg)
 
@@ -62,15 +65,27 @@ Kite opens with two choices. **Normal flying** is for flying and filming by hand
 
 ![Kite asking whether to return home on a low battery](images/android-return.jpg)
 
-**Camera modes:** single photo, bracketed photos, timed photos, video, QuickShots and panoramas. Single and bracketed photos can use a 3, 5 or 10 second timer.
+**Camera modes** slide in on the right, in the same groups as DJI Fly. The picture stays in view beside them.
+
+| Group | What it has |
+|---|---|
+| Photo | Single, AEB (three photos from dark to bright) and Timed. Single and AEB can use a 3, 5 or 10 second timer |
+| Video | Every size and frame rate the drone lists |
+| QuickShots | Dronie, Rocket, Circle, Helix and Boomerang |
+| Hyperlapse | Still, Circle, Forward and Rise |
+| Pano | Vertical, Wide, 180° and Sphere |
 
 ![Choosing a QuickShot](images/android-quickshots.jpg)
 
-**QuickShots and panoramas** are flown by Kite, so the stop rules for missions apply: press Fn, move a stick or tap **STOP**. For a QuickShot, tilt the camera down until your subject is in the middle of the picture. Kite uses that spot on the ground, and does not follow a subject that moves. It tells you how much space the shot needs. The drone cannot see obstacles.
+**QuickShots, hyperlapses and panoramas** are flown by Kite, so the stop rules for missions apply: press Fn, move a stick or tap **STOP**. For a QuickShot, tilt the camera down until your subject is in the middle of the picture. Kite uses that spot on the ground, and does not follow a subject that moves. It tells you how much space the shot needs. The drone cannot see obstacles.
 
 In the demo, use **Up** and **Down** on the screen to climb first. The simulator has no sticks.
 
 After a panorama, land and open **Album** to join its photos into one picture.
+
+![Choosing a hyperlapse](images/android-hyperlapse.jpg)
+
+**Hyperlapse** takes a photo every 2.5 seconds, still or while drifting slowly, and Kite makes them into a steady video. A 5 second video takes about 6 minutes and 125 photos. Kite checks the battery and memory card first. Afterwards land, open **Album** and tap **Make video**. **Best quality** copies the full photos first, which takes much longer.
 
 **Settings**
 
@@ -276,6 +291,30 @@ JPEG, PNG and TIFF photos all work. iPhone HEIC photos work on a Mac. On Windows
 
 The saved PLY file opens in other splat software, such as SuperSplat.
 
+## Share the work between computers
+
+![The fleet on the main computer](images/desktop-fleet.jpg)
+
+Splatter can use several computers on one project. They can be any mix of Windows, Mac and Linux on the same network, with the same version of Splatter.
+
+1. On your main computer, choose **Fleet**, then **Start a fleet**. It shows a code.
+2. On each other computer, choose **Fleet**. Under **Help another computer**, enter the code and choose **Start helping**. Splatter usually finds the main computer by itself. If not, type the address shown beside the code.
+3. Build as usual on the main computer.
+
+**What is shared:** finding details in the photos, comparing photos, and measuring depth. Joining everything into one model happens on the main computer. A splat is made on one computer, normally the one with the best graphics card. You can choose which.
+
+**On the main computer** you see every computer's processor, memory, graphics card, disk, network, temperature and current work. **Pause** or **Disconnect** any of them.
+
+![A helper](images/desktop-helper.jpg)
+
+**A helper** shows the same readings for itself and the others. Its normal tools are hidden until you choose **Stop helping**.
+
+**If a helper stops or drops out**, its work goes to another computer. Nothing is lost.
+
+**Security:** the code encrypts everything sent, and only computers with the code can join. If someone has it who should not, choose **Options**, then **Make a new fleet code**.
+
+Small projects gain little, because sending the photos takes time too. If a helper cannot connect, allow Splatter through the main computer's firewall (port 47655).
+
 ## Join a panorama
 
 ![A joined panorama in Splatter](images/desktop-panorama.jpg)
@@ -290,7 +329,7 @@ A sphere becomes a 360° picture. The drone cannot look straight up, so Splatter
 
 ![A finished model in the viewer](images/desktop-model.jpg)
 
-**Open the 3D model** shows it in your web browser. It stays on your computer. Drag to turn, scroll to zoom and right-drag to move. **Measure distance** and **Measure area** work by clicking on the model.
+**Open the 3D model** and **Open the splat** each open a window in Splatter. Drag to turn, scroll to zoom and right-drag to move. The arrow, plus and minus keys work too, and Esc closes the window. **Measure distance** and **Measure area** work by clicking on the model.
 
 Measurements are only as good as the drone's GPS. They suit planning and estimates, not legal surveys.
 

@@ -54,7 +54,7 @@ export KITE_DESKTOP_ONLY=1
 
 ```
 ./gradlew :core:jvmTest       # planning, flight and safety, on a simulated drone
-./gradlew :desktop:test       # import, coverage, map, splat geometry and viewer
+./gradlew :desktop:test       # import, coverage, map, splat geometry, model and splat viewer, and the fleet
 ```
 
 | Variable | Adds |

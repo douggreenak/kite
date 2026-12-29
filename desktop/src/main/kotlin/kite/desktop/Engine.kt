@@ -8,6 +8,7 @@ import java.net.http.HttpRequest.BodyPublishers
 import java.nio.file.*
 import java.time.Duration
 import java.util.UUID
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipFile
 import kotlinx.serialization.Serializable
@@ -188,7 +189,7 @@ object Here {
      * Works in [work], which keeps finished steps, so the same job carries on after Splatter was closed.
      * [say] gets how far it is (0 to 1), what it is doing and the last lines of the log. Returns the folder of results.
      */
-    fun run(work: File, photos: List<Photo>, from: File, mode: Mode, task: String, quality: String, detail: String, stopped: () -> Boolean, say: (Float, String, List<String>) -> Unit): File {
+    fun run(work: File, photos: List<Photo>, from: File, mode: Mode, task: String, quality: String, detail: String, stopped: () -> Boolean, fleet: Hub? = null, project: String = "", say: (Float, String, List<String>) -> Unit): File {
         val d = folder ?: throw EngineError("The engine is missing from this copy of Splatter. Install it again.")
         val job = buildJsonObject {
             put("mode", mode.name); put("task", task); put("quality", quality); put("detail", detail)
@@ -199,20 +200,32 @@ object Here {
         photos.forEachIndexed { i, p -> if (stopped()) throw EngineError("Cancelled."); val to = File(work, "images/%05d.jpg".format(i + 1)); val f = File(from, p.name)
             if (to.length() != f.length()) { to.delete(); try { Files.createLink(to.toPath(), f.toPath()) } catch (e: Exception) { f.copyTo(to, true) } } }
         note.writeText(job); File(work, "out").deleteRecursively()
-        val p = command(d, File(d, "engine.py").path, at = work).start(); val log = ArrayDeque<String>(); var part = 0f; var what = "getting ready"; var wrong: String? = null
+        launch(d, work, emptyList(), stopped, say, fleet != null) { list, now ->
+            val pieces = Json { ignoreUnknownKeys = true }.decodeFromString<List<Piece>>(File(work, list).readText()); val (from, to) = when { "look" in list -> 0f to .15f; "match" in list -> .15f to .3f; else -> .66f to .75f }
+            fleet!!.run(work, pieces, project, stopped, null, { k, t -> now(from + (to - from) * k.toFloat(), t) }) { p, desk, stop, tell -> File(desk, "unit.json").writeText(buildJsonObject { put("kind", p.kind); put("spec", p.spec) }.toString()); unit(desk, stop, tell) } }
+        return File(work, "out")
+    }
+
+    /** Does one piece of a job, in a folder that already holds its files. */
+    fun unit(desk: File, stopped: () -> Boolean, say: (Double, String) -> Unit) = launch(folder ?: throw EngineError("The engine is missing from this copy of Splatter. Install it again."), desk, listOf("--unit"), stopped, { f, t, l -> say(f.toDouble(), if (t == "getting ready") "" else t); lastLog = l }, false, null)
+    @Volatile var lastLog = listOf<String>(); private set
+
+    private fun launch(d: File, work: File, args: List<String>, stopped: () -> Boolean, say: (Float, String, List<String>) -> Unit, shares: Boolean, share: ((String, (Float, String) -> Unit) -> Unit)?) {
+        val c = command(d, File(d, "engine.py").path, *args.toTypedArray(), at = work); c.environment()["SPLATTER_MEMORY"] = "%.1f".format(java.util.Locale.ROOT, memory); if (shares) c.environment()["SPLATTER_FLEET"] = "1"
+        val p = c.start(); val asks = LinkedBlockingQueue<String>(); if (!shares) p.outputStream.close(); val log = ArrayDeque<String>(); var part = 0f; var what = "getting ready"; var wrong: String? = null
         fun end(): List<ProcessHandle> { val tools = p.descendants().toList(); p.destroyForcibly(); tools.forEach { it.destroyForcibly() }; return tools }
         val bye = Thread { closing = true; end() }; Runtime.getRuntime().addShutdownHook(bye)
         val reader = Thread { File(work, "log.txt").bufferedWriter().use { w -> try { p.inputStream.bufferedReader().forEachLine { l ->
             w.appendLine(l); w.flush()
-            if (l.startsWith("@")) { part = l.drop(1).substringBefore(' ').toFloatOrNull() ?: part; what = l.substringAfter(' ') } else if (l.startsWith("!")) wrong = l.drop(1)
+            if (shares && l.startsWith(">")) asks += l.drop(1).trim() else if (l.startsWith("@")) { part = l.drop(1).substringBefore(' ').toFloatOrNull() ?: part; what = l.substringAfter(' ') } else if (l.startsWith("!")) wrong = l.drop(1)
             if (l.isNotBlank()) synchronized(log) { log += l.take(300); while (log.size > 200) log.removeFirst() }
         } } catch (e: java.io.IOException) { } } }.apply { isDaemon = true; start() }
         try {
-            while (!p.waitFor(500, TimeUnit.MILLISECONDS)) { if (stopped()) throw EngineError("Cancelled."); say(part, what, synchronized(log) { log.toList() }) }
+            while (!p.waitFor(500, TimeUnit.MILLISECONDS)) { if (stopped()) throw EngineError("Cancelled."); say(part, what, synchronized(log) { log.toList() })
+                asks.poll()?.let { a -> share!!(a) { f, t -> part = f; what = t; say(part, what, synchronized(log) { log.toList() }) }; p.outputStream.write("ok\n".toByteArray()); p.outputStream.flush() } }
             if (closing) Thread.sleep(60_000) // leave the project as it is, so this carries on next time
             reader.join(5000); say(part, what, synchronized(log) { log.toList() })
             if (p.exitValue() != 0) throw EngineError(wrong ?: if (p.exitValue() in setOf(137, 9, -9)) "The computer ran out of memory. Try a lower quality." else "The engine stopped unexpectedly. The details are in ${File(work, "log.txt").path}")
-            return File(work, "out")
         } finally {
             // Wait for the tools and the log too. Windows cannot delete the work files while any of them is open.
             val tools = end(); p.waitFor(10, TimeUnit.SECONDS); tools.forEach { try { it.onExit().get(10, TimeUnit.SECONDS) } catch (e: java.util.concurrent.TimeoutException) { } }; reader.join(5000)

@@ -40,6 +40,24 @@ class ScreensTest {
         shot(out, "9-airspace") { App.screen = "Plan"; App.editing = m }; App.editing = null
         AirspaceRequest(listOf(at)).let { r -> for (i in 0 until r.parts) try { r.accept(i, java.net.URI(r.url(i)).toURL().readText()) } catch (e: Exception) { }; val z = r.result(System.currentTimeMillis()).zones; draw(out, "9b-airspace-wide") { MapView(MapState(at, 12.5), Modifier, air = z) } }
     }
+    /** The fleet, seen from the main computer and from a helper, with a pretend job going on. */
+    @Test fun drawFleet() {
+        val out = File(System.getenv("KITE_SHOTS") ?: return).apply { mkdirs() }; App.library = Library(File(out, "library4").apply { deleteRecursively() }); App.open = null; App.editing = null
+        fun machine(n: String, os: String, c: String, k: Int, m: Double, g: String, v: Double) = Machine(n, os, c, k, m, g, v, Meter.version)
+        shot(out, "13-fleet-start") { Fleet.stopHub(); App.screen = "Fleet" }
+        Fleet.startHub(); val h = Fleet.hub!!; val slow = { _: String, _: kotlinx.serialization.json.JsonObject, _: File, stop: () -> Boolean, say: (Double, String) -> Unit -> var i = 0; while (i++ < 400 && !stop()) { say(i / 400.0, "Photo ${i / 8 + 1} of 50"); Thread.sleep(100) } }
+        val one = Helper(h.code, "127.0.0.1:${h.port}", File(out, "help1"), "helper-one", machine("studio-pc", "Windows 11", "AMD Ryzen 9 7950X", 32, 64.0, "NVIDIA GeForce RTX 4080", 16.0), {}, slow); val two = Helper(h.code, "127.0.0.1:${h.port}", File(out, "help2"), "helper-two", machine("old-laptop", "Ubuntu 24.04", "Intel Core i5-8250U", 8, 16.0, "", 0.0), {}, slow)
+        var end = false; val w = File(out, "work").apply { mkdirs() }; File(w, "x").writeText("x"); val job = kotlin.concurrent.thread { try { h.run(w, (1..9).map { Piece("p$it", "look", "Finding details in 50 photos", 1.0, mapOf("x" to "x"), emptyMap()) }, "Riverside map", { end }, null, { _, _ -> }) { _, _, stop, say -> var i = 0; while (i++ < 400 && !stop()) { say(i / 400.0, "Photo ${i / 8 + 1} of 50"); Thread.sleep(100) } } } catch (e: Exception) { } }
+        Thread.sleep(12_000); draw(out, "13b-fleet") { Root() }; draw(out, "14-helper") { androidx.compose.material3.MaterialTheme(androidx.compose.material3.darkColorScheme()) { androidx.compose.material3.Surface { HelperScreen(one) } } }
+        end = true; one.close(); two.close(); Fleet.stopHub(); App.screen = "Projects"; job.join(5000)
+    }
+    /** Opens a real model and splat. Set KITE_LOOK to a folder with m.glb, splat.ply and view.json. */
+    @Test fun drawModels() {
+        val out = File(System.getenv("KITE_SHOTS") ?: return).apply { mkdirs() }; val from = File(System.getenv("KITE_LOOK") ?: return)
+        fun big(n: String, s: Scene, e: Eye) { val p = IntArray(1240 * 820); for (fine in listOf(false, false, true, true)) { val k = if (fine) 1 else 2; val t = System.nanoTime(); s.draw(e, 1240 / k, 820 / k, fine, p); println("$n ${if (fine) "best" else "moving"}: ${(System.nanoTime() - t) / 1_000_000} ms") }; val b = java.awt.image.BufferedImage(1240, 820, 1); b.setRGB(0, 0, 1240, 820, p, 0, 1240); javax.imageio.ImageIO.write(b, "png", File(out, "$n.png")) }
+        val m = Mesh.read(File(from, "m.glb")); val e = over(m); big("15-model", m, e); big("15b-model-near", m, e.copy(away = e.away * .25, tilt = .5)); val s = Splats.read(File(from, "splat.ply")); big("16-splat", s, Eye.from(s.middle + V3(0.0, -.75, .65) * s.span, s.middle, .87, V3(0.0, 0.0, 1.0)))
+        draw(out, "15c-model-window") { LookScreen(Sight.Model("Riverside: 3D model", File(from, "m.glb"))) }; draw(out, "16b-splat-window") { LookScreen(Sight.Splat("Riverside: splat", SplatResult(from))) }
+    }
     /** Planning a map, building only a map, and its results. */
     @Test fun drawMapMode() {
         val out = File(System.getenv("KITE_SHOTS") ?: return).apply { mkdirs() }; val lib = Library(File(out, "library3").apply { deleteRecursively() }); App.library = lib; Tiles.folder = File(out, "tiles")

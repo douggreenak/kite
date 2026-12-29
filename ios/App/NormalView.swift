@@ -57,19 +57,19 @@ struct HomeView: View {
 struct NormalView: View {
     @EnvironmentObject var model: Model
     let back: () -> Void, album: () -> Void
-    enum Panel: Identifiable { case modes, menu, health, pick(Setting); var id: String { switch self { case .modes: "modes"; case .menu: "menu"; case .health: "health"; case .pick(let s): s.name } } }
+    enum Panel: Identifiable { case menu, health; var id: Self { self } }
+    @State private var modes = false
     @State private var panel: Panel?
     @State private var ask: FlyView.Ask?
     @State private var noGps = false
     var body: some View {
         let s = model.session!
-        NormalLive(ticker: model.fast, back: back, album: album, panel: $panel, ask: $ask, noGps: $noGps)
+        NormalLive(ticker: model.fast, back: back, album: album, panel: $panel, modes: $modes, ask: $ask, noGps: $noGps)
+            .overlay { if modes { ModePicker(ticker: model.slow) { modes = false } } }
             .sheet(item: $panel) { p in
                 switch p {
-                case .modes: ModePanel(ticker: model.fast) { panel = nil }
                 case .menu: FlightMenu(ticker: model.slow) { panel = nil }
                 case .health: HealthPanel(ticker: model.slow) { panel = nil }
-                case .pick(let k): PickOne(setting: k) { panel = nil }.presentationDetents([.medium])
                 }
             }
             .alert("Take off without GPS?", isPresented: $noGps) { Button("Take off anyway") { s.takeOffWithoutGps() }; Button("Cancel", role: .cancel) {} } message: { Text("The drone will not know where home is and cannot return by itself. Outdoors, wait for GPS. Indoors, keep the light on and stay low.") }
@@ -86,6 +86,7 @@ struct NormalLive: View {
     @ObservedObject var ticker: Ticker
     let back: () -> Void, album: () -> Void
     @Binding var panel: NormalView.Panel?
+    @Binding var modes: Bool
     @Binding var ask: FlyView.Ask?
     @Binding var noGps: Bool
     @AppStorage("grid") private var grid = true
@@ -97,7 +98,9 @@ struct NormalLive: View {
     @State private var goTo: GeoPoint?
     @ObservedObject private var here = Here.shared
     @ObservedObject private var streamer = Streamer.shared
-    @State private var pro = false
+    @AppStorage("pro") private var pro = false
+    /// The camera setting whose values are shown.
+    @State private var open: Setting?
     @State private var mapBig = false
     @State private var spot: CGPoint?
     final class Touch { let from: Double; var moved = false, held = false, slid = false; init(from: Double) { self.from = from } }
@@ -118,8 +121,9 @@ struct NormalLive: View {
                 Spacer(minLength: 0)
             }
             if t.connected {
-                HStack { left(s, t); Spacer(); right(s, t, busy) }.padding(.horizontal, 12)
-                VStack { Spacer(); ViewThatFits(in: .horizontal) { HStack(alignment: .bottom) { cornerView(t); place(t); Spacer(); exposure(s, t, busy).padding(.trailing, 80) }; VStack(alignment: .leading, spacing: 6) { exposure(s, t, busy); HStack(alignment: .bottom) { cornerView(t); place(t); Spacer() } } } }.padding(.horizontal, 12).padding(.bottom, 6)
+                HStack { left(s, t); Spacer(); if !modes { right(s, t, busy) } }.padding(.horizontal, 12)
+                // Side by side, so the camera bar can never cover the flight numbers or buttons.
+                VStack { Spacer(); HStack(alignment: .bottom) { cornerView(t); place(t); if modes { Spacer() } else { exposure(s, t, busy).frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, 80) } } }.padding(.horizontal, 12).padding(.bottom, 6)
             }
         }.foregroundStyle(.white).onChange(of: s.swaps) { mapBig.toggle() }
     }
@@ -201,11 +205,11 @@ struct NormalLive: View {
     private func small(_ n: String, _ go: @escaping () -> Void) -> some View { Button(n, action: go).bold().padding(.horizontal, 14).padding(.vertical, 9).background(Color.shade, in: Capsule()) }
 
     private func right(_ s: KiteSession, _ t: Telemetry, _ busy: Bool) -> some View {
-        let going = t.recording || t.shooting, own = s.capture == .quickshot || s.capture == .panorama, film = s.capture == .video || t.recording
+        let going = t.recording || t.shooting, own = s.capture.flies, film = s.capture == .video || t.recording
         return VStack(spacing: 10) {
             if let z = s.link.options[.zoom], !z.choices.isEmpty { small(z.title) { s.zoom() }.disabled(busy) }
-            if !going { small(s.capture.title) { panel = .modes }.disabled(busy) }
-            Button { if !going && own { panel = .modes } else { s.shutter() } } label: {
+            if !going { Button { modes = true } label: { VStack(spacing: 1) { Glyph(lines: Glyph.now(s)); Text(s.capture.button).font(.caption.bold()) }.frame(minWidth: 62).padding(.horizontal, 8).padding(.vertical, 5).background(Color.shade, in: RoundedRectangle(cornerRadius: 10)) }.disabled(busy).opacity(busy ? 0.4 : 1).accessibilityLabel(s.capture.button).accessibilityHint("Changes the camera mode") }
+            Button { if !going && own { modes = true } else { s.shutter() } } label: {
                 ZStack { Circle().fill(.white).frame(width: 64)
                     if s.countdown > 0 { Text("\(s.countdown)").font(.title.weight(.black)).foregroundStyle(.black) } else if going { RoundedRectangle(cornerRadius: 5).fill(Color.stop).frame(width: 26, height: 26) } else { Circle().fill(film ? Color.stop : Color(white: 0.84)).frame(width: 50) } }
             }.disabled(busy).opacity(busy ? 0.4 : 1).accessibilityLabel(going ? "Stop" : film ? "Record video" : own ? "Set up" : "Take photo")
@@ -227,94 +231,34 @@ struct NormalLive: View {
             .contentShape(Rectangle()).onTapGesture { mapBig.toggle() }.accessibilityElement().accessibilityLabel("Swap map and camera").accessibilityAddTraits(.isButton)
     }
     private func place(_ t: Telemetry) -> some View {
-        VStack(alignment: .leading) { Text("H \(model.height(t.height))  D \(t.distanceHome.map { model.far($0.doubleValue) } ?? "–")").bold(); Text("\(model.speed(t.groundSpeed))  ↕\u{FE0E} \(model.speed(abs(t.up)))").font(.caption) }
+        VStack(alignment: .leading) { Text("H \(model.height(t.height))  D \(t.distanceHome.map { model.far($0.doubleValue) } ?? "–")").bold(); Text("\(model.speed(t.groundSpeed))  ↕\u{FE0E} \(model.speed(abs(t.up)))").font(.caption); Text("camera \(Int(t.gimbalPitch.rounded()))°").font(.caption) }
             .monospacedDigit().fixedSize().padding(.horizontal, 10).padding(.vertical, 5).background(Color.shade, in: RoundedRectangle(cornerRadius: 8)).accessibilityElement(children: .combine)
     }
+    /// Every camera setting, as in DJI Fly. Tapping one shows its values above the bar.
     private func exposure(_ s: KiteSession, _ t: Telemetry, _ busy: Bool) -> some View {
-        let film = s.capture == .video || s.capture == .quickshot || t.recording, o = s.link.options
-        let size: Setting = film ? .videoSize : .photoFormat
-        let shown: [Setting] = pro ? [.exposureMode, .whiteBalance] + (o[.exposureMode]?.title == "Manual" ? [.iso, .shutter] : [.exposureValue]) + [size] : [.exposureValue, size]
-        let short: [Setting: String] = [.exposureValue: "EV", .whiteBalance: "WB", .videoSize: "Quality", .photoFormat: "Format"]
-        return HStack(spacing: 12) {
-            if o[.exposureMode]?.title != "Manual" { Button { s.lockExposure(on: !s.exposureLocked) } label: { VStack(spacing: 0) { Text("AE").font(.caption2).foregroundStyle(.white.opacity(0.7)); Text(s.exposureLocked ? "Locked" : "Lock").font(.footnote.bold()).foregroundStyle(s.exposureLocked ? Color.sun : .white) } }.disabled(busy).accessibilityLabel(s.exposureLocked ? "Unlock brightness" : "Lock brightness") }
-            // Brightness can be changed while filming. The rest cannot.
-            ForEach(shown) { k in if let v = o[k] { Button { panel = .pick(k) } label: { VStack(spacing: 0) { Text(short[k] ?? k.title).font(.caption2).foregroundStyle(.white.opacity(0.7)); Text(v.title).font(.footnote.bold()) } }.disabled(busy || (t.recording && k != .exposureValue)) } }
-            Text(!t.cardReady ? "No card" : film ? (t.videoLeft > 0 ? "\(model.time(Double(t.videoLeft))) left" : "") : "\(t.photosLeft) left").font(.caption).foregroundStyle(t.cardReady ? .white : Color.stop)
-            Button(pro ? "PRO" : "AUTO") { pro.toggle() }.fontWeight(.black).foregroundStyle(Color.sky)
-        }.fixedSize().padding(.horizontal, 10).padding(.vertical, 6).background(Color.shade, in: RoundedRectangle(cornerRadius: 8))
-    }
-}
-
-/// Buttons that wrap onto more lines when they do not fit.
-struct Chips<T: Hashable>: View {
-    let all: [T], name: (T) -> String, now: T?, pick: (T) -> Void
-    init(_ all: [T], _ now: T?, _ name: @escaping (T) -> String, _ pick: @escaping (T) -> Void) { self.all = all; self.now = now; self.name = name; self.pick = pick }
-    var body: some View { LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)], alignment: .leading, spacing: 8) { ForEach(all, id: \.self) { x in
-        Button { pick(x) } label: { Text(name(x)).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).tint(x == now ? .sky : Color(red: 0.14, green: 0.2, blue: 0.26)).foregroundStyle(x == now ? .black : .white).accessibilityAddTraits(x == now ? .isSelected : []) } } }
-}
-
-private struct PickOne: View {
-    @EnvironmentObject var model: Model
-    let setting: Setting, close: () -> Void
-    var body: some View {
-        let v = model.session.link.options[setting]
-        NavigationStack { ScrollView { Chips(v?.choices.map(\.id) ?? [], v?.value, { id in v?.choices.first { $0.id == id }?.title ?? id }) { model.session.change(s: setting, value: $0); close() }.padding(20) }
-            .navigationTitle(setting.title).navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: close) } } }
-    }
-}
-
-/// Chooses what the shutter does, and sets up QuickShots and panoramas.
-struct ModePanel: View {
-    @EnvironmentObject var model: Model
-    @ObservedObject var ticker: Ticker
-    let close: () -> Void
-    @AppStorage("quick") private var quick = 0
-    @AppStorage("quickSize") private var size = 40.0
-    @AppStorage("pano") private var pano = 0
-    @State private var error: String?
-    var body: some View {
-        let s = model.session!, t = s.telemetry
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    Chips(Capture.entries, s.capture, \.title) { error = nil; s.choose(c: $0) }
-                    Text(s.capture.note).foregroundStyle(.secondary)
-                    switch s.capture {
-                    case .photo, .bracket: Text("Timer"); Chips([0, 3, 5, 10], Int(s.delay), { $0 == 0 ? "Off" : "\($0) s" }) { s.delay = Int32($0) }
-                    case .timed: options(s, .interval)
-                    case .video: options(s, .videoSize)
-                    default: move(s, t)
-                    }
-                }.padding(20)
-            }
-            // Outside the scrolling part, so the warning and the button are always in view on a sideways phone.
-            .safeAreaInset(edge: .bottom) { if s.capture == .quickshot || s.capture == .panorama { let plan = shot(s, t).2, no = t.flying ? plan.problem : "Take off first."
-                VStack(alignment: .leading, spacing: 8) {
-                Text(error ?? no ?? plan.space + " The drone cannot see obstacles.").bold().foregroundStyle(error != nil ? Color.stop : no != nil ? Color.sun : .primary)
-                Button { error = s.startShot(p: plan); if error == nil { close() } } label: { Text("Start \(plan.title.lowercased())").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).controlSize(.large).foregroundStyle(.black).disabled(no != nil || s.missionActive)
-                }.padding(.horizontal, 20).padding(.vertical, 8).background(.bar) } }
-            .navigationTitle("Camera mode").navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: close) } }
+        let film = s.capture == .video || s.capture == .quickshot || t.recording, o = s.link.options, manual = o[.exposureMode]?.title == "Manual"
+        let bright: [Setting] = manual ? [.iso, .shutter] : [.exposureValue]
+        let shown: [Setting] = (pro ? [.exposureMode] + bright + [.whiteBalance] : [.exposureValue]) + (film ? [.videoSize] : pro ? [.photoFormat, .photoShape] : [.photoFormat])
+        let short: [Setting: String] = [.exposureMode: "Mode", .exposureValue: "EV", .whiteBalance: "WB", .videoSize: "Quality", .photoFormat: "Format", .photoShape: "Shape"]
+        // Brightness can be changed while filming. The rest cannot.
+        let can = { (k: Setting) in !busy && (!t.recording || bright.contains(k)) }
+        let room = Text(!t.cardReady ? "No card" : film ? (t.videoLeft > 0 ? "\(model.time(Double(t.videoLeft))) left" : "") : "\(t.photosLeft) left").font(.caption).foregroundStyle(t.cardReady ? .white : Color.stop).fixedSize()
+        let cells = HStack(spacing: 12) {
+                if !manual { Button { s.lockExposure(on: !s.exposureLocked) } label: { cell("AE", s.exposureLocked ? "Locked" : "Lock", s.exposureLocked) }.disabled(busy).accessibilityLabel(s.exposureLocked ? "Unlock brightness" : "Lock brightness") }
+                ForEach(shown) { k in if let v = o[k] { Button { open = open == k ? nil : k } label: { cell(short[k] ?? k.title, v.title, open == k) }.disabled(!can(k)).accessibilityLabel("\(k.title), \(v.title)") } }
+            }.fixedSize()
+        return VStack(alignment: .trailing, spacing: 6) {
+            if let k = open, shown.contains(k), can(k), let v = o[k] { SettingStrip(setting: k, value: v.value) { open = nil } }
+            else if pro { room.padding(.horizontal, 8).padding(.vertical, 2).background(Color.shade, in: RoundedRectangle(cornerRadius: 6)) }
+            HStack(spacing: 12) {
+                // On a small phone the settings slide sideways.
+                ViewThatFits(in: .horizontal) { cells; ScrollView(.horizontal, showsIndicators: false) { cells }.fixedSize(horizontal: false, vertical: true) }
+                if !pro { room }
+                Button(pro ? "PRO" : "AUTO") { open = nil; pro.toggle() }.fontWeight(.black).foregroundStyle(Color.sky).accessibilityLabel(pro ? "PRO, change to automatic" : "AUTO, change to professional").fixedSize()
+            }.padding(.horizontal, 10).padding(.vertical, 6).background(Color.shade, in: RoundedRectangle(cornerRadius: 8))
         }
     }
-    @ViewBuilder private func options(_ s: KiteSession, _ k: Setting) -> some View { if let v = s.link.options[k] { Text(k.title); Chips(v.choices.map(\.id), v.value, { id in v.choices.first { $0.id == id }?.title ?? id }) { s.change(s: k, value: $0) } } }
-    private func shot(_ s: KiteSession, _ t: Telemetry) -> (QuickShot, Panorama, ShotPlan) {
-        let q = QuickShot.entries[min(max(quick, 0), QuickShot.entries.count - 1)], p = Panorama.entries[min(max(pano, 0), Panorama.entries.count - 1)]
-        return (q, p, s.capture == .quickshot ? ShotPlan.companion.quick(q: q, size: size, t: t, limits: s.limits, words: { model.height($0.doubleValue) }) : ShotPlan.companion.panorama(p: p, t: t))
-    }
-    @ViewBuilder private func move(_ s: KiteSession, _ t: Telemetry) -> some View {
-        let isQuick = s.capture == .quickshot, (q, p, plan) = shot(s, t)
-        if isQuick {
-            Chips(QuickShot.entries, q, \.title) { quick = Int($0.ordinal); error = nil }
-            if q != .circle { Text("Distance"); Chips([20.0, 40, 60, 80], size, model.height) { size = $0 } }
-            Text(q.note + ".")
-        } else { Chips(Panorama.entries, p, \.title) { pano = Int($0.ordinal); error = nil } }
-        let no = t.flying ? plan.problem : "Take off first."
-        if no == nil {
-            if isQuick, q != .rocket, let a = plan.subject, let b = t.position { Text("Your subject is the spot in the middle of the picture, \(model.far(GeoKt.distance(a: a, b: b))) away.") }
-        }
-        if !isQuick { Text("After you land, open Album to join the photos into one picture.").foregroundStyle(.secondary) }
-        Text("Press Fn, move a stick or tap STOP to stop at once.")
-    }
+    private func cell(_ n: String, _ v: String, _ lit: Bool) -> some View { VStack(spacing: 0) { Text(n).font(.caption2).foregroundStyle(.white.opacity(0.7)); Text(v).font(.footnote.bold()).foregroundStyle(lit ? Color.sun : .white) } }
 }
 
 /// Every setting, in the same groups as DJI Fly.

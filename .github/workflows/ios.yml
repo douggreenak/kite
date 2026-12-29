@@ -18,37 +18,47 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew :core:iosX64Test --console=plain
   demo:
-    runs-on: macos-26
-    timeout-minutes: 45
+    # Intel machines are slow, but there are plenty of them, so the tests are shared out between several.
+    strategy:
+      fail-fast: false
+      matrix: { tests: [ "1ManualFlight 2MapAnArea 3Waypoints", "4NormalFlying", "5PanoramaAndVideo", "6Effort 7DialAndStatus", "8ModesAndHyperlapse" ], os: [ macos-15-intel ], include: [ { tests: "9LiveStream", os: macos-26 } ] }
+    # Making live video needs an Apple chip: the Intel machines are too busy to send any before the server gives up.
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
     steps:
+      - if: matrix.os == 'macos-15-intel'
+        run: echo "DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
       - run: brew install xcodegen && cd ios && xcodegen generate && bash build-core.sh
       - name: Start a streaming server for the live stream test
+        if: startsWith(matrix.tests, '9')
         run: |
-          mkdir stream && cd stream && gh release download v1.23.0 -R bluenviron/mediamtx -p '*darwin_arm64.tar.gz' && tar xzf *.tar.gz
+          mkdir stream && cd stream && gh release download v1.23.0 -R bluenviron/mediamtx -p "*darwin_$([ "$(uname -m)" = arm64 ] && echo arm64 || echo amd64).tar.gz" && tar xzf *.tar.gz
           printf 'rtmp: yes\nhls: no\nwebrtc: no\nsrt: no\nrtsp: no\npathDefaults:\n  record: yes\n  recordPath: ./got/%%path/%%Y-%%m-%%d_%%H-%%M-%%S-%%f\npaths:\n  all_others:\n' > m.yml
           nohup ./mediamtx m.yml > server.log 2>&1 &
         env: { GH_TOKEN: "${{ github.token }}" }
       - name: Build and test the screens
         run: |
           D=$(xcrun simctl list devices available -j | jq -r '[.devices|to_entries[]|select(.key|contains("iOS"))|.value[]|select(.name|startswith("iPhone"))][-1].udid')
-          cd ios && set -o pipefail && xcodebuild test -project Kite.xcodeproj -scheme KiteDemo -destination "id=$D" -retry-tests-on-failure -test-iterations 2 -resultBundlePath ../r.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E 'error:|warning: .*ios/|Test Case|\*\* |failed|measured .CPU Time' 
+          xcrun simctl bootstatus "$D" -b > /dev/null || true # started first, so a slow start does not use up the test's own time
+          cd ios && set -o pipefail && xcodebuild test $(for t in ${{ matrix.tests }}; do echo -n "-only-testing:KiteUITests/FlightUITests/test$t "; done) -project Kite.xcodeproj -scheme KiteDemo -destination "id=$D" -retry-tests-on-failure -test-iterations 2 -test-timeouts-enabled YES -maximum-test-execution-time-allowance 1200 -default-test-execution-time-allowance 1200 -resultBundlePath ../r.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | tee ../xcode.log | grep --line-buffered -E 'error:|warning: .*ios/|Test Case|\*\* |failed|measured .CPU Time' || { echo '--- the end of the full log'; tail -60 ../xcode.log | cut -c1-600; exit 1; }
       - name: What the streaming server saw
-        if: always()
+        if: always() && startsWith(matrix.tests, '9')
         run: tail -40 stream/server.log
       - name: Check that the server received pictures and sound
+        if: startsWith(matrix.tests, '9')
         run: ls -lR stream/got; grep -q "H264" stream/server.log && [ $(find stream/got -name '*.mp4' -size +100k | wc -l) -gt 0 ]
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: iphone-stream, path: stream/got, if-no-files-found: ignore }
+        with: { name: "iphone-stream-${{ strategy.job-index }}", path: stream/got, if-no-files-found: ignore }
       - if: always()
         run: xcrun xcresulttool export attachments --path r.xcresult --output-path shots || true
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: iphone-screenshots, path: shots }
+        with: { name: "iphone-screenshots-${{ strategy.job-index }}", path: shots }
   device:
     runs-on: macos-26
     timeout-minutes: 45

@@ -31,3 +31,6 @@ fun joinPhotos(heads: List<NSData>, photos: PhotoData, maxWidth: Int, progress: 
     val r = PanoramaJoin(about, { i, w -> val h = (w.toLong() * about[i].height / about[i].width).toInt(); photos.load(i, w, h)?.let { Pixels(w, h, it.ints()) } }, progress).run(maxWidth)
     return JoinedData(r.picture?.width ?: 0, r.picture?.height ?: 0, r.picture?.argb?.data(), r.sphere, r.problem)
 }
+
+/** Shows [s] the next picture of a hyperlapse, already made [Steady.W] by [Steady.H]. */
+fun steadyAdd(s: Steady, picture: NSData) { val p = picture.ints(); s.add(ByteArray(p.size) { k -> val c = p[k]; (((c shr 16 and 255) * 77 + (c shr 8 and 255) * 150 + (c and 255) * 29) shr 8).toByte() }) }

@@ -86,9 +86,13 @@ struct Bars: View {
 
 /// Puts files in Apple's Photos app, where people look for them.
 enum Phone {
-    static func keep(_ file: URL, video: Bool) async -> String? {
+    /// Asks for permission the first time. Returns what is wrong, if anything.
+    static func allowed() async -> String? {
         let ok = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
-        guard ok == .authorized || ok == .limited else { return "Let Kite add to Photos in the iPhone's Settings, then try again." }
+        return ok == .authorized || ok == .limited ? nil : "Let Kite add to Photos in the iPhone's Settings, then try again."
+    }
+    static func keep(_ file: URL, video: Bool) async -> String? {
+        if let no = await allowed() { return no }
         do { try await PHPhotoLibrary.shared().performChanges { PHAssetCreationRequest.forAsset().addResource(with: video ? .video : .photo, fileURL: file, options: nil) } } catch { return "Could not save it: \(error.localizedDescription)" }
         try? FileManager.default.removeItem(at: file); return nil
     }

@@ -1,3 +1,23 @@
+**New in 1.2**
+
+**Kite**
+
+- **Camera modes laid out like DJI Fly:** Photo, Video, QuickShots, Hyperlapse and Pano slide in beside the picture, each with its own choices
+- **Every camera setting in one bar.** Tap one and pick a value while you watch the picture
+- **Hyperlapse:** still, circle, forward or rise. Kite takes the photos and makes a steady video
+- **Vertical panorama**
+- **Small iPhones:** the photo count and flight time stay in view while you plan, and the camera settings no longer cover other buttons
+- The iPhone's flying screen now shows the camera angle too
+- The iPhone asks to save to Photos before it starts joining a panorama or making a video, not after
+
+**Splatter**
+
+- **Fleet:** link several computers and they share the work. The main computer shows how hard each one is working, and helpers show it too. [How to set it up](https://github.com/douggreenak/kite/blob/main/docs/user-guide.md#share-the-work-between-computers)
+- **3D models and splats now open inside Splatter,** not in a web browser
+- Menus and keyboard shortcuts
+- The computer stays awake while it is working
+- Fixed: finding details in photos could run out of memory on computers with many processor cores and little memory
+
 **You can now fly a real drone with the download.** Install `Kite-Android.apk`, paste in a free DJI key, and plug in your controller. [How to set it up](https://github.com/douggreenak/kite/blob/main/docs/install.md#connect-your-drone).
 
 > **Nobody has flown a real drone with Kite yet.** It has been tested with a simulated one. Work through the [first-flight checklist](https://github.com/douggreenak/kite/blob/main/docs/first-flight.md), outdoors, with nobody nearby.

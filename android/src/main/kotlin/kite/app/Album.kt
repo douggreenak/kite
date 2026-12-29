@@ -88,6 +88,17 @@ fun AlbumScreen(back: () -> Unit) {
         next(0)
     }
 
+    /** Makes the last hyperlapse into a video, from the drone's small copies or, for the best picture, the photos themselves. */
+    fun lapse(l: List<CardFile>, best: Boolean) {
+        val tmp = File(c.cacheDir, "lapse").apply { deleteRecursively(); mkdirs() }; note = null; part = 0.0; var bad = 0
+        fun make() { saving = "Making the video"; part = 0.0; val to = File(c.cacheDir, "HYPER_${java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())}.mp4")
+            scope.launch { val e = withContext(Dispatchers.Default) { try { lapseVideo(l.indices.map { File(tmp, "$it.jpg") }.filter { it.exists() }, to) { part = it.toDouble() } ?: if (saving == null) { to.delete(); null } else Phone.keep(c, to) } catch (x: Exception) { "The video could not be made: ${x.message}" } finally { tmp.deleteRecursively() } }
+                if (saving != null) { saving = null; note = e ?: "Your hyperlapse is saved to the phone, in the Kite album."; phone(); if (e == null) tab = 1 } } }
+        fun next(i: Int) { if (i == l.size) { make(); return }; saving = "Copying ${i + 1} of ${l.size}"; part = i / l.size.toDouble(); val to = File(tmp, "$i.jpg").path
+            val r = Done { e -> if (saving == null) return@Done; if (e != null && ++bad > 5) { saving = null; note = e } else next(i + 1) }; if (best) s.link.gallery.download(l[i], to, { }, r) else s.link.gallery.preview(l[i], to, r) }
+        saving = "Copying"; next(0)
+    }
+
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         watch?.let { w -> VideoScreen(w, saved.filter { it.video }) { said -> watch = null; if (said != null) { note = said; phone() } }; return@Column }
         Row(verticalAlignment = Alignment.CenterVertically) { IconButton({ stopPlaying(); if (open != null) open = null else back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }; Text(open?.name ?: "Album", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
@@ -100,6 +111,8 @@ fun AlbumScreen(back: () -> Unit) {
                 problem?.let { Text(it, Modifier.padding(20.dp)) } ?: if (files == null) Text("Reading the card…", Modifier.padding(20.dp)) else if (files!!.isEmpty()) Text("There is nothing on the card.", Modifier.padding(20.dp)) else null
                 val last = files.orEmpty().filter { !it.video }.take(s.panoramaPhotos)
                 if (last.size > 1 && saving == null) Row(Modifier.fillMaxWidth().padding(12.dp).background(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.shapes.medium).padding(12.dp), verticalAlignment = Alignment.CenterVertically) { Text("Your last panorama, ${last.size} photos", Modifier.weight(1f), fontWeight = FontWeight.Bold); Button({ join(last) }) { Text("Join into one picture") } }
+                val frames = files.orEmpty().filter { !it.video }.take(s.lapsePhotos).asReversed()
+                if (frames.size > 25 && saving == null) Column(Modifier.fillMaxWidth().padding(12.dp).background(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.shapes.medium).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { Text("Your last hyperlapse, ${frames.size} photos", fontWeight = FontWeight.Bold); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Button({ lapse(frames, false) }) { Text("Make video") }; OutlinedButton({ lapse(frames, true) }) { Text("Best quality, slower") } } }
                 LazyVerticalGrid(GridCells.Adaptive(110.dp), Modifier.weight(1f)) { items(files ?: emptyList(), { it.id }) { f ->
                     Box(Modifier.padding(2.dp).aspectRatio(1f).clickable(onClickLabel = "Open") { open = f }.semantics { contentDescription = f.name }) { Picture(s, f, dir, false)
                         if (f.video) Text("▶ ${Fmt.time(f.seconds.toDouble())}", Modifier.align(Alignment.BottomStart).background(Color(0x99000000)).padding(4.dp), color = Color.White, fontSize = 12.sp)

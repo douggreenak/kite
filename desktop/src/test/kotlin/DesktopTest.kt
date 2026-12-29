@@ -25,8 +25,6 @@ class DesktopTest {
     @Test fun rejectsUnsafeZip() { val z = File(tmp, "a.zip"); ZipOutputStream(z.outputStream()).use { it.putNextEntry(ZipEntry("../../bad.txt")); it.write(1) }; assertFailsWith<EngineError> { Node.unzip(z, File(tmp, "out")) }; assertFalse(File(tmp.parentFile, "bad.txt").exists()) }
     @Test fun projectsSurviveAndDoNotCollide() { val l = Library(tmp); val a = l.create("Hill/1"); val b = l.create("Hill/1"); assertNotEquals(a, b); l.save(a, l.load(a)!!.copy(built = true)); assertTrue(l.load(a)!!.built); assertEquals(2, l.list().size) }
     @Test fun mapRoundTrip() { val m = MapState().apply { size = androidx.compose.ui.geometry.Size(800f, 600f) }; val p = GeoPoint(64.84, -147.72); val q = m.toGeo(m.toScreen(p)); assertTrue(distance(p, q) < 0.5); m.zoomAt(m.toScreen(p), 2.0); assertTrue(distance(p, m.toGeo(m.toScreen(p))) < 0.5) }
-    @Test fun viewerNeedsTheSecret() { val f = File(tmp, "m.glb").apply { writeText("model") }; val u = Viewer.address(f); assertTrue("Measure" in URI(u).toURL().readText())
-        assertEquals("model", URI(u.replace("index.html?model=", "model/")).toURL().readText()); assertFails { URI(u.replace(Regex("(:\\d+/)[^/]+"), "$1wrong")).toURL().readText() } }
 
     /** Writes a panorama as a DJI drone would, then joins the files. */
     @Test fun joinsPanoramaFiles() {
@@ -107,8 +105,6 @@ class DesktopTest {
         val f = PhotoImport.findAny(File(tmp, "in")); assertEquals(4, f.size); val c = f.mapNotNull { PhotoImport.toJpeg(it, File(tmp, "conv")) }; assertEquals(3, c.size); assertEquals(3, PhotoImport.copy(c, File(tmp, "p")) {}.added)
         assertEquals(3, PhotoImport.copy(f.mapNotNull { PhotoImport.toJpeg(it, File(tmp, "conv2")) }, File(tmp, "p")) {}.already); assertEquals(1, PhotoImport.findAny(File(tmp, "in/a.png")).size)
     }
-    @Test fun splatViewerGetsBothFiles() { val d = File(tmp, "splat").apply { mkdirs() }; File(d, "splat.ply").writeText("ply"); File(d, "view.json").writeText("{}"); val u = Viewer.address(SplatResult(d)); assertTrue("Loading the splat" in URI(u).toURL().readText())
-        val b = u.substringBefore("splat.html"); assertEquals("ply", URI(b + "model/" + u.substringAfter("model=").substringBefore("&")).toURL().readText()); assertEquals("{}", URI(b + "model/" + u.substringAfter("view=")).toURL().readText()) }
 
     @Test fun namesProjectsFromTheirPhotos() {
         val f = File(tmp, "Old barn").apply { mkdirs() }; val c = File(tmp, "100MEDIA").apply { mkdirs() }; val day = Photo("a.jpg", time = java.text.SimpleDateFormat("yyyy-MM-dd HH").parse("2026-07-04 12").time)
@@ -159,6 +155,19 @@ class DesktopTest {
         assertNull(b.error); assertTrue(carried, "It started again from the beginning."); val r = Results(File(d, "results")); println(r.exports.map { "${it.first} ${it.second.length() / 1000}kB" }); for (x in listOf(r.model, r.points, r.ortho, r.picture, r.surface)) assertNotNull(x); assertTrue(lib.load(d)!!.built); assertFalse(File(d, "model-work").exists())
         val c = Build(d); c.start(Quality.PREVIEW, p.map { File(d, "photos/${it.name}") }); Thread.sleep(8000); assertTrue(c.running); c.cancel(); repeat(100) { if (c.running) Thread.sleep(200) }
         assertFalse(c.running); assertNull(c.error); assertNull(lib.load(d)!!.job); assertFalse(File(d, "model-work").exists()); assertNotNull(Results(File(d, "results")).model)
+    }
+
+    /** The same job shared between two copies of Splatter, as if they were two computers. Needs KITE_HERE_FLEET as well. */
+    @Test fun aFleetBuildsAModel() {
+        val from = File(System.getenv("KITE_HERE_PHOTOS") ?: return); System.getenv("KITE_HERE_FLEET") ?: return; val lib = Library(File(System.getenv("KITE_HERE_OUT"), "fleet")); App.library = lib; App.address = ""
+        val d = lib.create("Shared test"); PhotoImport.copy(PhotoImport.find(from), File(d, "photos")) {}; val p = fromTheDrone(PhotoImport.readAll(PhotoImport.find(File(d, "photos")), emptyMap()) {}, Mode.DJI); App.change(d) { it.copy(photos = p) }
+        Fleet.startHub(); val h = Fleet.hub!!; val b = ProcessBuilder(File(System.getProperty("java.home"), "bin/java").path, "-cp", System.getProperty("java.class.path"), "kite.desktop.MainKt", "--helper", h.code, "127.0.0.1:${h.port}").redirectErrorStream(true).apply { environment()["KITE_HOME"] = File(lib.root, "helper-home").path }.start()
+        kotlin.concurrent.thread(isDaemon = true) { b.inputStream.bufferedReader().forEachLine { println("helper: $it") } }
+        try {
+            repeat(150) { if (h.helpers == 0) Thread.sleep(200) }; assertEquals(1, h.helpers); val c = Build(d); val t = System.nanoTime(); c.start(Quality.PREVIEW, p.map { File(d, "photos/${it.name}") }); var last = ""; val did = HashSet<String>()
+            while (c.running) { if (c.step != last) { last = c.step; println(last) }; h.view().members.filter { !it.here }.forEach { m -> m.doing?.let { did += it.title } }; Thread.sleep(200) }
+            val help = h.view().members.single { !it.here }; println("The helper did ${help.done} pieces: $did. It took ${(System.nanoTime() - t) / 1_000_000_000} s."); assertNull(c.error); assertNull(help.trouble); assertTrue(help.done >= 3); assertTrue(did.size >= 2, "$did"); val r = Results(File(d, "results")); for (x in listOf(r.model, r.points, r.ortho)) assertNotNull(x); assertTrue(Mesh.read(r.model!!).triangles > 10_000)
+        } finally { b.destroy(); Fleet.stopHub() }
     }
 
     @Test fun aNewMapKeepsTheOldModel() {
