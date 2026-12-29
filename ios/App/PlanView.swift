@@ -127,13 +127,15 @@ struct Editor: View {
             // Kept out of the list, so that small phones always show it.
             if let s = m.mapping { summary(s) }
             Form {
-                TextField("Name", text: Binding(get: { m.name }, set: { m = m.renamed(to: String($0.prefix(60))) }))
                 if let s = m.mapping { mapping(s) } else { waypoint }
                 if let note { Text(note).foregroundStyle(Color.sun); if !model.terrainBusy { Button("Try again") { again += 1 } } }
                 if let r = ready { AirNotes(route: r.waypoints.map(\.position), height: r.waypoints.map(\.height).max() ?? 0) }
                 Toggle("Show airspace on the map", isOn: $air)
                 Toggle("Return home when finished", isOn: Binding(get: { m.finish == .returnHome }, set: { change(m.finishing(home: $0)) }))
-            }
+                LabeledContent("Name") {
+                    TextField("Name", text: Binding(get: { m.name }, set: { m = m.renamed(to: String($0.prefix(60))) })).multilineTextAlignment(.trailing)
+                }
+            }.contentMargins(.top, 8, for: .scrollContent)
         }.background(Color.night)
     }
 
