@@ -1,3 +1,8 @@
+**New in 1.2.1**
+
+- **No DJI key to set up.** Kite for Android now has one built in. You can still use your own in Settings
+- **Kite installs beside the old one.** Its internal name changed, so Android treats it as a new app. Flights, plans and settings do not move across. Delete the old Kite once you no longer need them
+
 **New in 1.2**
 
 **Kite**
@@ -18,7 +23,7 @@
 - The computer stays awake while it is working
 - Fixed: finding details in photos could run out of memory on computers with many processor cores and little memory
 
-**You can now fly a real drone with the download.** Install `Kite-Android.apk`, paste in a free DJI key, and plug in your controller. [How to set it up](https://github.com/douggreenak/kite/blob/main/docs/install.md#connect-your-drone).
+**You can now fly a real drone with the download.** Install `Kite-Android.apk` and plug in your controller. [How to set it up](https://github.com/douggreenak/kite/blob/main/docs/install.md#connect-your-drone).
 
 > **Nobody has flown a real drone with Kite yet.** It has been tested with a simulated one. Work through the [first-flight checklist](https://github.com/douggreenak/kite/blob/main/docs/first-flight.md), outdoors, with nobody nearby.
 

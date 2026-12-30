@@ -10,8 +10,8 @@ android {
         applicationId = "io.github.douggreenak.kite"
         minSdk = 26
         targetSdk = 34 // the newest Android that DJI's final V4 SDK was adapted for
-        versionCode = 7
-        versionName = "1.2.0"
+        versionCode = 8
+        versionName = "1.2.1"
     }
     // Release builds are signed only where the key is available. See docs/development.md.
     val keystore = System.getenv("KITE_KEYSTORE")
