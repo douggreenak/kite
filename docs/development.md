@@ -13,7 +13,7 @@ Everything needs JDK 17.
 
 DJI requires a key for each app. It is free.
 
-1. Sign in at [developer.dji.com](https://developer.dji.com) and create two Mobile SDK apps, one for Android and one for iOS. Use `com.bethelfairbanks.kite` as the package name and bundle ID.
+1. Sign in at [developer.dji.com](https://developer.dji.com) and create two Mobile SDK apps, one for Android and one for iOS. Use `io.github.douggreenak.kite` as the package name and bundle ID.
 2. Android: add `djiKey=YOUR_KEY` to `local.properties`, then run `./gradlew :android:installDjiDebug` with your phone plugged in. Or leave the key out and paste it into the app.
 3. iPhone: create `ios/Secrets.xcconfig` containing `DJI_APP_KEY = YOUR_KEY`, then follow [iPhone](#iphone).
 

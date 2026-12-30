@@ -7,7 +7,7 @@ android {
     namespace = "kite.app"
     compileSdk = 36
     defaultConfig {
-        applicationId = "com.bethelfairbanks.kite"
+        applicationId = "io.github.douggreenak.kite"
         minSdk = 26
         targetSdk = 34 // the newest Android that DJI's final V4 SDK was adapted for
         versionCode = 7

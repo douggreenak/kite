@@ -44,7 +44,7 @@ Open the file on your phone. If asked, allow your browser or files app to instal
 
 1. Open **Kite**. It shows **Add your DJI key**. Tap **Copy package name**, then **Open DJI's site**.
 2. Sign in with your DJI account, or make one. Register as a developer if asked.
-3. Choose **Create App**, then **Mobile SDK** and **Android**. Paste the package name, `com.bethelfairbanks.kite`. The name and description can be anything.
+3. Choose **Create App**, then **Mobile SDK** and **Android**. Paste the package name that Kite copied. The name and description can be anything.
 4. Open the email from DJI and tap the link to activate the app.
 5. Copy the **App Key** from DJI's site into Kite and tap **Save key**. Kite says **Ready**. This needs internet the first time.
 

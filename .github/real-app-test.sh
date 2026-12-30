@@ -1,7 +1,7 @@
 #!/bin/bash
 # real-app-test.sh APK: installs the app that flies a real drone, checks it opens and asks for a DJI key, then gives it a made-up key and checks that DJI turns it down.
 set -u
-P=com.bethelfairbanks.kite; mkdir -p real; adb install -g "$1" || exit 1
+P=io.github.douggreenak.kite; mkdir -p real; adb install -g "$1" || exit 1
 adb shell settings put global hide_error_dialogs 1; adb logcat -c
 screen() { adb exec-out screencap -p > "real/$1.png"; adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1; adb exec-out cat /sdcard/u.xml > "real/$1.xml"; }
 at() { python3 - "$1" "$2" <<'P'

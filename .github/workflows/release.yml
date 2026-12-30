@@ -27,7 +27,7 @@ jobs:
           api-level: 34
           arch: x86_64
           target: google_apis
-          script: adb install out/Kite-Demo-Android.apk && adb shell monkey -p com.bethelfairbanks.kite.demo 1 && sleep 15 && adb shell pidof com.bethelfairbanks.kite.demo
+          script: adb install out/Kite-Demo-Android.apk && adb shell monkey -p io.github.douggreenak.kite.demo 1 && sleep 15 && adb shell pidof io.github.douggreenak.kite.demo
       - uses: actions/upload-artifact@v4
         with: { name: android, path: out }
   # The app for a real drone needs real ARM Android.
