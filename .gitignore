@@ -13,3 +13,4 @@ ios/Podfile.lock
 ios/Generated/
 ios/Secrets.xcconfig
 xcuserdata/
+.claude-uploads/

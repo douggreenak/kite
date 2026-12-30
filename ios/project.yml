@@ -1,13 +1,13 @@
 name: Kite
-options: { bundleIdPrefix: com.bethelfairbanks, deploymentTarget: { iOS: "17.0" }, createIntermediateGroups: true }
+options: { bundleIdPrefix: io.github.douggreenak, deploymentTarget: { iOS: "17.0" }, createIntermediateGroups: true }
 # This must sit in a source folder, or CocoaPods cannot find it and crashes.
 configFiles: { Debug: App/Config.xcconfig, Release: App/Config.xcconfig }
 settings:
   base:
     DEVELOPMENT_TEAM: THW3L89YM6
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.2.0"
-    CURRENT_PROJECT_VERSION: "5"
+    MARKETING_VERSION: "1.2.1"
+    CURRENT_PROJECT_VERSION: "6"
     TARGETED_DEVICE_FAMILY: "1,2"
     ENABLE_USER_SCRIPT_SANDBOXING: NO
     FRAMEWORK_SEARCH_PATHS: "$(inherited) $(SRCROOT)/Generated"
@@ -44,14 +44,14 @@ targets:
     templates: [App]
     templateAttributes: { display: Kite Demo }
     sources: [App, Demo]
-    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: com.bethelfairbanks.kite.demo } }
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: io.github.douggreenak.kite.demo } }
   Kite:
     templates: [App]
     templateAttributes: { display: Kite }
     sources: [App, DJI]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.bethelfairbanks.kite
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.douggreenak.kite
         SUPPORTED_PLATFORMS: iphoneos # DJI's libraries have no Apple silicon simulator version
         ENABLE_BITCODE: NO
         EXCLUDED_ARCHS: ""
@@ -60,7 +60,7 @@ targets:
     platform: iOS
     sources: [UITests]
     dependencies: [{ target: KiteDemo }]
-    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: com.bethelfairbanks.kite.uitests, GENERATE_INFOPLIST_FILE: YES, OTHER_LDFLAGS: "" } }
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: io.github.douggreenak.kite.uitests, GENERATE_INFOPLIST_FILE: YES, OTHER_LDFLAGS: "" } }
 schemes:
   Kite: { build: { targets: { Kite: all } } }
   KiteDemo: { build: { targets: { KiteDemo: all } }, test: { targets: [KiteUITests] } }

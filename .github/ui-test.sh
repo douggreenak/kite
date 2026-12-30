@@ -1,7 +1,7 @@
 #!/bin/bash
 # Installs the demo app, runs the screen tests and collects screenshots.
 set -u
-P=com.bethelfairbanks.kite.demo
+P=io.github.douggreenak.kite.demo
 adb install -r android/build/outputs/apk/demo/debug/android-demo-debug.apk
 adb install -r android/build/outputs/apk/androidTest/demo/debug/android-demo-debug-androidTest.apk
 # On a slow emulator, a popup about the home screen can cover the app. Crashes in our app still fail the tests.
