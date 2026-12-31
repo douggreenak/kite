@@ -1,3 +1,3 @@
 # Working on Kite and Splatter
 
-Read [docs/handover.md](docs/handover.md) first: current state, where things are, how to build without overloading the owner's computer, and where keys live. Nothing secret belongs in this repository.
+Read [docs/handover.md](docs/handover.md) first: current state and where things are. Build, test, sign and release with GitHub Actions; you need no credentials file or SSH access. Never commit a key.

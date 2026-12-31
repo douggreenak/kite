@@ -35,41 +35,42 @@ The statuses come from reading the code and docs, not from re-testing each item.
 
 ## Working on it
 
-- **Do not build on the owner's main computer.** It has 15 GB shared with many services and other agents, and has frozen twice from builds or memory use. Check `free -h` before anything heavy. `/tmp` is held in memory there, so put large downloads on disk.
-- **Use a Mac or GitHub instead.** The owner prefers the macOS VM (`ssh mac-vm`) over the Intel Mac, which may be offline.
+**Build, test, sign and release with GitHub Actions.** You need access to this repository with `gh`, and nothing else: no credentials file, no SSH to other computers and no local Android or Apple tools.
 
-| Script | Does |
-|---|---|
-| `tools/mac.sh TASKS` | Copies the project to a Mac and runs Gradle there. Example: `KITE_CORE_ONLY=1 tools/mac.sh :core:jvmTest` |
-| `tools/ios-dji-setup.sh` | Prepares a Mac to type-check the iPhone DJI code |
-| `tools/ios-dji-check.sh [--refresh]` | Type-checks that code in seconds, without Xcode |
+1. Make a branch and push it.
+2. Open a pull request. The checks below run on it.
+3. Read failures with `gh run view RUN --log-failed`, and fetch screenshots and builds with `gh run download RUN`.
+4. Merge when everything passes.
 
-`mac.sh` has run the core tests on the VM. The two `ios-dji` scripts are adapted from ones used on the Intel Mac and have not been run in this form. The VM has no Android SDK.
+**Do not build on the owner's main computer,** if that is where you run. It has 15 GB shared with many services and other agents, and has frozen twice from builds or memory use. `/tmp` is held in memory there, so download large run files to disk.
 
 ## Checks on GitHub
 
-| Workflow | When | Covers |
+| Workflow | Runs on | Covers |
 |---|---|---|
-| CI | Every push and pull request | Core tests, Android builds, screen tests in an emulator, the real app on ARM Android |
-| iPhone | Changes to `ios/` or `core/` | Core tests, screen tests in six groups, a device build with DJI's SDK |
-| Desktop | Changes to `desktop/` or `core/` | Tests and installers for four systems |
-| Release | A `v*` tag, or by hand (no publishing) | Everything that ships, plus checks of the finished files |
+| CI | Every pull request and push to `main` | Core tests, Android builds (APKs in the artifacts), screen tests in an emulator with screenshots, the real app on ARM Android |
+| iPhone | Pull requests touching `ios/`, `core/` or build files, and pushes to `main` | Core tests, screen tests in six groups, a device build with DJI's SDK |
+| Desktop | Changes to `desktop/` or `core/` | Tests, a real map from sample photos, installers for four systems |
+| Release | A `v*` tag, or by hand | Everything that ships, plus checks of the finished files. Only a tag publishes |
 
+Start any of the four by hand on a branch with `gh workflow run NAME --ref BRANCH`.
+
+- **To get a signed Android build without releasing,** run Release by hand and download its `android` artifact.
 - **"The job was not acquired by Runner"** means GitHub had no Apple-chip Mac free. It is not a code fault. Re-run with `gh run rerun RUN --failed`.
 - **iPhone tests are slow** (about an hour) and occasionally miss a tap on a slow machine. Look at the screenshots in the run's artifacts before changing code.
-- The release's `real-app` job starts the signed APK and requires DJI to accept the built-in key. Each run may count as another device against the key's activation limit, so CI uses a made-up key.
+- **Release runs use the real DJI key.** The `real-app` job requires DJI to accept it, and each run may count as another device against the key's activation limit, so run it only when needed. CI uses a made-up key.
+- No workflow draws the Splatter screens. Add one if you change them and need pictures.
 
 ## Keys and signing
 
-Nothing secret is in this repository. Never commit any of it.
+You do not need to see any key. The workflows read them from the repository's secrets. Never commit one.
 
-| What | Where |
+| Secret | What it is |
 |---|---|
-| DJI keys | GitHub secrets `DJI_KEY_ANDROID` and `DJI_KEY_IOS`. Both are registered to `io.github.douggreenak.kite` |
-| Android signing key | GitHub secrets `ANDROID_KEYSTORE` and `ANDROID_KEYSTORE_PASS`. Without the same key, phones cannot update |
-| The owner's own copies | The private credentials file their agent instructions point to |
+| `DJI_KEY_ANDROID`, `DJI_KEY_IOS` | DJI app keys, registered to `io.github.douggreenak.kite`. No workflow uses the iOS one yet |
+| `ANDROID_KEYSTORE`, `ANDROID_KEYSTORE_PASS` | Signs the Android app. Without the same key, phones cannot update |
 
-DJI ties a key to the app ID, so changing the ID needs new keys and makes phones treat Kite as a new app.
+GitHub never shows a secret again after it is saved, so do not delete or overwrite these. If one must change, ask the owner. DJI ties a key to the app ID, so changing the ID needs new keys and makes phones treat Kite as a new app.
 
 ## How the owner likes to work
 
