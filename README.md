@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/images/kite-icon.png" width="110" alt="Kite app icon"> &nbsp; <img src="desktop/icons/splatter.png" width="110" alt="Splatter app icon"></p>
 <h1 align="center">Kite and Splatter</h1>
 <p align="center"><b>Kite</b> flies the DJI Mini 2 from your phone. Fly normally, as in DJI Fly, or use waypoints and mapping.<br><b>Splatter</b> turns the photos into a Gaussian splat, 3D model and map on your computer. It works with any other photos too.</p>
-<p align="center"><b><a href="../../releases">Download</a></b> · <a href="docs/install.md">Install</a> · <a href="docs/user-guide.md">User guide</a> · <a href="docs/first-flight.md">First flight</a> · <a href="ROADMAP.md">Roadmap</a></p>
+<p align="center"><b><a href="../../releases">Download</a></b> · <a href="docs/install.md">Install</a> · <a href="docs/user-guide.md">User guide</a> · <a href="docs/first-flight.md">First flight</a> · <a href="ROADMAP.md">Roadmap</a> · <a href="docs/handover.md">Handover</a></p>
 
 > [!WARNING]
 > **Kite has only flown a simulated drone.** Splatter is tested with real drone photos, but nobody has flown a real Mini 2 with Kite yet. Work through [the first-flight checklist](docs/first-flight.md) before trusting it with a mission.

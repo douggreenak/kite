@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: version 1.0. Everything below is built except what needs a real Mini 2 or what DJI does not let other apps do. Nothing has flown on a real drone yet, so every M0 hardware test and both field tests are still open.
+Status: version 1.2.1. Most of what follows is built; some items are only part built and a few are not started. Each open issue carries a status label and comment, and [the handover notes](docs/handover.md) say where to start. Nothing has flown on a real drone yet, so every M0 hardware test and both field tests are still open.
 
 The goal is Kite, an app for Android and iPhone that replaces DJI Fly for the DJI Mini 2, adds waypoints and 3D terrain mapping, and hands photos to a desktop companion that builds the 3D model.
 
@@ -16,20 +16,18 @@ The goal is Kite, an app for Android and iPhone that replaces DJI Fly for the DJ
 
 M0 tests these points on a real aircraft before anything is built on them.
 
-## Proposed design
+## Design
 
-These are recommendations until the decision issues in M0 are closed.
+| Part | What was built |
+|---|---|
+| Android app | Kotlin and Compose, DJI SDK 4.18 |
+| iPhone app | SwiftUI, DJI SDK 4.16.2. GitHub builds it; there is no download |
+| Shared planner and flight logic | Kotlin module used by both phones and the desktop |
+| Desktop app (Splatter) | Compose app for Mac, Windows and Linux |
+| 3D processing | Built in: COLMAP and OpenMVS, with Brush for splats. NodeODM on another computer is optional |
+| Phone to computer | Storage card for photos, a plan file for missions. No cloud account |
 
-| Part | Proposal | Why |
-|---|---|---|
-| Android app | Kotlin, DJI SDK 4.18 | Builds on Linux |
-| iPhone app | Swift, DJI SDK 4.16.2 | Needs a Mac, so GitHub builds it |
-| Shared planner | Kotlin module used by both phones, and later the desktop | Flight path maths is written and tested once |
-| Companion | Desktop app for Mac, Windows and Linux | Same language as the planner |
-| 3D processing | OpenDroneMap, run through NodeODM | Mature and open source, so no photogrammetry engine to write |
-| Phone to computer | Storage card for photos, local network for missions | No cloud account needed |
-
-## How "draw a square" will work
+## How "draw a square" works
 
 1. Drag a square on the map and choose a map or a 3D model of terrain or structures.
 2. The planner looks up ground elevation and picks height, speed, overlap and line direction.
@@ -191,7 +189,7 @@ Hardening, field testing, documentation and distribution.
 
 | Risk | Effect | Response |
 |---|---|---|
-| DJI stops activating V4 apps | Project cannot work | Test first ([#1](../../issues/1)); a newer aircraft with SDK V5 is the fallback |
+| DJI stops activating V4 apps | Project cannot work | DJI accepted a new Android key in December 2026. A newer aircraft with SDK V5 is the fallback |
 | Virtual stick is too imprecise | Poor overlap and weak models | Measure first ([#3](../../issues/3)); fly slower with more overlap |
 | Link loss during a mission | Mission stops mid-flight | Fail-safes, clearance checks and resume ([#4](../../issues/4), [#30](../../issues/30), [#33](../../issues/33)) |
 | New Android versions break the SDK | App stops working on new phones | Keep a known-good phone for flying ([#8](../../issues/8), [#65](../../issues/65)) |
