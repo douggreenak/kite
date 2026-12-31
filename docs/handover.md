@@ -61,6 +61,22 @@ Start any of the four by hand on a branch with `gh workflow run NAME --ref BRANC
 - **Release runs use the real DJI key.** The `real-app` job requires DJI to accept it, and each run may count as another device against the key's activation limit, so run it only when needed. CI uses a made-up key.
 - No workflow draws the Splatter screens. Add one if you change them and need pictures.
 
+## Sample photos
+
+The release [`sample-indoor`](https://github.com/douggreenak/kite/releases/tag/sample-indoor) holds 30 phone photos of a small object on a bed, for testing Splatter's **Other photos** mode. Location data has been removed. They are not drone photos, so they do not test DJI mode or maps.
+
+**The owner wants them removed from GitHub once you have them.** Download them to your own computer, check the download, then delete the release and its tag:
+
+```
+gh release download sample-indoor -R douggreenak/kite -D DIR
+(cd DIR && sha256sum splatter-sample-indoor.zip)   # must match the digest below
+gh release delete sample-indoor -R douggreenak/kite --cleanup-tag --yes
+```
+
+SHA-256: `9f6c7fcbf5d2d53600a7fc8fddf0c86a68bb8d7906998d1afa6053c2c872a673`
+
+Keep your copy outside the repository and never commit the photos. GitHub's runners cannot reach your copy, so run tests that need these photos on your own computer. Remove this section once the release is gone.
+
 ## Keys and signing
 
 You do not need to see any key. The workflows read them from the repository's secrets. Never commit one.
