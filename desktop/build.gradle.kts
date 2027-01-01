@@ -11,6 +11,8 @@ dependencies {
     testImplementation(kotlin("test"))
 }
 tasks.test { testLogging { showStandardStreams = true } }
+// A build machine makes a second, higher one to test that Splatter can update itself.
+val splatterVersion = findProperty("splatterVersion") as String? ?: "1.3.0"
 compose.desktop.application {
     mainClass = "kite.desktop.MainKt"
     jvmArgs("-XX:MaxRAMPercentage=45") // a large model needs room for its pictures
@@ -18,7 +20,7 @@ compose.desktop.application {
         // Made by get-engine.sh. Without it the app still runs, but cannot build models or splats by itself.
         appResourcesRootDir.set(layout.buildDirectory.dir("engine"))
         targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
-        packageName = "Splatter"; packageVersion = "1.2.1"
+        packageName = "Splatter"; packageVersion = splatterVersion
         description = "Turn photos into Gaussian splats, 3D models and maps"; vendor = "Splatter"
         modules("java.net.http", "jdk.httpserver", "jdk.crypto.ec", "jdk.unsupported", "jdk.management", "java.naming", "java.management")
         macOS { bundleID = "com.bethelfairbanks.splatter"; minimumSystemVersion = if (System.getProperty("os.arch") == "aarch64") "15.0" else "13.0"; iconFile.set(project.file("icons/splatter.icns")) }

@@ -19,7 +19,7 @@ It installs only for you, and does not need an administrator.
 3. Open Splatter. macOS will block it. Choose **Done**.
 4. Open **System Settings**, then **Privacy & Security**. Scroll down and choose **Open Anyway** beside Splatter.
 
-You only do this once for each version.
+You only do this the first time. After that, Splatter [updates itself](user-guide.md#updating-splatter).
 
 ## Linux
 

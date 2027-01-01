@@ -14,6 +14,7 @@
 - [Make a Gaussian splat](#make-a-gaussian-splat)
 - [Join a panorama](#join-a-panorama)
 - [View and measure](#view-and-measure)
+- [Updating Splatter](#updating-splatter)
 - [Problems and answers](#problems-and-answers)
 
 **Kite** is the phone app that flies the drone. **Splatter** is the computer app that plans maps and turns photos into splats and 3D models.
@@ -343,6 +344,17 @@ You can save copies for other software:
 | Aerial map and heights (GeoTIFF) | QGIS, ArcGIS |
 | Point cloud (LAS) | CloudCompare, QGIS |
 
+## Updating Splatter
+
+Splatter looks for a new version when it opens, and once a day while it stays open. When there is one it shows what is new and asks. Choose **Update now** and it downloads the update, installs it and opens again. Your projects are not changed.
+
+- **Later** closes the question. **Update** stays at the bottom of the side bar until you do it.
+- **Update now** waits while something is being built.
+- On Linux, the computer asks for your password. On a Mac it does too, if someone else installed Splatter.
+- **Settings** has **Check now**, and a switch to stop Splatter checking by itself.
+
+Computers that share work need the same version, so update them all.
+
 ## Problems and answers
 
 **"The computer ran out of memory."** Use Quick preview, or close other programs.
@@ -357,4 +369,4 @@ You can save copies for other software:
 
 ## Privacy
 
-Kite and Splatter have no accounts, adverts or tracking. Kite uses DJI's own software to talk to the drone, and that contacts DJI to check your key. Photos, plans and flights stay on your devices unless you share them or use an engine on another computer. Map, ground-height and airspace providers see which places you look at or plan to fly. In the United States those are USGS, OpenFreeMap and the FAA. Live streams go only to the address you enter. The version with DJI's library contacts DJI to check its key.
+Kite and Splatter have no accounts, adverts or tracking. Kite uses DJI's own software to talk to the drone, and that contacts DJI to check your key. Photos, plans and flights stay on your devices unless you share them or use an engine on another computer. Map, ground-height and airspace providers see which places you look at or plan to fly. In the United States those are USGS, OpenFreeMap and the FAA. Live streams go only to the address you enter. Splatter asks GitHub for the newest version when it opens, and sends nothing about you or your photos. You can switch that off in Settings. The version with DJI's library contacts DJI to check its key.

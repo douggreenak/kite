@@ -294,31 +294,36 @@ fun Root() = MaterialTheme(colors) { Surface(Modifier.fillMaxSize().then(if (Fle
     NavigationRail(Modifier.width(112.dp), containerColor = MaterialTheme.colorScheme.surface) {
         Text("Splatter", Modifier.padding(vertical = 20.dp), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.secondary)
         for (s in listOf("Projects", "Panorama", "Plan", "Fleet", "Settings")) NavigationRailItem(App.screen == s, { App.show(s) }, { Text(when (s) { "Projects" -> "▦"; "Panorama" -> "◎"; "Plan" -> "✎"; "Fleet" -> "⛭"; else -> "⚙" }, fontSize = 22.sp) }, label = { Text(s) })
+        // Stays here after "Later", so the update is never far.
+        if (Updates.found != null) NavigationRailItem(false, { Updates.asking = true }, { Text("⬆", fontSize = 22.sp, color = MaterialTheme.colorScheme.secondary) }, label = { Text("Update") })
     }
     Box(Modifier.fillMaxSize()) {
         val o = App.open; val e = App.editing
         when (App.screen) { "Projects" -> if (o != null) key(o) { ProjectScreen(o) } else ProjectList(); "Panorama" -> PanoramaScreen(); "Plan" -> if (e != null) key(e.id) { Planner(e) } else PlanList(); "Fleet" -> FleetScreen(); else -> SettingsScreen() }
         App.message?.let { Snackbar(Modifier.align(Alignment.BottomCenter).padding(20.dp), action = { TextButton({ App.message = null }) { Text("OK") } }) { Text(it) } }
     }
-} } }
+}; UpdateDialog() } }
 
 fun main(args: Array<String>) {
     if (args.firstOrNull() == "--check") kotlin.system.exitProcess(if (selfCheck(args.drop(1))) 0 else 1)
+    if (args.firstOrNull() == "--update") kotlin.system.exitProcess(Updates.now())
     Tiles.folder = File(App.library.root, ".map-cache")
     if (args.firstOrNull() == "--helper") { Fleet.startHelper(args[1], args[2], keep = false); while (true) { Thread.sleep(5000); val h = Fleet.helper!!; println("${h.state}; ${h.doing?.let { "${it.title} ${(it.part * 100).toInt()}%" } ?: "free"}; ${h.done} done${h.trouble?.let { "; $it" } ?: ""}") } }
     Fleet.restore(); if (Fleet.helper == null) App.resume()
+    Updates.tidy()
     val icon = App::class.java.getResourceAsStream("/splatter.png")!!.use { androidx.compose.ui.graphics.painter.BitmapPainter(org.jetbrains.skia.Image.makeFromEncoded(it.readBytes()).toComposeImageBitmap()) }
     // On a Mac the menus go to the top of the screen, where Mac apps have them.
     val mac = "mac" in System.getProperty("os.name").lowercase(); if (mac) System.setProperty("apple.laf.useScreenMenuBar", "true")
     fun chord(k: Key) = KeyShortcut(k, meta = mac, ctrl = !mac)
     application {
         // Work goes on while nobody is at the keyboard, so the computer must not go to sleep.
+        LaunchedEffect(Unit) { while (true) { if (Updates.automatic) Updates.check(false); delay(24 * 60 * 60 * 1000L) } }
         LaunchedEffect(Unit) { while (true) { val on = App.builds.values.any { it.running } || Fleet.helper?.doing != null; withContext(Dispatchers.IO) { Awake.keep(on) }; delay(5000) } }
         Window(::exitApplication, rememberWindowState(size = DpSize(1240.dp, 820.dp)), title = "Splatter", icon = icon) { window.minimumSize = java.awt.Dimension(900, 600)
             if (Fleet.helper == null) MenuBar { val k = Key
                 Menu("File", 'F') { Item("New project", shortcut = chord(k.N)) { App.begin(emptyList()) }; Item("Close project", enabled = App.open != null, shortcut = chord(k.W)) { App.close() }; if (!mac) { Separator(); Item("Exit", onClick = ::exitApplication) } }
                 Menu("Go", 'G') { listOf("Projects" to k.One, "Panorama" to k.Two, "Plan" to k.Three, "Fleet" to k.Four, "Settings" to k.Five).forEach { (n, s) -> Item(n, shortcut = chord(s)) { App.show(n) } } }
-                Menu("Help", 'H') { Item("User guide") { openOutside("https://github.com/douggreenak/kite/blob/main/docs/user-guide.md") }; Item("Newest version") { openOutside("https://github.com/douggreenak/kite/releases/latest") } } }
+                Menu("Help", 'H') { Item("User guide") { openOutside("https://github.com/douggreenak/kite/blob/main/docs/user-guide.md") }; Item("Check for updates") { App.show("Settings"); Updates.check(true) } } }
             Root() }
         if (Fleet.helper == null) App.sights.forEach { s -> key(s) { Window({ App.sights -= s }, rememberWindowState(size = DpSize(1180.dp, 780.dp)), title = s.name, icon = icon, onPreviewKeyEvent = { if (it.key == Key.Escape) { App.sights -= s; true } else false }) { window.minimumSize = java.awt.Dimension(640, 420); LookScreen(s) } } }
     }

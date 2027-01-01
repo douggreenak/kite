@@ -186,6 +186,27 @@ class DesktopTest {
         } finally { b.destroy(); Fleet.stopHub() }
     }
 
+    @Test fun offersOnlyANewerVersionOfTheRightFile() {
+        assertTrue(Updates.newer("1.10.0", "1.9.9")); assertTrue(Updates.newer("v1.3", "1.2.9")); assertFalse(Updates.newer("1.2.1", "1.2.1")); assertFalse(Updates.newer("1.2", "1.2.0"))
+        assertEquals("Splatter-Windows.msi", Updates.fileFor("Windows 11", "amd64")); assertEquals("Splatter-Mac-Apple-Silicon.dmg", Updates.fileFor("Mac OS X", "aarch64")); assertEquals("Splatter-Mac-Intel.dmg", Updates.fileFor("Mac OS X", "x86_64")); assertEquals("Splatter-Linux.deb", Updates.fileFor("Linux", "amd64")); assertNull(Updates.fileFor("Linux", "aarch64"))
+        fun answer(url: String, digest: String) = """{"tag_name":"v9.1.0","body":"**New in 9.1**\n\n- [More](https://x) things\n\n**New in 9.0**\n- Old","assets":[{"name":"Splatter-Linux.deb","browser_download_url":"$url","size":3$digest}]}"""
+        val ours = "https://github.com/douggreenak/kite/releases/download/v9.1.0/Splatter-Linux.deb"; val sum = ""","digest":"sha256:abc""""
+        val r = assertNotNull(Updates.read(answer(ours, sum), "Splatter-Linux.deb")); assertEquals("9.1.0", r.version); assertEquals("abc", r.sha); assertEquals("New in 9.1\n\n• More things", r.notes)
+        assertNull(Updates.read(answer(ours, ""), "Splatter-Linux.deb"), "It took a file with nothing to check it against.")
+        assertNull(Updates.read(answer("https://example.com/Splatter-Linux.deb", sum), "Splatter-Linux.deb"), "It took a file from somewhere else.")
+        assertNull(Updates.read(answer(ours, sum), "Splatter-Windows.msi"))
+    }
+
+    @Test fun aDownloadThatIsNotTheReleasedFileIsRefused() {
+        val s = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0); s.createContext("/") { x -> x.sendResponseHeaders(200, 3); x.responseBody.use { it.write("abc".toByteArray()) } }; s.start()
+        val t = kotlin.io.path.createTempDirectory().toFile()
+        try {
+            val r = Updates.Release("9", "", "a.deb", "http://127.0.0.1:${s.address.port}/a.deb", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", 3)
+            assertEquals("abc", Updates.download(r, t).readText())
+            File(t, "a.deb").delete(); assertFails { Updates.download(r.copy(sha = "0".repeat(64)), t) }; assertEquals(emptyList(), t.list()!!.toList())
+        } finally { s.stop(0); t.deleteRecursively() }
+    }
+
     @Test fun aNewMapKeepsTheOldModel() {
         val t = kotlin.io.path.createTempDirectory().toFile(); fun put(p: String, s: String) = File(t, p).apply { parentFile.mkdirs() }.writeText(s)
         put("results/odm_texturing/odm_textured_model_geo.glb", "model"); put("results/odm_orthophoto/odm_orthophoto.tif", "old"); put("new/odm_orthophoto/odm_orthophoto.tif", "newer"); Results.keep(File(t, "new"), File(t, "results"))

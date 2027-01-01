@@ -1,3 +1,9 @@
+**New in 1.3.0**
+
+- **Splatter updates itself.** It tells you when there is a new version, shows what is new, then downloads and installs it. Install this version by hand: later ones arrive inside Splatter
+- **Splats from photos of plain things,** such as a white bed sheet, no longer stop with "The photos could not be matched"
+- Kite has not changed since 1.2.1
+
 **New in 1.2.1**
 
 - **No DJI key to set up.** Kite for Android now has one built in. You can still use your own in Settings
