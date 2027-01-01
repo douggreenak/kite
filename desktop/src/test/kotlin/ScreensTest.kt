@@ -70,6 +70,15 @@ class ScreensTest {
         val r = File(d, "results/odm_orthophoto").apply { mkdirs() }; System.getenv("KITE_MAP")?.let { File(it).copyTo(File(r, "odm_orthophoto.png")) } ?: File(d, "photos/DJI_0001.JPG").copyTo(File(r, "odm_orthophoto.png")); File(r, "odm_orthophoto.tif").writeBytes(ByteArray(5_000_000)); File(d, "results/odm_dem").mkdirs(); File(d, "results/odm_dem/dsm.tif").writeBytes(ByteArray(900_000))
         App.change(d) { it.copy(built = true) }; App.open = null; App.changed++; App.open = d; draw(out, "12-map-results") { Root() }; App.open = null; App.screen = "Projects"; draw(out, "12b-projects") { Root() }
     }
+    /** The offer of a new version, and its settings. Set KITE_UPDATE_SHOTS to a folder. */
+    @Test fun drawUpdate() {
+        val out = File(System.getenv("KITE_UPDATE_SHOTS") ?: return).apply { mkdirs() }; App.library = Library(File(out, "library5").apply { deleteRecursively() }); App.open = null; App.screen = "Projects"
+        val have = Updates.current; Updates.current = "1.2.1"
+        try {
+            Updates.found = Updates.Release("1.3.0", Updates.whatsNew("**New in 1.3.0**\n\n- **Splatter updates itself.** It tells you when there is a new version and installs it\n- Splats can now be made from photos of plain things, such as a bed sheet"), "Splatter-Linux.deb", "", "", 227_000_000)
+            Updates.asking = true; draw(out, "17-update") { Root() }; Updates.asking = false; App.screen = "Settings"; draw(out, "17b-update-settings") { Root() }
+        } finally { Updates.found = null; Updates.asking = false; Updates.current = have; App.screen = "Projects" }
+    }
     private fun shot(out: File, name: String, set: () -> Unit) {
         set(); if (name == "3-results") App.open = App.library.list().first()
         draw(out, name) { Root() }

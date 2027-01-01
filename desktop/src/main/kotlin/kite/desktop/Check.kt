@@ -14,6 +14,7 @@ fun selfCheck(args: List<String>): Boolean {
     var ok = true; val out = StringBuilder()
     fun part(n: String, f: () -> Any?) { val r = try { "ok    $n: ${f()}" } catch (e: Throwable) { ok = false; "FAIL  $n: $e" }; println(r); out.appendLine(r) }
     val http = HttpClient.newHttpClient()
+    part("version") { Updates.current ?: "not installed" }
     part("settings") { Preferences.userRoot().node("com/bethelfairbanks/kite").getBoolean("metric", false) }
     part("map pictures over https") { val b = http.send(HttpRequest.newBuilder(URI("https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/8/66/22")).build(), HttpResponse.BodyHandlers.ofByteArray()).body(); org.jetbrains.skia.Image.makeFromEncoded(b).let { "${it.width}x${it.height}" } }
     part("flight planning") { val o = GeoPoint(64.84, -147.72); val p = MappingPlanner.plan("c", "Check", MappingSettings(Areas.rectangle(o, LocalFrame(o).toGeo(Vec2(150.0, 150.0)), 0.0)), null, null); Mission.fromJson(p.mission!!.toJson()); "${p.photoCount} photos" }

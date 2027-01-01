@@ -31,9 +31,19 @@ jobs:
       - run: |
           git clone -q --depth 1 https://github.com/pierotofy/drone_dataset_brighton_beach "$RUNNER_TEMP/photos"
           W() { command -v cygpath >/dev/null && cygpath -m "$1" || echo "$1"; }
-          ${{ matrix.name == 'Splatter-Linux' && 'KITE_HERE_FLEET=1' || '' }} SPLATTER_ENGINE=$(W "$PWD/desktop/build/engine/common/engine") KITE_HERE_PHOTOS=$(W "$RUNNER_TEMP/photos") KITE_HERE_OUT=$(W "$RUNNER_TEMP/José's maps") ./gradlew :desktop:test :desktop:${{ matrix.task }} --console=plain
+          ${{ matrix.name == 'Splatter-Linux' && 'KITE_HERE_FLEET=1 KITE_UPDATE_SHOTS="$RUNNER_TEMP/shots"' || '' }} SPLATTER_ENGINE=$(W "$PWD/desktop/build/engine/common/engine") KITE_HERE_PHOTOS=$(W "$RUNNER_TEMP/photos") KITE_HERE_OUT=$(W "$RUNNER_TEMP/José's maps") ./gradlew :desktop:test :desktop:${{ matrix.task }} --console=plain
         shell: bash
       - run: bash desktop/check-package.sh
         shell: bash
       - uses: actions/upload-artifact@v4
         with: { name: "${{ matrix.name }}", path: "desktop/build/compose/binaries/main/${{ matrix.file }}" }
+      - if: matrix.name == 'Splatter-Linux'
+        uses: actions/upload-artifact@v4
+        with: { name: Splatter-update-screens, path: "${{ runner.temp }}/shots/*.png" }
+      # Installs that copy, offers it a higher version from this same machine and checks that it installs it by itself.
+      - run: |
+          mkdir -p "$RUNNER_TEMP/old" "$RUNNER_TEMP/new"; mv desktop/build/compose/binaries/main/${{ matrix.file }} "$RUNNER_TEMP/old/"
+          ./gradlew :desktop:createDistributable :desktop:${{ matrix.task }} -PsplatterVersion=1.2.99 --console=plain
+          mv desktop/build/compose/binaries/main/${{ matrix.file }} "$RUNNER_TEMP/new/"
+          bash desktop/update-test.sh "$RUNNER_TEMP/old" "$RUNNER_TEMP/new" 1.2.99
+        shell: bash

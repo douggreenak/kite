@@ -299,10 +299,11 @@ private fun terrain(area: List<GeoPoint>): TerrainGrid? {
 }
 
 @Composable
-fun SettingsScreen() = Column(Modifier.padding(28.dp).widthIn(max = 640.dp), Arrangement.spacedBy(14.dp)) {
+fun SettingsScreen() = Column(Modifier.verticalScroll(rememberScrollState()).padding(28.dp).widthIn(max = 640.dp), Arrangement.spacedBy(14.dp)) {
     var a by remember { mutableStateOf(App.address) }; var said by remember { mutableStateOf<String?>(null) }
     Title("Settings"); Row(verticalAlignment = Alignment.CenterVertically) { Switch(App.metric, { App.metric = it }); Spacer(Modifier.width(12.dp)); Text("Use metric units") }
     Text("Files", style = MaterialTheme.typography.titleMedium); Quiet("Everything is kept in ${App.library.root.path}"); OutlinedButton({ openOutside(App.library.root.path) }) { Text("Open folder") }
+    UpdateSettings()
     var more by remember { mutableStateOf(App.address.isNotBlank()) }; TextButton({ more = !more }) { Text(if (more) "Hide advanced settings" else "Advanced settings") }; if (!more) return@Column
     Text("Build on another computer", style = MaterialTheme.typography.titleMedium); Quiet("Splatter builds everything on this computer. Leave this blank unless you want a faster computer to do it. That computer needs NodeODM.")
     OutlinedTextField(a, { a = it }, Modifier.fillMaxWidth(), label = { Text("NodeODM address, such as 192.168.1.20:3000") }, singleLine = true)
