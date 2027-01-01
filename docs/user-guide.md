@@ -273,6 +273,8 @@ A splat is a 3D picture made of soft coloured dots. It looks far more real than 
 3. Choose how much detail, then **Make the splat**.
 4. Choose **Open the splat** when it is ready. **Next photo** and **Previous photo** move between the places the photos were taken, where a splat looks best.
 
+Plain subjects, such as a bed sheet or a bare wall, give little to match. Splatter notices and looks closer, which takes a few minutes longer. Patterned things around the subject still help.
+
 | Quality | On built-in Intel graphics from 2015 |
 |---|---|
 | Quick look | About 10 minutes for 19 photos |

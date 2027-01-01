@@ -157,6 +157,22 @@ class DesktopTest {
         assertFalse(c.running); assertNull(c.error); assertNull(lib.load(d)!!.job); assertFalse(File(d, "model-work").exists()); assertNotNull(Results(File(d, "results")).model)
     }
 
+    /**
+     * Plain things such as bed sheets give very little to match, so the engine looks closer. Washed-out copies of drone photos
+     * stand in for them. Runs alone and through the fleet, which compares photos in its own way. Needs SPLATTER_ENGINE and KITE_HERE_PHOTOS.
+     */
+    @Test fun matchesPhotosWithLittleDetail() {
+        val from = File(System.getenv("KITE_HERE_PHOTOS") ?: return); val root = File(System.getenv("KITE_HERE_OUT"), "faint"); val dim = File(root, "photos").apply { mkdirs() }
+        val photos = PhotoImport.find(File(from, "images").takeIf { it.isDirectory } ?: from).map { f ->
+            val i = ImageIO.read(f); java.awt.image.RescaleOp(0.15f, 95f, null).filter(i.raster, i.raster); Cameras.jpeg(i, File(dim, f.name)); Photo(f.name) }
+        fun place(name: String, hub: Hub?) {
+            val work = File(root, name); val out = Here.run(work, photos, dim, Mode.OTHER, "splat", "low", "low", { false }, hub) { _, _, _ -> }
+            assertTrue("Little detail" in File(work, "log.txt").readText(), "It did not look closer.")
+            val placed = Cameras(File(out, CAMERAS).readText(), File(out, CLOUD)).shots.size; println("$name: placed $placed of ${photos.size} washed-out photos"); assertTrue(placed >= photos.size - 3, "Only $placed of ${photos.size}")
+        }
+        place("alone", null); Hub("faint", File(root, "hub").apply { mkdirs() }, 0).use { place("fleet", it) }
+    }
+
     /** The same job shared between two copies of Splatter, as if they were two computers. Needs KITE_HERE_FLEET as well. */
     @Test fun aFleetBuildsAModel() {
         val from = File(System.getenv("KITE_HERE_PHOTOS") ?: return); System.getenv("KITE_HERE_FLEET") ?: return; val lib = Library(File(System.getenv("KITE_HERE_OUT"), "fleet")); App.library = lib; App.address = ""

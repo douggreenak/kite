@@ -23,19 +23,30 @@ def hand_out(step, units):
 
 # ---------- What the photos show ----------
 
-def feature_settings(cm, q, threads=None):
+def guided_cores(db):
+    """How many pairs to compare a second time at once. It needs memory for every detail of one photo against every
+    detail of the other: about 1.5 GB for each core with 10,000 details in a photo."""
+    import sqlite3
+    c = sqlite3.connect(db)
+    try: most = c.execute("SELECT MAX(rows) FROM keypoints").fetchone()[0] or 0
+    finally: c.close()
+    return cores(max(.5, 1.5 * (most / 10000) ** 2))
+
+
+def feature_settings(cm, q, threads=None, faint=False):
     size, feats = {"low": (1600, 6000), "medium": (2400, 8000), "high": (3200, 10000)}[q]
     s = cm.SiftExtractionOptions(); s.max_image_size = size; s.max_num_features = feats; s.use_gpu = False
+    if faint: s.peak_threshold = 0.002  # the usual is 0.0067, which passes over creases in a white sheet. Much lower fills memory
     s.num_threads = threads or min(cores({"low": .6, "medium": 1.2, "high": 2.0}[q]), 4 if q == "high" else 999); return s
 
 
-def look(cm, photos, folder, job):
+def look(cm, photos, folder, job, faint=False):
     """The same as looking at every photo here, but shared out."""
     names = [p["name"] for p in photos]; os.makedirs("share/features", exist_ok=True)
     out = lambda n: f"share/features/{n[:-4]}.npz"
     size = 6 if job["quality"] == "high" else 8; todo = [n for n in names if not os.path.exists(out(n))]
     # Pieces carry the JPEG photos. A computer that cannot open those makes its own copies.
-    units = [{"id": f"look-{i // size}", "kind": "look", "title": "Looking at photos", "weight": len(t), "files": {f"images/{n[:-4]}.jpg": f"images/{n[:-4]}.jpg" for n in t}, "out": {out(n)[6:]: out(n) for n in t}, "spec": {"quality": job["quality"]}} for i in range(0, len(todo), size) for t in [todo[i:i + size]]]
+    units = [{"id": f"look-{i // size}", "kind": "look", "title": "Looking at photos", "weight": len(t), "files": {f"images/{n[:-4]}.jpg": f"images/{n[:-4]}.jpg" for n in t}, "out": {out(n)[6:]: out(n) for n in t}, "spec": {"quality": job["quality"], "faint": faint}} for i in range(0, len(todo), size) for t in [todo[i:i + size]]]
     if units: hand_out("look", units)
     if os.path.exists("db.db"): os.remove("db.db")
     from engine import list_photos
@@ -57,7 +68,7 @@ def do_look(cm, spec):
         from PIL import Image; os.makedirs("plain"); folder = "plain"
         for n in names: Image.open("images/" + n).convert("RGB").save("plain/" + n[:-4] + ".png", "PNG", compress_level=1)
         names = [n[:-4] + ".png" for n in names]
-    cm.extract_features("u.db", folder, image_names=names, camera_model="RADIAL", sift_options=feature_settings(cm, spec["quality"]), device=cm.Device.cpu)
+    cm.extract_features("u.db", folder, image_names=names, camera_model="RADIAL", sift_options=feature_settings(cm, spec["quality"], faint=spec.get("faint", False)), device=cm.Device.cpu)
     os.makedirs("features", exist_ok=True); db = cm.Database("u.db")
     try:
         for i in db.read_all_images(): np.savez(f"features/{i.name[:-4]}.npz", k=db.read_keypoints(i.image_id), d=db.read_descriptors(i.image_id))
@@ -66,7 +77,7 @@ def do_look(cm, spec):
 
 # ---------- Which photos show the same place ----------
 
-def match(cm, pairs):
+def match(cm, pairs, faint=False):
     """Compares the pairs of photos (by number in db.db). The answers go into db.db, as if it had been done here."""
     db = cm.Database("db.db")
     try: names = {i.image_id: i.name for i in db.read_all_images()}
@@ -84,7 +95,7 @@ def match(cm, pairs):
     for k, p in enumerate(pieces):
         out = f"share/pairs-{k}.npz"
         if os.path.exists(out): continue
-        units.append({"id": f"match-{k}", "kind": "match", "title": "Comparing photos", "weight": len(p), "files": {"list.db": "share/list.db", **{feat(i): "share/" + feat(i) for i in sorted({i for q in p for i in q})}}, "out": {"pairs.npz": out}, "spec": {"pairs": p}})
+        units.append({"id": f"match-{k}", "kind": "match", "title": "Comparing photos", "weight": len(p), "files": {"list.db": "share/list.db", **{feat(i): "share/" + feat(i) for i in sorted({i for q in p for i in q})}}, "out": {"pairs.npz": out}, "spec": {"pairs": p, "faint": faint}})
     if units: hand_out("match", units)
     db = cm.Database("db.db")
     try:
@@ -121,7 +132,7 @@ def do_match(cm, spec):
             for b in used[n + 1:]:
                 if (a, b) not in want: db.write_matches(a, b, none); db.write_two_view_geometry(a, b, cm.TwoViewGeometry())
     finally: db.close()
-    m = cm.SiftMatchingOptions(); m.use_gpu = False; m.num_threads = max(1, (os.cpu_count() or 2) - 1); cm.match_exhaustive("u.db", sift_options=m, device=cm.Device.cpu)
+    m = cm.SiftMatchingOptions(); m.use_gpu = False; m.guided_matching = spec.get("faint", False); m.num_threads = guided_cores("u.db") if m.guided_matching else max(1, (os.cpu_count() or 2) - 1); cm.match_exhaustive("u.db", sift_options=m, device=cm.Device.cpu)
     out = {}; db = cm.Database("u.db")
     try:
         for a, b in sorted(want):

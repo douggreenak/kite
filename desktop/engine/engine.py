@@ -164,6 +164,20 @@ def priors(cm, photos):
 def pairs(g): return {(min(a, b), max(a, b)) for a, b in g.all_pairs() if a != b}
 
 
+# Plain things such as sheets, walls and snow have only faint detail, and the usual settings find too little of it to
+# match. Ordinary photos give thousands of details each, so fewer than this means the photos are that kind.
+FEW = 2000
+
+
+def typical_details():
+    """How many details the middle photo gave."""
+    import sqlite3
+    c = sqlite3.connect("db.db")
+    try: n = sorted(r[0] for r in c.execute("SELECT rows FROM keypoints"))
+    finally: c.close()
+    return n[len(n) // 2] if n else 0
+
+
 def find_cameras(job, folder):
     # A closed app starts again here, so finished steps are not repeated.
     if os.path.exists("cameras.done"):
@@ -173,20 +187,29 @@ def find_cameras(job, folder):
     photos = job["photos"]; names = [p["name"] for p in photos]; q = job["quality"]; n = len(names); cpu = max(1, (os.cpu_count() or 2) - 1)
     import share; fleet = os.environ.get("SPLATTER_FLEET")
     say(0, "looking at the photos")
-    if fleet: share.look(cm, photos, folder, job)
-    else: look(cm, photos, folder, share.feature_settings(cm, q))
-    say(.15, "comparing the photos"); m = cm.SiftMatchingOptions(); m.use_gpu = False; m.num_threads = cpu
+    def look_at_all(faint):
+        if fleet: share.look(cm, photos, folder, job, faint)
+        else: look(cm, photos, folder, share.feature_settings(cm, q, faint=faint))
+    # The note keeps a closed app from mixing the two ways of looking.
+    faint = os.path.exists("faint"); look_at_all(faint)
+    if not faint and typical_details() < FEW:
+        print(f"Little detail ({typical_details()} in a typical photo), so looking again for fainter detail", flush=True); say(0, "looking closer at plain surfaces")
+        if os.path.exists("db.db"): os.remove("db.db")
+        shutil.rmtree("share", True); open("faint", "w").close(); faint = True; look_at_all(faint)
+    # Comparing a second time, along the lines the first answer gives, is slower but places far more of the plain photos.
+    say(.15, "comparing the photos"); m = cm.SiftMatchingOptions(); m.use_gpu = False; m.guided_matching = faint
+    m.num_threads = share.guided_cores("db.db") if faint else cpu
     placed = [p for p in photos if p.get("lat") is not None]
     flat = job["task"] == "map"  # straight-down photos only share ground with their close neighbours
     if n > (40 if flat else 120) and len(placed) > n * .9:
         o = cm.SpatialMatchingOptions(); o.max_num_neighbors = 24 if flat else 40; o.max_distance = 1e4; o.ignore_z = True
-        if fleet: share.match(cm, pairs(cm.SpatialPairGenerator(o, cm.Database("db.db"))))
+        if fleet: share.match(cm, pairs(cm.SpatialPairGenerator(o, cm.Database("db.db"))), faint)
         else: cm.match_spatial("db.db", sift_options=m, matching_options=o, device=cm.Device.cpu)
     elif n > 300:
         o = cm.SequentialMatchingOptions(); o.overlap = 20; o.quadratic_overlap = True
-        if fleet: share.match(cm, pairs(cm.SequentialPairGenerator(o, cm.Database("db.db"))))
+        if fleet: share.match(cm, pairs(cm.SequentialPairGenerator(o, cm.Database("db.db"))), faint)
         else: cm.match_sequential("db.db", sift_options=m, matching_options=o, device=cm.Device.cpu)
-    elif fleet: share.match(cm, pairs(cm.ExhaustivePairGenerator(cm.ExhaustiveMatchingOptions(), cm.Database("db.db"))))
+    elif fleet: share.match(cm, pairs(cm.ExhaustivePairGenerator(cm.ExhaustiveMatchingOptions(), cm.Database("db.db"))), faint)
     else: cm.match_exhaustive("db.db", sift_options=m, device=cm.Device.cpu)
     say(.3, "working out where each photo was taken"); os.makedirs("sparse", exist_ok=True); done = [2]
     def one(): done[0] += 1; say(.3 + .3 * min(1, done[0] / n), f"placing photo {min(done[0], n)} of {n}")
