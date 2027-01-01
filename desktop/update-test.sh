@@ -22,7 +22,8 @@ trap 'kill $SERVER 2>/dev/null || true' EXIT
 sleep 2
 export KITE_HOME="$T/home" SPLATTER_UPDATES="http://127.0.0.1:$PORT/latest.json"
 case "$(uname -s)" in
-  Linux) sudo apt-get install -y "$1"/*.deb > /dev/null; APP=/opt/splatter/bin/Splatter ;;
+  # A server has no desktop menu, and without this folder the installer cannot add Splatter to one.
+  Linux) sudo mkdir -p /usr/share/desktop-directories; sudo apt-get install -y "$1"/*.deb; APP=/opt/splatter/bin/Splatter ;;
   Darwin) hdiutil attach -nobrowse -readonly -mountpoint "$T/dmg" "$1"/*.dmg > /dev/null; mkdir "$T/Applications"; ditto "$T/dmg/Splatter.app" "$T/Applications/Splatter.app"; hdiutil detach "$T/dmg" > /dev/null; APP="$T/Applications/Splatter.app/Contents/MacOS/Splatter" ;;
   *) export KITE_HOME="$(cygpath -w "$T/home")"; MSYS_NO_PATHCONV=1 msiexec /i "$(cygpath -w "$1"/*.msi)" /qn; APP="$(cygpath -u "$LOCALAPPDATA")/Splatter/Splatter.exe" ;;
 esac
