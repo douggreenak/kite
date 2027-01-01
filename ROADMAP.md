@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: version 1.2.1. Most of what follows is built; some items are only part built and a few are not started. Each open issue carries a status label and comment, and [the handover notes](docs/handover.md) say where to start. Nothing has flown on a real drone yet, so every M0 hardware test and both field tests are still open.
+Status: version 1.3.0. Most of what follows is built; some items are only part built and a few are not started. Each open issue carries a status label and comment, and [the handover notes](docs/handover.md) say where to start. Nothing has flown on a real drone yet, so every M0 hardware test and both field tests are still open.
 
 The goal is Kite, an app for Android and iPhone that replaces DJI Fly for the DJI Mini 2, adds waypoints and 3D terrain mapping, and hands photos to a desktop companion that builds the 3D model.
 

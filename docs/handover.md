@@ -1,10 +1,10 @@
 # Handover
 
-For whoever works on this next, person or agent. Written 31 December 2026, at version 1.2.1.
+For whoever works on this next, person or agent. Written 31 December 2026, at version 1.3.0.
 
 ## Where things stand
 
-- **Released:** [1.2.1](https://github.com/douggreenak/kite/releases/tag/v1.2.1). Four Splatter installers, `Kite-Android.apk` with a DJI key built in, and a demo APK.
+- **Released:** [1.3.0](https://github.com/douggreenak/kite/releases/tag/v1.3.0). Four Splatter installers, `Kite-Android.apk` with a DJI key built in, and a demo APK.
 - **Never flown.** Kite has only controlled the simulated drone. This is the biggest gap: see the [first-flight checklist](first-flight.md).
 - **The owner flies with an Android phone.** iPhone work is on hold at the owner's request. An iPhone DJI key exists, but nothing has been installed on an iPhone.
 - **What to do next** is in the pinned [Handover issue](https://github.com/douggreenak/kite/issues/87). Every open issue has a status label and a status comment.

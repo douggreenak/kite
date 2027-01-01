@@ -43,7 +43,7 @@ jobs:
       # Installs that copy, offers it a higher version from this same machine and checks that it installs it by itself.
       - run: |
           mkdir -p "$RUNNER_TEMP/old" "$RUNNER_TEMP/new"; mv desktop/build/compose/binaries/main/${{ matrix.file }} "$RUNNER_TEMP/old/"
-          ./gradlew :desktop:createDistributable :desktop:${{ matrix.task }} -PsplatterVersion=1.2.99 --console=plain
+          ./gradlew :desktop:createDistributable :desktop:${{ matrix.task }} -PsplatterVersion=99.0.0 --console=plain
           mv desktop/build/compose/binaries/main/${{ matrix.file }} "$RUNNER_TEMP/new/"
-          bash desktop/update-test.sh "$RUNNER_TEMP/old" "$RUNNER_TEMP/new" 1.2.99
+          bash desktop/update-test.sh "$RUNNER_TEMP/old" "$RUNNER_TEMP/new" 99.0.0
         shell: bash
