@@ -19,14 +19,13 @@ compose.desktop.application {
     nativeDistributions {
         // Made by get-engine.sh. Without it the app still runs, but cannot build models or splats by itself.
         appResourcesRootDir.set(layout.buildDirectory.dir("engine"))
-        targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
+        targetFormats(TargetFormat.Dmg, TargetFormat.Msi) // Linux: see makeDeb below
         packageName = "Splatter"; packageVersion = splatterVersion
         description = "Turn photos into Gaussian splats, 3D models and maps"; vendor = "Splatter"
         modules("java.net.http", "jdk.httpserver", "jdk.crypto.ec", "jdk.unsupported", "jdk.management", "java.naming", "java.management")
         macOS { bundleID = "com.bethelfairbanks.splatter"; minimumSystemVersion = if (System.getProperty("os.arch") == "aarch64") "15.0" else "13.0"; iconFile.set(project.file("icons/splatter.icns")) }
         // The same upgrade code as when the app was called Kite, so installing Splatter replaces it. Raise packageVersion for each release.
         windows { menu = true; menuGroup = "Splatter"; shortcut = true; perUserInstall = true; upgradeUuid = "6c1f0c1e-7f0e-4c0f-9a56-0f2d6a4e7b11"; iconFile.set(project.file("icons/splatter.ico")) }
-        linux { packageName = "splatter"; shortcut = true; menuGroup = "Graphics"; appCategory = "graphics"; iconFile.set(project.file("icons/splatter.png")) }
     }
 }
 
@@ -36,7 +35,9 @@ tasks.matching { it.name == "createDistributable" }.configureEach {
     doLast { apps.get().asFile.walkTopDown().filter { it.isDirectory && it.name == "resources" && File(it, "engine").isDirectory }.toList().forEach { to ->
         from.get().asFile.walkTopDown().filter { it.isFile && it.canExecute() }.forEach { File(to, it.relativeTo(from.get().asFile).path).setExecutable(true, false) } } }
 }
-// The Linux installer is otherwise put together separately, which would lose it again.
-tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>().matching { it.name == "packageDeb" }.configureEach {
-    dependsOn("createDistributable"); appImage.set(layout.buildDirectory.dir("compose/binaries/main/app/Splatter"))
+// The stock Linux installer gives the app Java's icon and a menu entry the dock cannot match, so Splatter makes its own.
+tasks.register<Exec>("makeDeb") {
+    dependsOn("createDistributable")
+    val main = layout.buildDirectory.dir("compose/binaries/main").get().asFile
+    commandLine("bash", file("linux/make-deb.sh").path, File(main, "app/Splatter").path, File(main, "deb").path, splatterVersion)
 }

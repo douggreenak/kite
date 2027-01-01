@@ -15,7 +15,7 @@ jobs:
           - { os: windows-latest, task: packageMsi, file: "msi/*.msi", name: Splatter-Windows }
           - { os: macos-latest, task: packageDmg, file: "dmg/*.dmg", name: Splatter-Mac-AppleSilicon }
           - { os: macos-15-intel, task: packageDmg, file: "dmg/*.dmg", name: Splatter-Mac-Intel }
-          - { os: ubuntu-latest, task: packageDeb, file: "deb/*.deb", name: Splatter-Linux }
+          - { os: ubuntu-latest, task: makeDeb, file: "deb/*.deb", name: Splatter-Linux }
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60

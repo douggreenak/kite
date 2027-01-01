@@ -3,7 +3,7 @@
 set -eu
 B=$PWD/desktop/build/compose/binaries/main; T=$(mktemp -d); export KITE_HOME="$T/home" KITE_CHECK_ENGINE=1 KITE_CHECK_SPLAT=1
 case "$(uname -s)" in
-  Linux) dpkg-deb -x "$B"/deb/*.deb "$T/in"; X=$T/in/opt/splatter/bin/Splatter; ls "$T"/in/opt/splatter/lib/*.desktop ;;
+  Linux) dpkg-deb -x "$B"/deb/*.deb "$T/in"; X=$T/in/opt/splatter/bin/Splatter; ls "$T"/in/usr/share/applications/splatter.desktop "$T"/in/usr/share/icons/hicolor/512x512/apps/splatter.png ;;
   Darwin) hdiutil attach -nobrowse -readonly -mountpoint "$T/in" "$B"/dmg/*.dmg > /dev/null; trap 'hdiutil detach "$T/in" > /dev/null' EXIT; X=$T/in/Splatter.app/Contents/MacOS/Splatter ;;
   *) export KITE_HOME="$(cygpath -w "$T/home")"; MSYS_NO_PATHCONV=1 msiexec /a "$(cygpath -w "$B"/msi/*.msi)" /qn "TARGETDIR=$(cygpath -w "$T/in")"; X=$(find "$T/in" -name Splatter.exe | head -1) ;;
 esac

@@ -91,7 +91,7 @@ Splatter is tested with real drone photos.
 | Windows 10 or 11 | `Splatter-Windows.msi` |
 | Mac with an Apple chip, macOS 15 or newer | `Splatter-Mac-Apple-Silicon.dmg` |
 | Mac with an Intel chip, macOS 13 or newer | `Splatter-Mac-Intel.dmg` |
-| Debian or Ubuntu | `Splatter-Linux.deb` |
+| Ubuntu 24.04, Debian 13 or newer | `Splatter-Linux.deb` |
 | Android 8 or newer, to fly a real Mini 2 | `Kite-Android.apk` |
 | Android 8 or newer, simulator only | `Kite-Demo-Android.apk` |
 

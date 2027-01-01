@@ -23,9 +23,20 @@ You only do this the first time. After that, Splatter [updates itself](user-guid
 
 ## Linux
 
+Needs Ubuntu 24.04, Debian 13, Linux Mint 22 or newer, on an Intel or AMD computer.
+
+1. Download `Splatter-Linux.deb`.
+2. Open a terminal and run:
+
 ```
-sudo apt install ./Splatter-Linux.deb
+sudo apt install ~/Downloads/Splatter-Linux.deb
 ```
+
+3. Open **Splatter** from your apps, or type `splatter`.
+
+apt may add a note that the download was "performed unsandboxed". That is harmless.
+
+To remove it: `sudo apt remove splatter`. Your projects stay in the Splatter folder.
 
 ## Android
 

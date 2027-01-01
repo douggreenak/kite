@@ -45,7 +45,7 @@ Each system builds its own installer. `KITE_DESKTOP_ONLY=1` skips the Android SD
 ```
 export KITE_DESKTOP_ONLY=1
 ./gradlew :desktop:run
-./gradlew :desktop:packageMsi    # or packageDmg, packageDeb
+./gradlew :desktop:packageMsi    # or packageDmg. On Linux, makeDeb
 ```
 
 `Splatter --check` tests an installed copy without opening a window, and writes `check.txt` in the Splatter folder.

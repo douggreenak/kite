@@ -15,7 +15,7 @@
 | Windows 10 or 11 | `Splatter-Windows.msi` | |
 | Mac with an Apple chip | `Splatter-Mac-Apple-Silicon.dmg` | M1 or newer, macOS 15 or newer |
 | Mac with an Intel chip | `Splatter-Mac-Intel.dmg` | macOS 13 or newer |
-| Linux | `Splatter-Linux.deb` | Debian and Ubuntu |
+| Linux | `Splatter-Linux.deb` | Ubuntu 24.04, Debian 13, Mint 22 or newer |
 | Android 8 or newer | `Kite-Android.apk` | Flies a real Mini 2 |
 | Android 8 or newer | `Kite-Demo-Android.apk` | Simulated drone only |
 | iPhone | None yet | [Build it with Xcode](docs/development.md#iphone) |

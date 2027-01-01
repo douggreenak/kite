@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Splatter
+GenericName=3D scanner for photos
+Comment=Turn photos into Gaussian splats, 3D models and maps
+Exec=/opt/splatter/bin/Splatter
+Icon=splatter
+Terminal=false
+Categories=Graphics;3DGraphics;Photography;
+Keywords=drone;splat;photogrammetry;3D;model;map;DJI;
+# The name the window gives itself, so the dock shows it under this icon.
+StartupWMClass=kite-desktop-MainKt

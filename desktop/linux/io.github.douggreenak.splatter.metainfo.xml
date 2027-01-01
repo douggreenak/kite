@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- What software centres show about Splatter. -->
+<component type="desktop-application">
+  <id>io.github.douggreenak.splatter</id>
+  <name>Splatter</name>
+  <summary>Turn photos into Gaussian splats, 3D models and maps</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LicenseRef-proprietary</project_license>
+  <developer id="io.github.douggreenak"><name>Splatter project</name></developer>
+  <description>
+    <p>Splatter turns photos from a drone, phone or camera into Gaussian splats, 3D models and aerial maps on your own computer. Photos never leave it.</p>
+    <ul>
+      <li>Look around a splat or model and measure distances, heights and areas</li>
+      <li>Check drone photos for blur and missed ground</li>
+      <li>Share the work between several computers</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">splatter.desktop</launchable>
+  <url type="homepage">https://github.com/douggreenak/kite</url>
+  <url type="bugtracker">https://github.com/douggreenak/kite/issues</url>
+  <url type="help">https://github.com/douggreenak/kite/blob/main/docs/user-guide.md</url>
+  <screenshots>
+    <screenshot type="default"><image>https://raw.githubusercontent.com/douggreenak/kite/main/docs/images/desktop-modes.jpg</image></screenshot>
+    <screenshot><image>https://raw.githubusercontent.com/douggreenak/kite/main/docs/images/desktop-splat.jpg</image></screenshot>
+    <screenshot><image>https://raw.githubusercontent.com/douggreenak/kite/main/docs/images/desktop-model.jpg</image></screenshot>
+  </screenshots>
+  <content_rating type="oars-1.1"/>
+  <releases><release version="@VERSION@" date="@DATE@"/></releases>
+</component>

@@ -54,7 +54,7 @@ jobs:
           - { os: windows-latest, task: packageMsi, from: "msi/*.msi", to: Splatter-Windows.msi }
           - { os: macos-latest, task: packageDmg, from: "dmg/*.dmg", to: Splatter-Mac-Apple-Silicon.dmg }
           - { os: macos-15-intel, task: packageDmg, from: "dmg/*.dmg", to: Splatter-Mac-Intel.dmg }
-          - { os: ubuntu-latest, task: packageDeb, from: "deb/*.deb", to: Splatter-Linux.deb }
+          - { os: ubuntu-latest, task: makeDeb, from: "deb/*.deb", to: Splatter-Linux.deb }
     name: ${{ matrix.to }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
